@@ -24,9 +24,9 @@ The `tests/harness/rwb_static_regression.py` script is a legacy package-level ch
 
 These Node tests exercise selected extracted planner/geometry functions, **not** actual OpenRCT2 GameActions, map mutations, saved-park replay, scenery placement, or visual rendering. A green CI run is not full acceptance evidence.
 
-The original full-park regression environment and saved park fixtures are **not yet committed**. The files available in the working session are inventoried in `tests/fixtures/AVAILABLE_PARKS.md`. Reproducing saved-park tests requires those binary `.park` files plus any applicable `plugin.store.json` containing saved selections/settings and the offline PARK parser/harness. The older `rwb_regression.py` offline lab was referenced in previous work but its source is not currently present in the available working files.
+Six modern `.park` fixtures are committed under `tests/fixtures/` (the inventory in `tests/fixtures/AVAILABLE_PARKS.md` documents their original checksums). The recovered historical real-PARK regression environment is committed under `tests/legacy-park-lab/`, including the parser, saved test definitions, original baseline/result parks, and the historical v0.9008 plugin. See `tests/legacy-park-lab/RESTORE.md` for a reproducible, SHA-256-verified restore procedure and expected outcomes.
 
-The saved-park fixtures and original offline lab should be added to this repository when accessible. Do not claim they are archived here until verified.
+**Scope distinction:** the recovered historical lab tests v0.9008 and its saved parks; it is not a full end-to-end simulator for the current v0.9068 plugin. Its historical failures are expected negative-control results, not a CI failure. The Node harnesses exercise current source functions but do not replay the modern saved parks through OpenRCT2. Future work should connect current-version construction to these real-PARK invariants.
 
 ## Baseline
 
