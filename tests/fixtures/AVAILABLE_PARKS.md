@@ -1,6 +1,6 @@
-# Available saved-park fixture inventory (not yet committed)
+# Saved-park fixture inventory (committed)
 
-The following binary parks were available in the working environment, but are **not included in this repository**. SHA-256 values identify the exact bytes for later recovery and verification.
+The following six binary parks are committed in `tests/fixtures/`. SHA-256 values identify the exact bytes and permit independent verification after cloning.
 
 | File | SHA-256 |
 |---|---|
@@ -12,3 +12,5 @@ The following binary parks were available in the working environment, but are **
 | Flatland_lake_test_RJTC05_9063.park | `9118456112cb9e934dbf3d5141841c35368824e271338c5d4539af2bba6db5d9` |
 
 These parks include some post-test states and must not be treated interchangeably with clean baselines.
+
+The separate historical v0.9008 real-PARK regression lab, including its baseline and known-defective result park, saved selections, and restore instructions, is archived at [`tests/legacy-park-lab/`](../legacy-park-lab/RESTORE.md).
