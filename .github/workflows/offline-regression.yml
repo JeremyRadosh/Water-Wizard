@@ -29,3 +29,25 @@ jobs:
         run: node tests/harness/rwb_routed_tests.js src/river-waterfall-builder.js
       - name: Full-mouth topology regression
         run: node tests/harness/rwb_topology_tests.js src/river-waterfall-builder.js
+
+  historical-park-lab:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tests/legacy-park-lab
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install historical lab dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y zstd
+          python -m pip install -r requirements.txt
+      - name: Restore and checksum original PARK fixtures and plugin
+        run: python restore_assets.py
+      - name: Run real-PARK regression self-tests
+        run: python -m unittest -v test_rwb_regression.py
+      - name: Replay historical plugin planner in offline simulation
+        run: python run_replay.py --baseline Flatland_lake_test.park --plugin river-waterfall-builder.js
