@@ -1,339 +1,6 @@
-// v0.9068: Initialize terminal churn notch track elevation and direction before placement.
-// v0.9066: Limit churn to original lip/corner pieces plus isolated terminal notches.
-// v0.9065: Lower-water waterfall-wall adjacency churn and bounded dry shoulder slope candidates.
-// v0.9062: Guard against long, unsupported upper-water reaches in tall singular waterfalls; churn untouched.
-// v0.9061: Limit TC04 tall-drop excavation guard to tall single drops; churn untouched.
-// v0.9059: Prevent disconnected single-drop approach land from being excavated as low runout. Churn unchanged.
-// v0.9053: Two downstream churn rows for drops taller than three 32-Z waterfall scenery objects.
-// v0.9051: Move global churn checkbox to River/Waterfall Properties on River tab.
-// v0.9048: Lower only fully-wet shared shoreline crest vertices under existing water, no water-level changes.
-// v0.9047: Guarded upstream bank shoulder continuation, preserving v0.9046 shoreline and waterfalls.
-// v0.9046: Guarded, connected downstream shoreline reconstruction from saved TC06 terrain geometry.
-// v0.9045: Guarded short wet-to-wet mouth shoulder smoothing, consistent four-owner vertex cap and preserved waterfall geometry.
-// v0.9044: Exact shared-vertex shoreline rounding at hybrid lower-lake joins; preserves every other corner and existing water.
-// v0.9043: Locally refine connected pool banks on steep, turning topologies; retain single-drop and hybrid fixes.
-// v0.9042: Remove hybrid confirmation, restore continuous downstream water; topological waterfall waterline-risk planning for adjustable drop counts.
-// v0.9041-HYBRID-EXPERIMENTAL: Downstream RJ mouth keeps newly excavated shallow outer-bank crests dry; preserve riverbed water and prior waterfalls. Simplify hybrid trial notice.
-// v0.9040-HYBRID-EXPERIMENTAL: TC06 duplicate waterfall already-covered detection and plugin-close preview cleanup. No terrain, water or scenery layout changes.
-// v0.9038-HYBRID-EXPERIMENTAL: Dynamic wet-contact route segmentation, near-shore RJ joins after middle river, preserved waterfall approach excavation, rollback. EXPERIMENTAL.
-// v0.9038-TC05 EXPERIMENTAL ONLY: Excavate and water downstream dry approach islands instead of rejecting waterfall #4; isolated runout connectivity audit.
-// v0.9036-TC05 EXPERIMENTAL ONLY: explicitly confirmed partial fallback on 207-point TC05 route; invalid waterfall highlight and skip. NOT RELEASE SAFE.
-// v0.9035: Cache exact shared-edge option-pair scores in the guarded waterfall geometry solver; preserve deterministic search and independent final audit.
-// v0.9034: Remove the duplicate build-time diagnostic plan; retain fresh live-water preflight. Instrument click, timer, plan, action, and wizard handoff latency. Geometry and safety checks unchanged.
-// v0.9033: Exact spatially bounded footprint rasterization; preserve row-major tile order and live terrain checks.
-// v0.9032: Preconstruction, independent terrace meshes for multi-water-level sheer-cliff river joins; physical-corner audit and direct waterfall detection.
-// v0.9031: Reference-calibrated, topology-verified overlap shoreline, transactional and explicitly approved.
-// v0.9030: Correct 180-degree physical-corner audit and directional edge scoring;
-// coordinate the existing riverbed with new wet banks and approved dry bank rings.
-// v0.9029: Previewed shoreline infill, spur removal, bounded exterior bank grading.
-// v0.9028: Validated, approved connected overlap mesh; shared legal corners, protected cliff faces, atomic bridge/bank edits.
-// v0.9027: Preview and explicitly authorize small same-level junction bridges outside the highlighted footprint; transactional water/terrain updates with cliff protection. Replaces rejected v0.9026 finishing approach.
-// v0.9025: Repair zero-action performance diagnostic; detect cardinal wet-to-wet sheer cliffs with no painted slope guide; use verified scenery-only waterfall faces and preserve fast river terrain.
-// v0.9023: Optional direct terrain application for ordinary surface-only rivers.
-// Original bank-ring targets and legal slope profiles are preserved; complex or occupied sections fall back to GameActions.
-// v0.9022: Final waterfall completion appears in the existing Working window and dismisses automatically; no completion dialog or Close button. Terrain/water/scenery unchanged.
-// v0.9021: Cooperative enclosed-landform detection: time-sliced footprint
-// rasterization and flood searches keep OpenRCT2 responsive, preserve full
-// enclosed-feature classification, and do not change terrain or water logic.
-// v0.9020: Open transient Working, spillover and waterfall dialogs BESIDE the
-// main Builder window (right, left or another available side), not over it.
-// Retain the main window as the anchor but account for the sizes of both windows
-// and the available OpenRCT2 screen. Keep manually moved wizard positions.
-// v0.9019: Keep Working and spillover decision dialogs anchored to the current
-// main plugin window. Do not let a child dialog overwrite the shared anchor;
-// retain the last main position when the main window is temporarily closed.
-// v0.9018: Immediate waterfall-build acknowledgement, live stage/progress labels,
-// and UI-tick yields during slope verification/terrain GameActions. The actual
-// waterfall layout, elevations, water, placement and safety rules are unchanged.
-// v0.9017: Preserve even tile base heights (16-Z land grid) in shore-anchored waterfalls.
-// Restrict connected-bed, downstream-tip, and final-coordination options to even
-// bases; permit a full one-step submerged wet/dry lip transition where needed
-// to avoid exposing waterline peaks. Final guarded audit blocks odd outcomes.
-// v0.9016: Bounded coordinated final terrain-corner reconciliation AFTER waterfall
-// bed construction, tip lowering, and near-lip repairs. Whole-group proposals
-// are applied only if no same-water, shoreline, dry-land, or falling-water
-// shared edge becomes worse. Preserve the selected footprint and original lake
-// water. Based on actual v0.9015 RJTC02 saved-park terrain diagnostics.
-// v0.9015: Guarded repair of waterline-height wet bank tips at waterfall lips.
-// v0.9014: Dynamic water-join shoreline lip, source-fed falls, no dry gaps.
-// Preserves accelerated water-joining banks, all original lake water, and legacy rivers.
-/* v0.9012 TEST: outer-bank seam anchors; strict exact-match perimeter audit; bounded water join. */
-// v0.9008: Fix 180-degree slope-bit mismatch between original bank-gameaction planner and direct-write junction mesh.
-// Strictly reject any worsened shared edge and protect fully submerged water floors.
-// v0.9007: Joint river-and-original-lake floor blueprint, shared-bank field with exterior constraints and water-safe transaction.
-// v0.9006: Junction-local shared-vertex terrain reconstruction across wet/dry banks; preserve water levels and waterfall divides.
-// v0.9006: Retain workflow screen position across Working, Spillover, Waterfall and Completed dialogs.
-// v0.9005: Fix bank-ring rectangle batching: preserve non-contiguous row intervals that repeat at the same X coordinates.
-// RJTC03 proof: all three planned raised-corner actions now reach each of the four symmetric bank-tip tiles.
-// v0.9004: Rebuild internal same-level waterway junction banks as one merged channel; preserve existing beds and water levels.
-// v0.9003: Deterministic common-corner river-to-waterway bank construction, with exact shared-vertex guards.
-// v0.9001: Junction-first dual-waterway preflight and guarded joint shoreline corner repair.
-// v0.9000: Detailed waterway/waterfall working-status phases and per-phase timing diagnostics. No terrain algorithm changes.
-// v0.892: Bounded, prefiltered lake-mouth dry-shoulder repair with time/candidate limits and checkpoints; v0.890 fallback.
-// v0.891: Guarded dry-bank shoulder finishing at existing lake / newly flooded mouth transitions.
-// v0.889: DIAGNOSTIC ONLY on v0.887 terrain behavior. Capture full junction topology and stage-by-stage bank continuity, without any v0.888 dry-seam edits.
-// v0.887: Surgical lake-mouth policy: do not re-terraform constructed wet river cross-sections or submerged lake interiors; only reshape original lake rim immediately adjacent to dry banks and the constructed channel. Waterfalls and existing water levels untouched.
-// v0.886: Correct lake-joining N/E/S/W slope-bit decoding (OpenRCT2: 1,2,4,8) and shore direction masks, including real shared-edge audit; preserve existing water heights and normal river/waterfall algorithms.
-// v0.885 diagnostic build: trace actual tile heights/corners around RJTC02 shore (49,64), and why the lake solver includes/excludes the focal tile. Terrain behavior identical to v0.884.
-// v0.884 experimental: include upper dry shoreline transition rings (up to two steps above water) in the coordinated lake mesh, preserving outer hillside and foreign waterfall-level water. Track dry bank changes separately.
-// v0.883 experimental: prevent waterline-height peaks inside a wet lake mouth and uphill-facing shoreline bank corners; include visual shoreline defects in joint geometry validation.
-// v0.882: Partition coordinated lake-bank smoothing by original lake mouth; admit shallow dry corner-lip tiles with guarded water heights.
-// v0.881: Joint shoreline-edge solver replaces independent dry/wet ramp edits; guarded mesh-wide commit.
-// v0.880: Guard ridge-opening against NEW dry-bank shared-edge discontinuities and vertical rock faces.
-// v0.879: Excavate painted one-tile dry ridges separating same-level water, matching wet neighbor corner heights.
-// v0.878: Reopen painted, still-dry shoreline-core tiles into existing same-level lakes without moving existing water surfaces.
-// v0.877: Correct OpenRCT2 shoreline corner bits and locally reconcile lake/river dry-bank shared edges.
-// v0.876: Painted lake-mouth reconciliation; fill sloped dry mouth barriers, grade exposed wet corners,
-//          reorient one-step shoreline slopes using correct shared-edge corner masks, and audit AFTER joining.
-// v0.875: Shape painted-path shoreline crossings using adjacent lake-water continuity, including sloped dry mouths; preserve all existing lake water heights.
-// v0.874: Separate wet lake tiles from dry riverbed planning; protect water levels while permitting bounded underwater lake-mouth grading.
-// v0.873: Remove selected one-edge diagonal shoreline spurs only when lake and river water surround the spur at a common level.
-// v0.872: Match lake mouths to local river water levels independently; never globally block joins when lakes differ.
-// v0.871: Finish lake-mouth dry bank tiles with constrained one-step corner slopes, rather than further shoreline excavation.
-// v0.870: Extend tightly guarded lake-mouth bank-tip removal to cover overlooked inner shoreline corners.
-// v0.869: Blend user-selected river bank corners at lake mouths; avoid pointed shoreline remnants.
-// v0.868: Lake-aware river-mouth recognition and selected-shoreline connection; lake regions join waterfall discovery.
-// v0.867: Globally optimize all eligible same-water pool edges with terrain-safe connected-surface planning.
-// v0.864: Connected underwater corner-height planning across adjacent pool cells; v0.863 remains rollback base.
-// v0.863: Include enclosed, unpainted bump cells in the accepted riverbed footprint; preserve external land.
-// v0.856: Trace full directly adjacent wet cliff boundaries, including corners; allocate faces between independent waterfall candidates.
-// v0.861: Correct edge/corner orientation in underwater slope planner; validate all four directions.
-// v0.860: Solve entire connected transition rows together; prevent isolated slope tile conflicts.
-// v0.859: Plan pool-bed corner transitions from FINAL neighboring elevations before any terrain action.
-// v0.858: Mandatory river water; automatically smooth underwater pool-to-river joins.
-// v0.857: Prefer existing-water spillover over unnecessary excavation; block disproportionate narrow excavations to preserve side land.
-// v0.855: Wrap spillover dialog text into separate short lines; detect and place scenery on directly adjoining wet spillover edges without excavation.
-// v0.854: Per-section spillover decisions for rivers blocked by cliff-edge bank rings.
-// v0.853: Protect waterfall-source plateaus in bump resolution; smooth new underwater pool beds against existing rivers.
-// v0.852: Fix scripting ownership flags (landOwned=0x02, not raw-map 0x20); restore river highlighting.
-// v0.851: Read actual named test dropdown choice at load; audit selection and highlight restoration.
-// v0.850: Ownership-aware river footprint and iterative post-plan enclosed-bump resolution.
-// v0.849: Keep new water inside the river corridor, protect outer-bank tiles, and trim straight-row overshoot.
-// v0.848: Respect the user-painted full river footprint as a hard boundary for every waterfall operation.
-// v0.847: Discover missing mouth pairs and construct irregular waterfalls from connected tile edges.
-// v0.846: Preserve full-width mouth connections and prefer proven straight geometry.
-// v0.844: Routed waterfall faces: local directions, turning/corner/zig-zag channels; preserve river preflight.
-// v0.843: Named saved test data with legacy migration, name prompt, and load dropdown.
-// v0.840: Validate actual water feeding each waterfall face; trim unsupported face cells before preview and construction.
-// v0.839: Audit height units; plan drops/pools on the representable 16-world-Z water grid; add persistent Save Settings.
-// v0.836: Waterfall construction wizard, top-to-bottom per-candidate drop/pool choices.
-/*
- * River & Waterfall Builder (development build v0.9058)
- * OpenRCT2 plugin - slope-aware river boundaries with automatic highlight removal
- *
- * V0.46 changes:
- * - Revert cross-ring/pass corner batching after v0.45 produced incorrect bank-edge slopes.
- * - Restore the original tile selection when generation completes, removing the preview highlight.
- * - Retain the v0.44 threshold-batched terrain lowering optimization.
- *
- * V0.44 changes:
- * - Batch riverbed and bank pre-lowering by lowering pass rather than by
- *   exact per-tile depth. Each tile is included in exactly the number of
- *   passes required to reach its calculated target height.
- * - Allow adjacent riverbed and bank tiles to share a lowering rectangle
- *   when both require that pass.
- * - Leave corner target calculations, corner action batching, ring/pass
- *   boundaries, and water placement unchanged.
- * - Report lowering batch count and tile coverage for comparison.
- *
- * V0.43 changes:
- * - Fix corner rectangle grouping inputs: buildRectGroups requires x/y,
- *   while the per-tile diagnostic records use tileX/tileY.
- *
- * V0.42 changes:
- * - Group identical corner-shaping steps across rectangular tile regions.
- * - Keep each tile's own corner-action sequence in the same step order.
- * - Preserve ring/pass boundaries and all calculated corner targets.
- * - Log logical corner operations versus grouped GameAction calls.
- * - Experimental: in-game validation is required because adjacent tile
- *   corner actions may interact through shared vertices.
- *
- * V0.40 changes:
- * - Set water height through the writable SurfaceElement.waterHeight API in
- *   one synchronous pass for unobstructed single-player river tiles.
- * - Retain watersetheight GameAction fallback for multiplayer, obstructed tiles,
- *   litter, and any tile where direct mutation is unavailable.
- * - Report water tiles, direct updates, and fallback GameActions separately.
- *
- * V0.39 changes:
- * - Lower bank tiles directly to their calculated minimum corner height.
- * - Group bank lowering actions by required depth into rectangular batches.
- * - Keep the riverbed full-depth lowering and existing corner-shaping order.
- * - Remove per-tile debug snapshots and the unused tile-highlight helper.
- * - Report terrain action counts by operation category.
- *
- * V0.38 changes:
- * - Extend optional water placement across the complete river cross-section,
- *   including the sloped bank tiles, at the selected absolute water height.
- * - Retain the v0.37 performance instrumentation and reduced-refresh behavior.
- * - Remove verbose per-tile planned-ring logging; keep concise plan and
- *   performance summaries.
- *
- * V0.37 changes:
- * - Measure planning and terrain execution separately with elapsed times.
- * - Report riverbed tiles, bank tiles, terrain actions, water actions, and
- *   average terrain-action time in the diagnostic log.
- * - Preserve the v0.36 reduced-refresh/no-moving-highlight performance test.
- *
- * V0.35 changes:
- * - Keep Total River Width inside River Dimensions with readable mixed-case
- *   yellow emphasis.
- * - Rename River Bed Width to Bed Width and add a 1-tile option.
- * - Add optional water generation across the flat riverbed after terrain work.
- * - Replace the free-form water-level box with a depth-limited dropdown.
- * - Keep water generation disabled unless the user checks Generate Water.
- *
- * V0.34 changes:
- * - Preview/highlight the full river footprint, including bank slope width,
- *   while keeping the lowered riverbed footprint unchanged for generation.
- * - Use the same width geometry for the total-width preview and the bed path.
- *
- * V0.33 changes:
- * - Make the selected width the flat riverbed width, not the overall channel.
- * - Display the calculated total cross-section width, including both banks.
- * - Apply the riverbed and every bank ring automatically in one generation run.
- * - Remove the Next Tile control and manual bank-stepping workflow.
- * - Preserve per-tile ring diagnostics and report progress during generation.
- *
- * V0.30 changes:
- * - Keep the v0.28 shared-corner coordinate mapping unchanged.
- * - Reverse bank corner-raise actions by 180 degrees: each requested corner
- *   action is applied to its opposite corner (0<->2, 1<->3).
- * - Leave riverbed lowering, target heights, and diagnostic stepping unchanged.
- *
- * V0.28 changes:
- * - Correctly map N/E/S/W terrain corners to shared map vertices.
- * - Keep every newly exposed first-ring corner at one step above the riverbed;
- *   processing order can no longer make a straight bank climb progressively.
- * - Preserve the existing riverbed-lowering and step-through diagnostic flow.
- *
- * V0.27 changes:
- * - Revised the map-vertex mapping (superseded by the corrected v0.28 mapping).
- *
- * V0.26 changes:
- * OpenRCT2 plugin - interactive first-bank-ring terrain diagnostic
- *
- * V0.26 changes:
- * - Calculate newly exposed corners from the two neighboring corner heights
- *   when both are already known, interpolating between them instead of
- *   blindly adding two units to the highest known corner. This fixes the
- *   straight-bank case where three corners are known and the fourth was
- *   incorrectly pushed above the surrounding ground.
- *
- * V0.25 changes:
- * - Add a persistent in-window diagnostic log with error/history review dialogs.
- * - Record first-ring tile calculations, successful applications, and action failures.
- * - Provide Clear Log, View/Copy Error, and View/Copy All controls.
- *
- * V0.24 changes:
- * - Calculate only the first bank ring; do not pre-calculate later rings.
- * - Include ring/pass, known corner heights, target heights, and offsets in any unsupported-shape diagnostic.
- * - Preserve the v0.23 interactive first-ring stepping behavior.
- *
- * V0.21 changes:
- * - Convert shared-corner targets into valid normal or steep OpenRCT2 tile shapes.
- * - Use full-tile raises for common elevation and corner actions only for shape.
- * - Account for automatic adjacent-corner changes when a corner is raised twice.
- * - Continue bank-ring discovery across disconnected footprint components.
- * - Add a sequential corner-action fallback for mixed steep/normal target patterns.
- * - Keep water placement disabled while the terrain algorithm is being tested.
- *
- * V0.20 changes:
- * - Lower the complete selected river footprint uniformly to create the flat bed.
- * - Build the banks outward from the bed, one connected ring at a time.
- * - Process horizontally/vertically adjacent tiles before diagonal-only tiles.
- * - Match shared corner heights to already-processed neighboring tiles.
- * - Raise each newly exposed corner by one terrain increment, capped at the
- *   original surrounding-ground height. This naturally handles straight runs,
- *   inner bends, and outer bends without nearest-path direction guesses.
- * - Water placement remains disabled during terrain debugging.
- *
- * V0.15 changes:
- * - Preserve original path selections before expanding river width.
- * - Allow drawing and terrain operations on the outermost playable map row/column.
- * - Raise the river footprint safety limit to 2,000 tiles.
- * - Remove redundant selected-value labels from River Dimensions.
- * - Keep water placement disabled during terrain debugging.
- *
- * V0.13 changes:
- * - Replace uniform tile lowering with a symmetrical cross-section profile.
- * - Keep a broad, flat bottom and use RCT2 edge-slope actions for the banks.
- * - River depth is measured in visible land-lowering increments.
- * - Allocate more of the selected width to slopes as depth increases, while
- *   keeping at least a central flat-bottom strip whenever the width permits.
- * - Batch contiguous terrain changes into rectangular land actions instead of
- *   issuing a separate action for every tile and every depth increment.
- * - Place a common water level over channel tiles low enough to hold it.
- * - Limit this first profile implementation to uniformly flat, level terrain.
- * - When the mouse is released outside the map, use its last valid map position.
- *
- * V0.11 changes:
- * - Use the full-tile selection (selectionType 4), not corner 0.
- * - Generate immediately on the first click; remove the double-click confirmation.
- * - Keep water level tied to the resulting riverbed height.
- *
- * V0.10 changes:
- * - Clear the river path highlight and stop the drawing tool when the window closes.
- *
- * V0.09 changes:
- * - Apply the classic Scenery Manager blue window colour scheme.
- * - Evenly align and space the Landscaping checkboxes.
- * - Remove Path Stats and prototype/placeholder explanatory text.
- * - Add Riverwalk, Cliffs, and Beach as mutually exclusive bank profiles.
- * - Reflow the window to use the space more efficiently.
- *
- * V0.08 changes:
- * - Redesign the window around the compact classic Scenery Manager layout.
- * - Place River Width and River Depth together in a River Dimensions group.
- * - Keep bank type and multi-select landscaping in separate group boxes.
- * - Add a depth selector; terrain generation does not apply it yet.
- *
- * V0.07 changes:
- * - Add River Bank Type and Landscaping group boxes.
- * - Default the bank profile to Gentle Slope.
- * - Add selectable landscaping placeholders (multi-select; no generation effect yet).
- *
- * V0.06 changes:
- * - Preview the full river-width footprint, not only the drawn centreline.
- * - Recalculate and refresh the footprint immediately when river width changes.
- * - Remove Stop Drawing; Generate River ends the drawing session.
- * - Use the same footprint calculation for preview and river generation.
- *
- * V0.05 changes:
- * - Allow multiple drag gestures to append to the existing river route.
- * - Clear the route only when Draw River Path is first activated, not on each drag.
- *
- * V0.04 changes:
- * - Keep the plugin window open and update its existing widgets in place.
- * - Reapply the route highlight after the drawing tool is cancelled.
- * - Keep the route preview until Undo Point or Clear Path is used.
- *
- * V0.03 changes:
- * - Correct map-selection coordinates to use world units (32 game units per tile).
- * - Use individual selected-tile markers instead of a rectangular selection range.
- *
- * V0.02 changes:
- * - Draw one continuous river path by click-and-drag.
- * - Sample map tiles automatically while the mouse is held.
- * - Smooth the sampled centreline automatically (no straight/curved setting).
- * - Attempt to display the route through OpenRCT2's tile-selection overlay.
- * - Keep the existing river-width and generation workflow.
- *
- * Proof-of-concept notes:
- * - The custom-tool mouse callbacks are defined in the API used by OpenRCT2
- *   v0.5.7 build 5df376f311: onDown, onMove, and onUp.
- * - ui.tileSelection is exposed by that API. This version attempts to set its
- *   tile list and range; the in-game visual result still needs user testing.
- * - Test first on clean, flat, unobstructed terrain. Waterfalls, branching,
- *   bank decoration, project undo, and terrain restore are not included.
- */
+// Water Wizard — current version v0.9068.
 
-/* v0.54: Treat sloped terrain as a hard boundary for river footprints and bank expansion. */
-/* v0.53: Align the tab frame, inset content group boxes, and preserve window position when switching tabs. */
-/* v0.47: Added River Construction / Waterfall workspaces and angled waterfall guide selection. */
-/* v0.28: Corrected tile-corner vertex coordinates and first-ring height propagation. */
 var PLUGIN_NAME = "River & Waterfall Builder";
-/* v0.9039: Eliminate disconnected intermediate-pool islands and reduce the outer flooded bank of a hybrid lake-entry mouth. */
 var PLUGIN_VERSION = "0.9068";
 var WATERFALL_UI = { select:"Select Area", validate:"Validate Selection", build:"Build Waterfall", title:"Build Waterfall" };
 var WATERFALL_SCENERY_HEIGHT = 32;
@@ -354,11 +21,6 @@ var isSelectingWaterfall = false;
 var waterfallDragActive = false;
 var lastWaterfallDragCoords = null;
 var TILE_SIZE = 32;
-// Height-unit contract (one authoritative conversion boundary):
-// SurfaceElement.baseHeight and landsetheight.height: 8 world-Z per unit.
-// SurfaceElement.waterHeight and wallplace.z: world-Z.
-// Water is packed in 16-world-Z increments (not 8). River water actions
-// take the corresponding 8-world-Z height-step count.
 var TERRAIN_BASE_STEP_Z = 8;
 var WATER_SURFACE_STEP_Z = 16;
 function baseHeightToWorldZ(base){return base * TERRAIN_BASE_STEP_Z;}
@@ -381,7 +43,6 @@ var riverHighlightDirty = true;
 var riverHighlightKeySet = {};
 var riverHighlightCachedStrokes = 0;
 var riverHighlightWidthSignature = "";
-// v0.9024: Do not redraw a completed river selection unless the user edits it.
 var riverPreviewDismissedAfterBuild = false;
 var riverAnalysisReport = "No river terrain analysis yet.";
 var riverAnalysisReady = false;
@@ -400,7 +61,6 @@ var landscapingOptions = {
     sandyShore: false,
     cliffs: false
 };
-// Explicit, persistent settings. Separate from the saved river test selection.
 var USER_SETTINGS_KEY="OpenAI.RiverWaterfallBuilder.UserPreferences.v1";
 function saveUserSettings(){
     if(generationInProgress||waterfallBuildBusy||waterfallWizardBusy){
@@ -475,8 +135,6 @@ function refreshDiagnosticLog() {
     }
 }
 
-// Export is intentionally on-demand. OpenRCT2 plugins cannot write arbitrary .txt
-// paths; sharedStorage persists this snapshot in the external plugin.store.json.
 var riverLogPage=0;
 var RIVER_LOG_PAGE_SIZE=16000;
 function riverShowLogPage(){
@@ -558,11 +216,6 @@ function getSurface(tileX, tileY) {
     return null;
 }
 
-// Full land ownership is required for terrain excavation and water placement.
-// OpenRCT2 scripting exposes surface.hasOwnership directly. Its scripting
-// surface.ownership value uses OwnershipFlag::landOwned = 0x02, NOT the
-// underlying surface map byte's shifted 0x20 flag (the v0.850 regression).
-// Construction rights alone do not permit changing the ground surface.
 function riverIsOwnedSurface(surface) {
     if (!surface) return false;
     if (typeof surface.hasOwnership === "boolean") return surface.hasOwnership;
@@ -579,8 +232,6 @@ function distance(a, b) {
 }
 
 function getCalculatedTotalWidth() {
-    // The selected width is now the flat riverbed itself. Every depth level
-    // is formed by one outward bank ring on each side of that bed.
     return riverWidth + (riverDepth * 2);
 }
 
@@ -606,18 +257,11 @@ function riverSurfaceSample(x,y) {
     if(!s)return null;
     var b=s.baseHeight*8, sl=s.slope||0;
     var heights=[b+((sl&2)?16:0),b+((sl&4)?16:0),b+((sl&8)?16:0),b+((sl&1)?16:0)];
-    // Double-height slopes have extra corner height; mark these as complex.
     return {x:x,y:y,base:b,slope:sl,water:s.waterHeight||0,
         low:Math.min.apply(null,heights),high:Math.max.apply(null,heights),
         complex:!!(sl&16)};
 }
-// v0.827: restore the simple v0.822 working window lifecycle. Keep the
-// v0.823+ terrain planner and its asynchronous preparation sequence intact.
 var riverWorkflowPositionV09006=null;
-// v0.9019: The main Builder window is the stable screen-space anchor.
-// The previous code remembered each transient child window as the new anchor.
-// If a spillover modal was placed at the game's default upper-left position,
-// it silently moved all subsequent Working / wizard windows there too.
 function riverWorkflowMainAnchorV09019(){
     var win=ui.getWindow(WINDOW_CLASS);
     return (win && typeof win.x==='number' && isFinite(win.x) &&
@@ -628,7 +272,6 @@ function riverWorkflowMainAnchorV09019(){
 function riverWorkflowRememberV09006(win){
     var main=riverWorkflowMainAnchorV09019();
     if(main){riverWorkflowPositionV09006=main;return;}
-    // Do not overwrite a known Builder anchor with child-popup coordinates.
     if(!riverWorkflowPositionV09006&&win&&typeof win.x==='number'&&isFinite(win.x)&&
         typeof win.y==='number'&&isFinite(win.y))
         riverWorkflowPositionV09006={x:win.x,y:win.y,width:390,height:791};
@@ -643,8 +286,6 @@ function riverWorkflowCurrentV09006(){
     }
     return riverWorkflowPositionV09006;
 }
-// v0.9020: First try a completely separate position; only permit any
-// overlap when the entire screen physically cannot accommodate two windows.
 function riverWorkflowChildPositionV09020(childWidth,childHeight){
     var p=riverWorkflowCurrentV09006();if(!p)return null;
     var mw=p.width||390,mh=p.height||791,gap=12,margin=8;
@@ -665,9 +306,6 @@ function riverWorkflowChildPositionV09020(childWidth,childHeight){
     var fallback=null,score=Infinity;
     for(var i=0;i<positions.length;i++){
         var candidate=onScreen(positions[i].x,positions[i].y);
-        // With a sufficiently large screen, prefer the first side that
-        // completely avoids the Builder. The viewport clamp only moves
-        // perpendicular to the side when there is enough room.
         var ox=Math.max(0,Math.min(candidate.x+w,p.x+mw)-Math.max(candidate.x,p.x));
         var oy=Math.max(0,Math.min(candidate.y+h,p.y+mh)-Math.max(candidate.y,p.y));
         var overlap=ox*oy;
@@ -715,7 +353,6 @@ function riverWorkClose(){
     if(w){riverWorkflowRememberV09006(w);w.close();}
 }
 // Existing construction code calls these milestone helpers. They update
-// the two existing labels without timers, extra windows or recreation.
 function riverWorkAddLine(line){riverWorkUpdate(null,line);}
 function riverWorkBeginStages(total,description){riverWorkUpdate(null,description);}
 function riverWorkAdvance(description){riverWorkUpdate(null,description);}
@@ -766,8 +403,6 @@ function riverWorkFail(e){
     statusText="River construction failed: "+String(e);
     addDiagnostic(statusText,true);refreshWindow();riverWorkClose();
 }
-// Selection feedback uses its own classification so it cannot close the
-// construction status window. The expensive highlight algorithm is unchanged.
 var riverSelectionWorkClass="rwb-selection-working";
 function riverSelectionWorkShow(){
     var old=ui.getWindow(riverSelectionWorkClass);if(old)old.close();
@@ -782,8 +417,6 @@ function riverSelectionWorkClose(){
 }
 function riverRefreshSelectionWithFeedback(){
     riverSelectionWorkShow();
-    // Allow the window one UI tick to appear before running the unchanged
-    // synchronous footprint calculation. No timers, percentages or batching.
     context.setTimeout(function(){
         try{refreshPathPreview();refreshWindow();}
         catch(e){addDiagnostic("River selection preview failed: "+String(e),true);}
@@ -845,7 +478,6 @@ function analyzeRiverTerrain(){
             " ["+(t.delta>0?"rise "+t.delta:"fall "+(-t.delta))+"]");
     }
     if(transitions.length>maxDetails)out.push("  ... "+(transitions.length-maxDetails)+" additional transitions omitted");
-    // Only describe topology, not a construction-ready waterfall plan.
     var extrema=[];
     for(i=1;i<samples.length-1;i++){
         var a=samples[i-1].base,b=samples[i].base,c=samples[i+1].base;
@@ -875,9 +507,7 @@ function analyzeRiverTerrain(){
     refreshWindow();
 }
 // Conservative first construction experiment: only contiguous flat centerline runs.
-// Every bed and bank tile must pass the existing flatland preflight. No slopes are edited.
 function getPaintedRiverbedTiles() {
-    // Each stroke is rasterized independently: never connect unrelated strokes.
     var original=riverPoints, seen={},result=[];
     for(var i=0;i<riverStrokeStarts.length;i++){
         var from=riverStrokeStarts[i],to=i+1<riverStrokeStarts.length?riverStrokeStarts[i+1]:original.length;
@@ -892,9 +522,6 @@ function getPaintedRiverbedTiles() {
     riverPoints=original;
     return result;
 }
-// A spillover decision is attached to an independently detected flat river
-// section, not a global bank-type setting. Only cliff-related bank failures
-// are offered to the user. Normal river sections keep the proven bank logic.
 function riverSpillKey(group) {
     var first=group.tiles[0]||{x:-1,y:-1};
     return group.z+":"+first.x+","+first.y+":"+group.tiles.length;
@@ -914,9 +541,6 @@ function riverSpillEdges(group) {
             if(inside[nx+","+ny])continue;
             var adjacent=getSurface(nx,ny);
             if(!adjacent||!riverIsOwnedSurface(adjacent))continue;
-            // The first exposed tile may be a sloped cliff lip, with lower
-            // terrain further away. Confirm downhill terrain within three
-            // tiles; don't confuse a park boundary with a waterfall outlet.
             var downhill=adjacent.baseHeight<group.z;
             if(!downhill && adjacent.slope!==0){
                 for(var radius=2;radius<=3;radius++){
@@ -934,18 +558,11 @@ function riverSpillEdges(group) {
 var riverEnclosedBumpBedSupplement=[];
 var rwbThreeWayEndMask = null;
 function planFlatRiverSections(spillChoices) {
-    // v0.821: Treat painted riverbed as a 2D union, not linear runs.
-    // Group by actual flat elevation AFTER enclosed landform normalization.
     var original=riverPoints, painted=getPaintedRiverbedTiles(), paintedSet={}, eligible={},seen={},groups=[],skipped=[],spillCandidates=[];
-    // Enclosed raised components can extend one tile beyond the brush stroke.
-    // These are explicitly detected enclosed tiles, NOT arbitrary unpainted land.
-    // Include them in both the bed grouping and bank-exclusion mask.
     if(riverEnclosedBumpBedSupplement.length)painted=painted.concat(riverEnclosedBumpBedSupplement);
     for(var i=0;i<painted.length;i++){
         var t=painted[i],key=t.x+","+t.y,s=getSurface(t.x,t.y);
         paintedSet[key]=true;
-        // Water is an elevation anchor, not a reason to reject the entire
-        // adjacent dry section. Lake-mouth tiles remain in the painted mask.
         if(!(rwbThreeWayEndMask&&rwbThreeWayEndMask[key])&&riverIsOwnedSurface(s)&&s.slope===0&&s.waterHeight===0)
             eligible[key]={x:t.x,y:t.y,z:s.baseHeight};
     }
@@ -965,14 +582,10 @@ function planFlatRiverSections(spillChoices) {
     });
     log('BRANCH PREFLIGHT v0.874: '+painted.length+' painted bed tiles (wet excluded from dry excavation); '+groups.length+
         ' connected flat-elevation bed regions. Painted bed takes priority over banks.');
-    // Planning uses the complete painted-bed exclusion mask, so a bank can
-    // never overwrite a tile selected as riverbed (even across elevations).
     var accepted=[];
     for(i=0;i<groups.length;i++){
         var g=groups[i];
         if(g.tiles.length<2){skipped.push('region '+(i+1)+': isolated single flat tile');continue;}
-        // v0.874: Wet cells have already been removed from eligible dry
-        // regions. They remain untouched water anchors for lake joining.
         var spillKey=riverSpillKey(g);
         var allowed=spillChoices&&spillChoices[spillKey]==='water';
         var terrain=buildRiverTerrainPlan(g.tiles,paintedSet,allowed?{allowSpillover:true}:null);
@@ -985,21 +598,12 @@ function planFlatRiverSections(spillChoices) {
                 (exposed.length?' (spillover decision possible)':''));
             continue;
         }
-        // Retain the already validated bank footprint as geometry metadata.
-        // Waterfall-mouth detection uses the complete constructed river
-        // opening, NOT the narrow painted bed across the slope.
-        // This does not alter the river terrain plan or actions.
         accepted.push({tiles:g.tiles,z:g.z,points:original,runCount:1,banks:terrain.banks||[],spill:allowed});
     }
     riverPoints=original;
     return {sections:accepted,skipped:skipped,spillCandidates:spillCandidates};
 }
 
-// v0.868: Lake sections are existing, protected wet surfaces. They must not
-// be excavated as ordinary flat riverbeds (especially near minimum land Z).
-// A virtual elevation makes the existing water level compatible with the
-// waterfall planner's river-section surface offset. Only selected wet tiles
-// are exposed as candidate mouths: never treat the entire lake as editable.
 function riverLakeSections() {
     var painted=getPaintedRiverbedTiles(),wet={},seen={},groups=[],dirs=[[1,0],[-1,0],[0,1],[0,-1]];
     var offset=(waterLevel-riverDepth)*16;
@@ -1018,7 +622,6 @@ function riverLakeSections() {
                 if(n&&!seen[id]&&n.h===seed.h){seen[id]=true;queue.push(n);}
             }
         }
-        // Virtual river reference Z is chosen so its water Z remains exact.
         if(tiles.length>=2 && (seed.h-offset)%8===0)
             groups.push({tiles:tiles,z:(seed.h-offset)/8,banks:[],lake:true,waterZ:seed.h});
     });
@@ -1029,11 +632,6 @@ function riverLakeSections() {
 }
 
 
-// v0.889: Diagnostic-only trace. No writes to any map element.
-// Snapshot the ORIGINAL highlighted footprint (plus two tiles of context),
-// then audit the terrain after the standard river, the lake-mouth preparation,
-// and the conservative v0.887 blend. This separates bank design from local
-// shared-edge error minimization and avoids assuming one "bad" coordinate.
 var riverSeamTraceBaselineV0889=null;
 function riverSeamTraceCaptureV0889(lakeSections,constructedSections){
     riverSeamTraceBaselineV0889=null;
@@ -1054,8 +652,6 @@ function riverSeamTraceCaptureV0889(lakeSections,constructedSections){
             p=sec.banks[j];if(p&&typeof p.x==='number')builtBanks[key(p.x,p.y)]=true;
         }
     }
-    // Do not assume bad slopes must occur within four tiles of a lake seed.
-    // Capture the whole full-width selection and a two-tile outside collar.
     for(i=0;i<selected.length;i++){
         p=selected[i];
         for(dx=-2;dx<=2;dx++)for(dy=-2;dy<=2;dy++){
@@ -1100,7 +696,6 @@ function riverSeamTraceStageV0889(stage,dumpRows){
             changes.push({x:t.x,y:t.y,o:prev,n:t});
         }
     }
-    // Separate wet/wet elevation changes from bank/water and dry/dry seams.
     for(i=0;i<ids.length;i++){
         k=ids[i];t=now[k];if(!t)continue;
         for(var d=0;d<2;d++){
@@ -1128,7 +723,6 @@ function riverSeamTraceStageV0889(stage,dumpRows){
         ' wet), new wet from original dry='+wetNew+', ORIGINAL water-level changes='+waterChanges+
         '; WW edges='+stats.WW.join('/')+', WD edges='+stats.WD.join('/')+', DD edges='+stats.DD.join('/')+
         ' [total/mismatch/>2]; dry/wet interfaces='+dryWetEdges+', dry faces elevated above adjacent waterline='+highFacing+'.');
-    // Log all edits at each phase (capped to keep logs manageable).
     for(i=0;i<changes.length&&i<160;i+=8){
         var z=changes.slice(i,i+8).map(function(c){return c.x+','+c.y+':'+c.o.b+'/'+hex(c.o.m)+'/w'+c.o.w+'>'+c.n.b+'/'+hex(c.n.m)+'/w'+c.n.w;});
         log('LAKE DESIGN EDITS v0.889 '+stage+' #'+(i+1)+'-'+Math.min(changes.length,i+8)+': '+z.join(' | '));
@@ -1141,8 +735,6 @@ function riverSeamTraceStageV0889(stage,dumpRows){
         log('LAKE DESIGN WATERWARD FACES v0.889 '+stage+': '+shoreFaces.slice(i,i+7).map(function(a){return a.x+','+a.y+' b='+a.base+'/'+hex(a.slope)+' towards '+a.neighbor.x+','+a.neighbor.y+'/w'+a.neighbor.w+' rise='+a.raise;}).join(' | '));
     }
     if(dumpRows){
-        // A full spatial grid allows later reconstruction of every shoreline
-        // cross section; it does not depend on a previously guessed tile.
         var aroundOriginal={};
         var originalLakeIds=Object.keys(tr.originalLakes);
         for(i=0;i<originalLakeIds.length;i++){
@@ -1172,9 +764,6 @@ function riverSeamTraceStageV0889(stage,dumpRows){
     tr.lastStage=now;tr.lastLabel=stage;
 }
 
-// v0.890: Adjust only shoreline cells that were DRY after normal river
-// generation and became wet during the lake-mouth opening passes. No normal
-// riverbed, original lake, dry bank or waterfall boundary is edited.
 function riverShallowMouthRampsV0890(){
     var tr=riverSeamTraceBaselineV0889;
     if(!tr||!tr.beforeMouth||!tr.afterMouth){log('LAKE SHALLOW RAMPS v0.890: no diagnostic baseline; skipped.');return;}
@@ -1270,9 +859,6 @@ function riverShallowMouthRampsV0890(){
 }
 
 
-// v0.891: A separate, guarded DRY shoulder finish. The v0.890 wet-ramp
-// solver cannot repair dry bank edges; this pass changes only dry tiles
-// immediately at an original-lake/new-mouth junction. Never change water.
 function riverDryMouthShouldersV0897(){
     var started=Date.now(), maxMs=1500, maxCandidates=48, maxEdits=12;
     function expired(){return Date.now()-started>maxMs;}
@@ -1280,8 +866,6 @@ function riverDryMouthShouldersV0897(){
     var tr=riverSeamTraceBaselineV0889;
     if(!tr||!tr.beforeMouth){log('LAKE DRY SHOULDERS v0.897: no baseline; skipped');return;}
     function key(x,y){return x+','+y;}
-    // This helper was previously scoped inside the diagnostic inspector,
-    // so the shoreline repair could not access it (v0.893 ReferenceError).
     function tilePlain(x,y){
         var t=map.getTile(x,y);
         return !!(t&&t.numElements===1&&t.elements&&t.elements[0].type==='surface');
@@ -1290,8 +874,6 @@ function riverDryMouthShouldersV0897(){
     var directions=[[1,0],[-1,0],[0,1],[0,-1]];
     var pairs=[[[3,0],[2,1]],[[0,3],[1,2]],[[1,0],[2,3]],[[0,1],[3,2]]];
     var grid={},ids=Object.keys(tr.afterMouth||{}),eligible=[],held=0;
-    // v0.897: scan actual post-construction wet/dry shared edges, not
-    // a radius around newly flooded cells (which was 81/86 wet in RJTC01).
     var seeds=[],candidateKeys={},candidateIds=[],boundaryEdges=0;
     for(var si=0;si<ids.length;si++){
         var wet=tr.afterMouth[ids[si]];
@@ -1333,7 +915,6 @@ function riverDryMouthShouldersV0897(){
         }
         return sum;
     }
-    // v0.897: diagnostics only; no relaxation of any existing guard.
     var rejectCounts={},rejectSamples={},diagnosticLimit=5;
     function reject(t,reason,extra){
         rejectCounts[reason]=(rejectCounts[reason]||0)+1;
@@ -1353,8 +934,6 @@ function riverDryMouthShouldersV0897(){
         if(sf.slope&16)return reject(t,'cliff-slope');
         if(!riverIsOwnedSurface(sf))return reject(t,'surface-not-owned');
         if(!tilePlain(t.x,t.y))return reject(t,'tile-not-plain');
-        // Identify lake water height from a directly adjacent wet tile,
-        // and require that this water connects spatially to an original lake.
         var lake=false,waterZ=0,wetNeighbors=0;
         for(var nd=0;nd<4;nd++){
             var adj=grid[key(t.x+directions[nd][0],t.y+directions[nd][1])];
@@ -1370,22 +949,17 @@ function riverDryMouthShouldersV0897(){
             if(tr.originalLakes[nk]===waterZ){lake=true;break;}
         }
         if(!lake)return reject(t,'no-same-height-original-lake-within-7','waterZ='+waterZ);
-        // Do not touch boundaries with a different lake elevation or cliffs.
         for(dx=-2;dx<=2;dx++)for(dy=-2;dy<=2;dy++){
             var nearby=grid[key(t.x+dx,t.y+dy)];
             if(nearby&&nearby.w&&nearby.w!==waterZ)return reject(t,'mixed-water-heights','lakeZ='+waterZ+' otherZ='+nearby.w);
             var ns=getSurface(t.x+dx,t.y+dy);
             if(ns&&(ns.slope&16))return reject(t,'nearby-cliff');
         }
-        // This is a one-step shoreline lip, not a hillside reshaper.
         var shore=waterZ/8;
         if(t.b<shore)return reject(t,'below-shore-range','shore='+shore);
         if(t.b>shore+2)return reject(t,'above-shore-range','shore='+shore);
         return true;
     }
-    // Filter first; the raw seed radius is not a meaningful safety count.
-    // Rank only eligible dry shoreline tiles by existing edge discontinuity,
-    // with a preference for those directly touching a newly opened mouth.
     var ranked=[], scanned=0;
     for(i=0;i<candidateIds.length;i++){
         if(expired()){log('LAKE DRY SHOULDERS v0.897: budget exhausted during prefilter; no edits.');return;}
@@ -1403,8 +977,6 @@ function riverDryMouthShouldersV0897(){
             var old=tr.beforeMouth[nk];
             if(old&&old.w===0&&nn.w>0)changedEdge=true;
         }
-        // An actual lake-mouth shoulder must touch water and have a
-        // measurable discontinuity; untouched inland banks are excluded.
         if(!wetEdge){reject(a,'no-immediate-wet-neighbor','edgeScore='+score);continue;}
         if(score<4){reject(a,'edge-mismatch-below-threshold','edgeScore='+score);continue;}
         ranked.push({tile:a,score:score,priority:score+severe*12+(changedEdge?20:0)});
@@ -1420,7 +992,6 @@ function riverDryMouthShouldersV0897(){
     for(i=0;i<ranked.length&&i<maxCandidates;i++)eligible.push(ranked[i].tile);
     log('LAKE DRY SHOULDERS v0.897: prefilter '+scanned+' raw, '+ranked.length+' discontinuous wet-adjacent eligible; '+eligible.length+' prioritized (limit '+maxCandidates+'), '+(ranked.length-eligible.length)+' deferred.');
     log('LAKE DRY SHOULDERS v0.897: '+eligible.length+' eligible dry-bank tiles; evaluating guarded slope candidates.');
-    // v0.897: read-only pre-solver geometry snapshot for every eligible shoreline tile.
     function edgeDescription(t){
         var out=[],heights=corners(t);
         for(var d=0;d<4;d++){
@@ -1433,7 +1004,6 @@ function riverDryMouthShouldersV0897(){
         }
         return out.join(' | ');
     }
-    // Fix only discontinuities, never manufacture a new one on another side.
     var masks=[0,1,2,4,8,3,6,12,9,7,11,13,14],proposed=[];
     for(i=0;i<eligible.length;i++){
         if(expired()){log('LAKE DRY SHOULDERS v0.897: budget exhausted during evaluation; no edits made.');return;}
@@ -1463,8 +1033,6 @@ function riverDryMouthShouldersV0897(){
                 if(!nb)continue;
                 if(nb.w){
                     shoreHeight=nb.w/8;
-                    // A dry tile cannot drop below the waterline or have a
-                    // raised corner along the shared water-facing edge.
                     if(cc.some(function(v){return v<shoreHeight;})){valid=false;reasons.push("corner-below-waterline");}
                     var pair=pairs[d];
                     if(cc[pair[0][0]]>shoreHeight||cc[pair[1][0]]>shoreHeight){valid=false;reasons.push("wet-facing-edge-above-waterline");}
@@ -1492,8 +1060,6 @@ function riverDryMouthShouldersV0897(){
             ' chosen='+(chosen?('b='+chosen.b+' mask=0x'+chosen.m.toString(16)+' score='+best.toFixed(2)):'none'));
         if(chosen)proposed.push({x:a.x,y:a.y,b:chosen.b,m:chosen.m,oldB:base,oldM:mask,w:a.w,benefit:before-best});
     }
-    // Recheck against the live map after each edit. A prior edit can change
-    // the score of its neighbors, so no optimistic simultaneous application.
     proposed.sort(function(a,b){return b.benefit-a.benefit;});
     var changed=[],skipped=0;
     for(i=0;i<proposed.length;i++){
@@ -1520,9 +1086,6 @@ function riverDryMouthShouldersV0897(){
     log('LAKE DRY SHOULDERS v0.897: proposed '+proposed.length+' slope corrections; '+changed.length+' dry mouth bank tiles reshaped / '+eligible.length+' eligible, '+skipped+' held; existing water unchanged; examples='+changed.slice(0,24).map(function(c){return c.x+','+c.y+':'+c.oldB+'/0x'+c.oldM.toString(16)+'>'+c.b+'/0x'+c.m.toString(16);}).join(' | '));
 }
 
-// v0.898 experimental coordinated dry shoreline patch. Unlike the single-tile
-// solver, evaluate simultaneous changes on a small connected patch; unchanged
-// exterior edges may never worsen. No wet tile or water level is modified.
 function riverDryMouthPatchV0899(){
     var started=Date.now(), budget=1500, maxNodes=48, maxEdits=12;
     function timed(){return Date.now()-started>budget;}
@@ -1562,8 +1125,6 @@ function riverDryMouthPatchV0899(){
     core.sort(function(a,b){return a.y-b.y||a.x-b.x;});
     log('LAKE PATCH v0.898: '+wetEdges+' wet/dry edges, '+Object.keys(seeds).length+' boundary candidates, '+core.length+' eligible; mixed-height rejections='+protectedMixed+'.');
     if(!core.length||timed())return;
-    // Extend each connected core by one dry ring, only if it meets the same
-    // ownership, waterline, lake-height and cliff protections.
     var chosen={},queue=[];
     for(i=0;i<core.length;i++){var k=key(core[i].x,core[i].y);if(!chosen[k]){chosen[k]=true;queue.push(core[i]);}}
     var initial=queue.length;
@@ -1572,9 +1133,6 @@ function riverDryMouthPatchV0899(){
         if(n&&!chosen[k]&&safe(n)){chosen[k]=true;queue.push(n);}
     }
     if(queue.length>maxNodes)queue.length=maxNodes;
-    // Work in independent connected components so patches cannot accidentally
-    // couple distant lakes. Enumerate local slope alternatives using bounded
-    // coordinate descent, permitting temporary internal-edge deterioration.
     var seen={},components=[];
     for(i=0;i<queue.length;i++){
         var root=queue[i],rk=key(root.x,root.y);if(seen[rk])continue;
@@ -1607,8 +1165,6 @@ function riverDryMouthPatchV0899(){
             }
         }return true;}
         oldScore=score();var bestScore=oldScore,bestState=null,attempts=0;
-        // Two complete coordinate sweeps; preserve best feasible *whole patch*
-        // state, rather than rejecting temporary internal-edge worsening.
         for(var sweep=0;sweep<2&&!timed();sweep++){
             var moved=false;
             for(i=0;i<comp.length&&!timed();i++){
@@ -1625,13 +1181,8 @@ function riverDryMouthPatchV0899(){
             if(validExterior()&&score()<bestScore-0.01){bestScore=score();bestState=comp.map(function(t){return {x:t.x,y:t.y,b:t.b,m:t.m};});}
             if(!moved)break;
         }
-        // v0.899: simultaneous two-tile search. Both trial tiles are changed
-        // BEFORE scoring or checking the exterior; neither intermediate state
-        // needs to be an improvement. This differs from coordinate descent.
-        // Evaluate only true edge-adjacent pairs; cap attempts and wall time.
         var pairAttempts=0,pairBest=bestScore,pairBestState=null;
         if(comp.length>=2&&!timed()){
-            // Start from original map state for every independent pair.
             for(i=0;i<comp.length;i++){a=comp[i];o=original[key(a.x,a.y)];a.b=o.b;a.m=o.m;}
             var maxPairAttempts=12000;
             for(var pi=0;pi<comp.length&&!timed()&&pairAttempts<maxPairAttempts;pi++){
@@ -1662,12 +1213,10 @@ function riverDryMouthPatchV0899(){
             if(pairBestState&&pairBest<bestScore-0.01){bestScore=pairBest;bestState=pairBestState;}
         }
         log('WATERWAY PATCH v0.899 PAIRS component '+(ci+1)+': jointAlternatives='+pairAttempts+', bestJointScore='+pairBest+', improved='+(!!pairBestState));
-        // Restore grid before deciding whether to apply a patch.
         for(i=0;i<comp.length;i++){a=comp[i];var o=original[key(a.x,a.y)];a.b=o.b;a.m=o.m;}
         var changed=bestState?bestState.filter(function(p){var o=original[key(p.x,p.y)];return p.b!==o.b||p.m!==o.m;}):[];
         log('LAKE PATCH v0.898 COMPONENT '+(ci+1)+': tiles='+comp.length+' baseline='+oldScore+' best='+bestScore+' alternatives='+attempts+' changes='+changed.length+' coords='+changed.map(function(p){return p.x+','+p.y;}).join(' | '));
         if(!changed.length||changed.length>maxEdits-applied||timed())continue;
-        // Preflight all surfaces, then commit atomically with rollback on error.
         var ready=true;for(i=0;i<changed.length;i++){
             var p=changed[i],sf=getSurface(p.x,p.y),o=original[key(p.x,p.y)];
             if(!sf||sf.waterHeight!==0||sf.baseHeight!==o.b||sf.slope!==o.m||!plain(p)){ready=false;break;}
@@ -1688,8 +1237,6 @@ function riverDryMouthPatchV0899(){
     log('LAKE PATCH v0.898 COMPLETE: '+components.length+' connected patches; '+applied+' dry tiles reshaped; water unchanged; elapsed='+ (Date.now()-started)+'ms.');
 }
 
-// v0.9001: identify original waterway mouths BEFORE modifying terrain.
-// Only water bodies actually touched by the painted selection count.
 var riverJunctionPlanV09001=null;
 function riverPlanJunctionsV09001(){
     var painted=getPaintedRiverbedTiles(),seen={},mouths=[],dirs=[[1,0],[-1,0],[0,1],[0,-1]];
@@ -1715,16 +1262,11 @@ function riverPlanJunctionsV09001(){
         mouths.map(function(m){return m.tiles.length+' wet tiles at water Z='+m.water;}).join(' | ')+
         '; dual-ended='+riverJunctionPlanV09001.dual+'; protected original water levels.');
 }
-// Junction-first repair: score the whole two-tile neighborhood against its
-// unchanged exterior. Unlike the old patch optimizer, allow the two tiles to
-// exchange edge mismatch so long as the total boundary score decreases.
-// Only dry, empty, selected bank tiles at the original wet mouth are editable.
 function riverRepairDualJunctionsV09001(){
     var plan=riverJunctionPlanV09001,tr=riverSeamTraceBaselineV0889;
     if(!plan||!plan.dual||!tr||!tr.afterMouth){log('WATERWAY JUNCTION REPAIR v0.9001: dual-ended baseline unavailable; skipped');return;}
     var started=Date.now(),limit=1800,dirs=[[1,0],[-1,0],[0,1],[0,-1]],
         edges=[[[3,0],[2,1]],[[0,3],[1,2]],[[1,0],[3,2]],[[0,1],[3,2]]];
-    // Correct actual shared corner correspondence for E,W,S,N.
     edges=[[[3,0],[2,1]],[[0,3],[1,2]],[[1,0],[2,3]],[[0,1],[3,2]]];
     function key(x,y){return x+','+y;}
     function corners(t){return [t.b+((t.m&1)?2:0),t.b+((t.m&2)?2:0),t.b+((t.m&4)?2:0),t.b+((t.m&8)?2:0)];}
@@ -1766,7 +1308,6 @@ function riverRepairDualJunctionsV09001(){
             var n=grid[key(p.x+dirs[d][0],p.y+dirs[d][1])];if(!n||!n.w)continue;
             var h=n.w/8,e=edges[d];
             if(c[e[0][0]]>h||c[e[1][0]]>h)return false;
-            // Keep the dry surface above the neighboring water's floor.
             if(p.b<h-2)return false;
         }
     }return true;}
@@ -1803,15 +1344,6 @@ function riverRepairDualJunctionsV09001(){
     log('WATERWAY JUNCTION REPAIR v0.9001: eligible='+candidates.length+', mixed-height held='+rejected+', adjacent pairs='+pairs+', joint trials='+trials+', improved pairs='+improved+', edited dry tiles='+edits+', elapsed='+(Date.now()-started)+'ms; water unchanged.');
 }
 
-// The normal flat-bank planner intentionally stops at slopes and existing
-// water. Complete only the user-painted dry shoreline tiles that connect
-// ordinary constructed water to an existing lake at the SAME actual height.
-// A different-height lake is left untouched and routed to waterfall discovery.
-// v0.9003: Construct a shared corner-height field outward from BOTH existing
-// same-level waterway beds and the new riverbed.  The field, not a per-tile
-// mismatch score, determines every candidate tile's four corner heights.
-// Existing waterways, riverbeds, water elevations and exterior land are fixed.
-// A transaction is committed only when no affected shared vertex gets worse.
 function riverConstructJunctionCornerFieldV09003(lakeSections,constructedSections){
     var tr=riverSeamTraceBaselineV0889,started=Date.now();
     function say(message){log('WATERWAY CORNER FIELD v0.9003: '+message);}
@@ -1840,8 +1372,6 @@ function riverConstructJunctionCornerFieldV09003(lakeSections,constructedSection
     }
     for(k in originalLevels)if(sectionLevels[k])levels[k]=true;
     var zList=Object.keys(levels).map(Number);
-    // A mixed-height build may contain an upper mouth requiring a waterfall.
-    // Until the junction pass is proven, avoid changing ANY of that build.
     if(Object.keys(originalLevels).length!==1||zList.length!==1){
         say('Different water levels or unmatched river mouths: waterfall geometry protected, no edits.');return;
     }
@@ -1867,11 +1397,6 @@ function riverConstructJunctionCornerFieldV09003(lakeSections,constructedSection
     if(!oldLake.length||!newBed.length||sources.length>2400||ids.length>2400){
         say('No bounded dual-bed corner source: existing='+oldLake.length+', new='+newBed.length+', anchors='+sources.length+'; skipped.');return;
     }
-    // One shared height per map vertex.  Each waterbed vertex contributes a
-    // cone rising by at most one normal terrain step (2 base-height units)
-    // per grid vertex.  Take the lowest cone and cap it at the established
-    // land/waterline height.  This is a deterministic distance construction,
-    // not a search over possible corner rotations.
     var heightMemo={};
     function targetHeight(v){
         var vk=key(v[0],v[1]);
@@ -1920,21 +1445,13 @@ function riverConstructJunctionCornerFieldV09003(lakeSections,constructedSection
         if(!valid||!maskValid[mask]){rejected.shape++;continue;}
         if(base===p.b&&mask===p.m){rejected.unchanged++;continue;}
         if(base<2||Math.abs(base-p.b)>2){rejected.height++;continue;}
-        // Never drain a currently wet bank or silently flood a dry one.
-        // The original water surface is a fixed input, not a variable.
         if((p.w===z&&(base>=h||Math.max.apply(Math,goal)>h))||
            (p.w===0&&base<h)){rejected.water++;continue;}
         var oldV=vector(p.m),newV=vector(mask);
-        // A bank already rising in one direction cannot be inverted by the
-        // new construction (the exact v0.9002 failure mechanism).
         if(oldV[0]*newV[0]+oldV[1]*newV[1]<0){rejected.direction++;continue;}
         proposals[k]={x:p.x,y:p.y,oldBase:p.b,oldSlope:p.m,water:p.w,base:base,slope:mask};
     }
     var initial=Object.keys(proposals).length;
-    // Audit the actual shared physical corner, including all four diagonal
-    // incident tiles, rather than scoring a pair of tile edges.  A patch is
-    // permitted only where it DOES NOT INCREASE the height spread of any
-    // affected map vertex, even on its unmodified outer boundary.
     function vertexSpan(v,plan){
         var x=v[0],y=v[1],cells=[[x,y,0],[x,y-1,1],[x-1,y-1,2],[x-1,y,3]],lo=Infinity,hi=-Infinity;
         for(var c=0;c<4;c++){
@@ -2022,13 +1539,6 @@ function riverConstructJunctionCornerFieldV09003(lakeSections,constructedSection
 }
 
 
-// v0.9004: Construct the river/lake junction from their UNION, not from
-// independently surviving bank shapes.  The blueprint is captured BEFORE
-// terrain construction so the original wet mouth and the new bed are distinct.
-// The post-build execution removes only submerged, formerly-dry INNER banks
-// trapped between those two beds.  The banks outside the junction retain the
-// original validated bank-ring construction; a strictly guarded one-ring
-// transition may be added when its shared corners are demonstrably improved.
 var riverJunctionUnionBlueprintV09004=null;
 function riverPlanJoinedBedsV09004(lakeSections,constructedSections){
     riverJunctionUnionBlueprintV09004=null;
@@ -2045,8 +1555,6 @@ function riverPlanJoinedBedsV09004(lakeSections,constructedSections){
         sections.push({z:waterZ,tiles:sec.tiles.slice()});
     }
     var distinct=Object.keys(allLevels);
-    // v0.9004 is deliberately a same-level construction experiment.
-    // RJTC02 (different elevations) continues through the proven waterfall.
     if(distinct.length!==1){
         log('WATERWAY UNION v0.9004 PREFLIGHT: '+mouths.length+' original mouths at '+distinct.join('/')+
             '; different elevations, protected waterfall region, no union excavation.');
@@ -2093,10 +1601,6 @@ function riverBuildJoinedBedsV09004(){
     if(!lakes.length||!beds.length||lakes.length>400||beds.length>400){
         say('Bounded joint bed unavailable; original='+lakes.length+', new='+beds.length+'; skipped.');return;
     }
-    // Exact two-mouth overlap.  A tile must be near an original selected wet
-    // mouth AND the newly built flat bed, be inside the selected cross-section,
-    // and have been DRY before construction.  Original underwater lake beds,
-    // unselected land, scenery and non-matching water are not candidates.
     var candidates=[],held={distance:0,role:0,wet:0,height:0,occupied:0,unchanged:0};
     var ids=Object.keys(tr.start);
     for(i=0;i<ids.length;i++){
@@ -2112,7 +1616,6 @@ function riverBuildJoinedBedsV09004(){
             if(d<nearD){nearD=d;nearest=b;}
         }
         var floor=nearest?nearest.b:0;
-        // Do not fill in deeper water, raise lake floors, or cut large hills.
         if(floor<2||floor>=h||s.b<floor||s.b>floor+4||s.m&16){held.height++;continue;}
         if(s.b===floor&&s.m===0){held.unchanged++;continue;}
         candidates.push({x:x,y:y,b:floor,m:0,oldBase:s.b,oldSlope:s.m,w:z,kind:'core'});
@@ -2125,10 +1628,6 @@ function riverBuildJoinedBedsV09004(){
     for(i=0;i<candidates.length;i++){
         p=candidates[i];proposed[key(p.x,p.y)]=p;core[key(p.x,p.y)]=true;coreList.push(p);
     }
-    // Grow a single outward bank ring from the unified flat channel, sharing
-    // vertex heights with its inner bed.  This ring is OPTIONAL: it can only
-    // replace a newly constructed bank that passes strict direction and edge
-    // checks; the normally generated outer riverbank stays untouched.
     var vertices={},seedCount=0;
     function addSeed(tile){for(var c=0;c<4;c++){var v=vtx(tile,c),id=key(v[0],v[1]);if(!vertices[id]){vertices[id]=v;seedCount++;}}}
     for(i=0;i<coreList.length;i++)addSeed(coreList[i]);
@@ -2165,9 +1664,6 @@ function riverBuildJoinedBedsV09004(){
         if(s.b===lowest&&s.m===mask)continue;
         ringCandidates.push({x:rx,y:ry,b:lowest,m:mask,oldBase:s.b,oldSlope:s.m,w:z,kind:'ring'});
     }
-    // Check shared corners across ALL four affected sides against the plan
-    // with the core already removed. A new outer bank is accepted only when
-    // it doesn't create any new >2-unit discontinuity and reduces the sum.
     function state(x,y,extra){
         var id=key(x,y),a=extra||proposed[id];
         if(a)return {b:a.b,m:a.m,w:a.w};
@@ -2224,8 +1720,6 @@ function riverBuildJoinedBedsV09004(){
     if(badNew||afterSum>=beforeSum||changes.length>80){
         say('Joint surface failed perimeter check; original terrain retained.');return;
     }
-    // Preflight entire plan, then apply as one transaction.  All water
-    // heights (including already-wet lake and waterfall levels) remain exact.
     for(i=0;i<changes.length;i++){
         p=changes[i];s=getSurface(p.x,p.y);
         if(!s||s.baseHeight!==p.oldBase||s.slope!==p.oldSlope||s.waterHeight!==p.w||!plain(p.x,p.y)){
@@ -2259,11 +1753,6 @@ function riverBuildJoinedBedsV09004(){
         ' bank transitions built; water heights and both original beds unchanged; elapsed='+(Date.now()-begun)+'ms.');
 }
 
-// v0.9006 EXPERIMENT: Rebuild each selected river-to-waterway mouth from a
-// single shared-corner height field.  Water is an attribute, not a veto on
-// shaping the terrain below it.  A waterway at another elevation is handled
-// separately; waterfall cliff transitions are never flattened across levels.
-// The existing river builder and v0.9006 corner-batch fix are not changed.
 function riverRebuildJunctionFieldV09006(lakeSections,constructedSections){
     var trace=riverSeamTraceBaselineV0889,started=Date.now();
     function say(msg){log('WATERWAY VERTEX UNION v0.9006: '+msg);}
@@ -2279,8 +1768,6 @@ function riverRebuildJunctionFieldV09006(lakeSections,constructedSections){
     function read(x,y){var s=getSurface(x,y);return s?{x:x,y:y,b:s.baseHeight,m:s.slope,w:s.waterHeight}:null;}
     function plain(x,y){var t=map.getTile(x,y);return !!(t&&t.numElements===1&&t.elements&&t.elements[0].type==='surface');}
     var grid={},allIds=Object.keys(trace.start),i,j,k,t;
-    // Read one CURRENT terrain snapshot.  The PRE-river trace supplies roles
-    // only.  Never mistake today's wet tile for an originally wet lake tile.
     for(i=0;i<allIds.length;i++){k=allIds[i];t=trace.start[k];var live=read(t.x,t.y);if(live)grid[k]=live;}
     function at(x,y){var id=key(x,y);return grid[id]||read(x,y);}
     function dmin(x,y,arr){var r=999999;for(var n=0;n<arr.length;n++){
@@ -2326,10 +1813,7 @@ function riverRebuildJunctionFieldV09006(lakeSections,constructedSections){
             var surface=getSurface(t.x,t.y);
             if(!trace.full[k]||!surface||!riverIsOwnedSurface(surface)||!plain(t.x,t.y)||t.m&16){reject('outside-or-uneditable');continue;}
             if(t.w>0&&t.w!==z){reject('other-water-elevation');continue;}
-            // A fixed flat lake/river floor serves as an anchor.  Sloping
-            // ORIGINAL wet shoreline tiles may be reshaped, just like dry ones.
             if((trace.builtBeds[k]||trace.originalLakes[k]===z)&&t.m===0){reject('fixed-bed-anchor');continue;}
-            // Protect the actual waterfall break, but not the entire case.
             var foreign=false;
             for(var dx=-1;dx<=1&&!foreign;dx++)for(var dy=-1;dy<=1;dy++){
                 var near=at(t.x+dx,t.y+dy);
@@ -2340,9 +1824,6 @@ function riverRebuildJunctionFieldV09006(lakeSections,constructedSections){
         }
         var editIds=Object.keys(eligible);
         if(!editIds.length||editIds.length>180){say('Mouth '+(li+1)+' Z='+z+': editable='+editIds.length+' exceeds 1..180 safety limit; '+JSON.stringify(reasons));continue;}
-        // All noneditable vertices touching this patch are fixed boundary
-        // anchors.  Flat original-waterway and constructed riverbed floors
-        // supply the low elevation anchors for the combined channel.
         var seenSource={},seenBoundary={};
         function addSource(x,y,h){var id=key(x,y)+':'+h;if(!seenSource[id]){seenSource[id]=true;seeds.push({x:x,y:y,h:h});}}
         for(k in region){if(!region.hasOwnProperty(k)||eligible[k])continue;
@@ -2351,8 +1832,6 @@ function riverRebuildJunctionFieldV09006(lakeSections,constructedSections){
                 var tc=heights(t);for(j=0;j<4;j++){var v=vtx(t.x,t.y,j);addSource(v[0],v[1],tc[j]);}
             }
         }
-        // Extend the riverbed anchors through all nearby original selected
-        // waterway floor tiles, even where they lie outside the editable patch.
         var anchorTiles=mouth.concat(beds);
         for(i=0;i<anchorTiles.length;i++){
             t=anchorTiles[i];if(t.m!==0)continue;
@@ -2373,9 +1852,6 @@ function riverRebuildJunctionFieldV09006(lakeSections,constructedSections){
                 if(!seenBoundary[fk]){seenBoundary[fk]=true;boundary.push({x:cx,y:cy,h:oh});}
             }
         }
-        // Compute one and only one target elevation for every physical
-        // map vertex: lowest bed-to-land slope cone, constrained by the
-        // immutable perimeter of this junction patch.
         for(i=0;i<vertexIds.length;i++){
             vid=vertexIds[i];vv=vertices[vid];var ub=waterBase+4,lb=2;
             for(j=0;j<seeds.length;j++){
@@ -2398,8 +1874,6 @@ function riverRebuildJunctionFieldV09006(lakeSections,constructedSections){
             if(t.m===0&&t.w>0&&(b>t.b||m!==0)){reject('do-not-create-submerged-ridge');continue;}
             if(t.m===0&&t.w>0&&(b>t.b||m!==0)){reject('do-not-create-submerged-ridge');continue;}
             if(b<2||Math.abs(b-t.b)>6){reject('excavation-beyond-3-steps');continue;}
-            // Water is never a disqualification, but its actual height is
-            // immutable and must still be above the new underwater floor.
             if(t.w>0&&(b>=t.w/8||max>t.w/8)){reject('would-displace-existing-water');continue;}
             var ov=vector(t.m),nv=vector(m);
             if(t.m!==0&&m!==0&&ov[0]*nv[0]+ov[1]*nv[1]<=0){reject('rotate-or-reverse-bank-direction');continue;}
@@ -2407,9 +1881,6 @@ function riverRebuildJunctionFieldV09006(lakeSections,constructedSections){
         }
         var initially=Object.keys(proposals).length,spanBase={},pruned=0;
         function baseSpan(v){var vk=key(v[0],v[1]);if(!(vk in spanBase))spanBase[vk]=span(v,{});return spanBase[vk];}
-        // A single tile should not be blamed for an incompatibility caused
-        // by its neighbor. Remove the proposal that decreases excess shared-
-        // corner disagreement most, then re-evaluate the whole joint patch.
         for(var pass=0;pass<200;pass++){
             var bad=[],pids=Object.keys(proposals);
             for(i=0;i<pids.length;i++){
@@ -2454,8 +1925,6 @@ function riverRebuildJunctionFieldV09006(lakeSections,constructedSections){
         if(!changes.length||changes.length>90||worsened||afterMismatch>=beforeMismatch){
             say('Mouth '+(li+1)+': failed full-perimeter shared-corner validation; no terrain changed');continue;
         }
-        // Preflight is separate from commit: no partial construction when
-        // any candidate was altered by another routine or a scenery object.
         var safe=true;
         for(i=0;i<changes.length;i++){
             t=changes[i];var sf=getSurface(t.x,t.y);
@@ -2492,12 +1961,6 @@ function riverRebuildJunctionFieldV09006(lakeSections,constructedSections){
         totalImproved+' physical vertices improved; elapsed='+(Date.now()-started)+'ms');
 }
 
-// v0.9007/v0.9008: Blueprint the ORIGINAL wet lake floor and planned new dry bed
-// BEFORE river construction. Reconstruct their shared bank height field as
-// one junction mesh once the ordinary riverbed has been constructed, replacing
-// the independent post-build mouth tips/ramp/vertex repairs for eligible joins.
-// The outside shoreline is a hard boundary. Existing water levels are never
-// altered. Water is not grounds to exclude a surface from terrain reshaping.
 var riverJointBlueprintV09008=null;
 function riverPlanCombinedJunctionV09008(lakeSections,constructedSections){
     riverJointBlueprintV09008=[];
@@ -2521,8 +1984,6 @@ function riverPlanCombinedJunctionV09008(lakeSections,constructedSections){
         function addTile(x,y,b){var vertices=corners(x,y);for(var c=0;c<4;c++){
             var v=vertices[c],k=key(v[0],v[1]);seeds[k]=Math.min(seeds[k]===undefined?9999:seeds[k],b);
         }}
-        // Flat originally-wet lake floors, including immediately adjacent
-        // original wet floor outside the painted mouth, are bed anchors.
         var ids=Object.keys(tr.start);
         for(i=0;i<ids.length;i++){
             p=tr.start[ids[i]];
@@ -2547,11 +2008,6 @@ function riverBuildCombinedJunctionV09008(){
     function dist(a,b){return Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y));}
     function near(p,arr,r){for(var i=0;i<arr.length;i++)if(dist(p,arr[i])<=r)return true;return false;}
     function vertices(x,y){return [[x,y],[x,y+1],[x+1,y+1],[x+1,y]];}
-    // v0.9008: OpenRCT2's actual surface slope bits are 180 degrees
-    // opposite to the action-space corner coordinates in v0.28's bank
-    // planner. Original bank construction deliberately uses (corner+2)%4
-    // for this reason (v0.30). The v0.9007 mesh omitted that rotation when
-    // decoding *and* writing direct surface.slope, producing reversed banks.
     function rotateCornerBits(m){return (m&16)|((m&3)<<2)|((m&12)>>2);}
     function rawHeights(t){var m=rotateCornerBits(t.m);
         return [t.b+((m&1)?2:0),t.b+((m&2)?2:0),t.b+((m&4)?2:0),t.b+((m&8)?2:0)];}
@@ -2570,15 +2026,11 @@ function riverBuildCombinedJunctionV09008(){
             if(!surface||!riverIsOwnedSurface(surface)||!plain(t.x,t.y)){hold('occupied-or-foreign');continue;}
             var current=read(t.x,t.y);
             if(current.m&16||current.w>0&&current.w!==z||t.w>0&&t.w!==z){hold('different-level-or-cliff');continue;}
-            // These riverbed tiles are immutable anchors, not bank tiles.
             if(tr.builtBeds[k]){hold('new-bed-fixed');continue;}
             patch[k]=current;
         }
         var ids=Object.keys(patch);
         if(ids.length<4||ids.length>650){say('Mouth '+bp.number+': editable region '+ids.length+' outside 4..650 cap; skipped');continue;}
-        // An immutable exterior height anchors every border vertex. A corner
-        // shared by several outside tiles uses their nearest even-unit mean;
-        // any pre-existing discrepancy stays visible in the audit below.
         var bValues={},boundary={},vSet={},fullPts={};
         for(i=0;i<ids.length;i++){
             t=patch[ids[i]];var vs=vertices(t.x,t.y);
@@ -2607,9 +2059,6 @@ function riverBuildCombinedJunctionV09008(){
                 var a=bp.seeds[j],d=Math.max(Math.abs(vv[0]-a.x),Math.abs(vv[1]-a.y));
                 ub=Math.min(ub,a.h+2*d);
             }
-            // Impose an exterior-constrained smooth slope field, rather than
-            // allowing the riverbed cone to cut an abrupt vertical step at
-            // the edge of the editable footprint.
             for(j=0;j<boundPts.length;j++){
                 a=boundPts[j];d=Math.max(Math.abs(vv[0]-a.x),Math.abs(vv[1]-a.y));
                 lb=Math.max(lb,a.h-2*d);
@@ -2636,13 +2085,8 @@ function riverBuildCombinedJunctionV09008(){
                 else if(hs[j]!==lo)valid=false;
             }
             if(!valid||!representable(mask)){nope('nonrepresentable-slope');continue;}
-            // Corner targets are in map-vertex (planner) orientation; direct
-            // surface.slope writes must use the inverse game bit orientation.
             var encodedMask=rotateCornerBits(mask);
             if(lo===t.b&&encodedMask===t.m){nope('already-correct');continue;}
-            // Wet and dry surfaces use the SAME corner planner. The only
-            // difference is that the resulting floor must still hold its
-            // water, never drying out an existing wet surface.
             if(t.w>0&&hi>=t.w/8){nope('would-dry-flooded-tile');continue;}
             if(lo<2||Math.abs(lo-t.b)>10){nope('height-beyond-five-steps');continue;}
             proposals[k]={x:t.x,y:t.y,b:lo,m:encodedMask,w:t.w,oldBase:t.b,oldSlope:t.m};
@@ -2713,7 +2157,6 @@ function riverBuildCombinedJunctionV09008(){
         if(failed||!changes.length||changes.length>450||afterSum>=beforeSum||badAfter>badBefore||worsened>0){
             say('Mouth '+bp.number+': mesh rejected; leaving original construction unchanged.');continue;
         }
-        // All-or-nothing terrain transaction, water left EXACTLY as read.
         var writable=true;
         for(i=0;i<changes.length;i++){
             t=changes[i];surface=getSurface(t.x,t.y);
@@ -2740,8 +2183,6 @@ function riverBuildCombinedJunctionV09008(){
         }
     }
     if(!connected){say('COMPLETE: no accepted joint meshes, legacy shoreline steps remain available.');return false;}
-    // Water-ONLY final join. Do not alter any original wet level and never
-    // use this as a way to flatten terrain: the mesh above shapes the bed.
     var newWater=0,dirs4=[[1,0],[-1,0],[0,1],[0,-1]];
     for(var iter=0;iter<3;iter++){
         var fills=[];
@@ -2783,9 +2224,6 @@ function riverJoinSameLevelLakeMouths(lakeSections,constructedSections) {
     for(var j=0;j<painted.length;j++)mask[painted[j].x+','+painted[j].y]=true;
     for(j=0;j<lakeSections.length;j++)levels[lakeSections[j].waterZ]=true;
     var possible=Object.keys(levels).map(Number);
-    // v0.872: Water levels are local to each shoreline. A mixed-height lake
-    // selection must NOT globally turn off a safe same-level mouth. Only
-    // match a lake's height to a built river segment at that same height.
     var mixed=possible.length>1, matching={},channelLevelTiles={};
     for(var cs=0;cs<constructedSections.length;cs++){
         var sec=constructedSections[cs],channelZ=sec.z*8+(waterLevel-riverDepth)*16;
@@ -2809,19 +2247,12 @@ function riverJoinSameLevelLakeMouths(lakeSections,constructedSections) {
         log('LAKE SHORE CONNECTION v0.872: no constructed river section matches any lake water level; leaving all mouths for waterfall discovery.');
         return;
     }
-    // v0.874: Existing lake water HEIGHTS are immutable, but their bottom
-    // terrain is not. Only already-wet, painted lake-mouth tiles near an
-    // actually constructed, same-level river may be graded. Limit excavation
-    // to a shallow, two-tile transition and never raise the existing bed or
-    // alter an unrelated lake, cliff, or occupied tile.
     var wetGraded=0,wetHeld=0,wetSamples=[];
     for(j=0;j<painted.length;j++){
         var wp=painted[j],w=getSurface(wp.x,wp.y);
         if(!w||w.waterHeight<=0||!matching[w.waterHeight]||
            !riverIsOwnedSurface(w)||!nearMatchingChannel(wp.x,wp.y,w.waterHeight,2))continue;
         var floor=worldZToBaseHeight(w.waterHeight-waterLevel*16);
-        // Preserve already-deep lake bottoms and sloped shore shapes.
-        // Only a flat raised underwater lip is a candidate for lowering.
         if(floor<2||w.slope!==0||w.baseHeight<=floor)continue;
         if(w.baseHeight>floor+4){wetHeld++;continue;}
         var wt=map.getTile(wp.x,wp.y);
@@ -2842,8 +2273,6 @@ function riverJoinSameLevelLakeMouths(lakeSections,constructedSections) {
         wetHeld+' protected/unsupported; sample='+wetSamples.join(' | ')+
         '; original water surface heights preserved.');
     var fixed=0,blocked=0,remaining=0,seen={};
-    // At most two passes: the immediately adjacent dry lip and any next
-    // painted lip exposed after that edit. No global hillside flood-fill.
     for(var pass=0;pass<3;pass++){
         var candidates=[];
         for(j=0;j<painted.length;j++){
@@ -2855,8 +2284,6 @@ function riverJoinSameLevelLakeMouths(lakeSections,constructedSections) {
                 if(n&&n.waterHeight>0&&levels[n.waterHeight])nearby[n.waterHeight]=true;
             }
             var heights=Object.keys(nearby).map(Number);
-            // Never join two distinct lake elevations by assigning one
-            // arbitrary water level to a shared crossing tile.
             if(heights.length!==1)continue;
             var z=heights[0];
             if(!matching[z]||(mixed&&!nearMatchingChannel(t.x,t.y,z,3)))continue;
@@ -2872,7 +2299,6 @@ function riverJoinSameLevelLakeMouths(lakeSections,constructedSections) {
         for(j=0;j<candidates.length;j++){
             var c=candidates[j],sf=getSurface(c.x,c.y),id=c.x+','+c.y;
             if(!sf||sf.waterHeight>0)continue;
-            // Explicitly selected shoreline only; lake water is unchanged.
             try{
                 sf.baseHeight=c.base;sf.slope=0;sf.waterHeight=c.z;
                 if(sf.baseHeight===c.base&&sf.waterHeight===c.z){fixed++;seen[id]=true;}
@@ -2888,10 +2314,6 @@ function riverJoinSameLevelLakeMouths(lakeSections,constructedSections) {
             if(ns&&levels[ns.waterHeight]){remaining++;break;}
         }
     }
-    // v0.869: A painted bed is narrower than the selected river footprint.
-    // The first pass can connect the water but leave thin bank projections at
-    // the mouth. Trim ONLY small bank tips close to BOTH an existing lake
-    // mouth and the newly built channel, within the selected footprint.
     var complete=buildRiverTileList(getCalculatedTotalWidth(),true),inside={},lakeWet={},channelWet={},lakeNearby={},channelNearby={};
     for(j=0;j<complete.length;j++)inside[complete[j].x+','+complete[j].y]=true;
     for(j=0;j<lakeSections.length;j++){
@@ -2909,10 +2331,6 @@ function riverJoinSameLevelLakeMouths(lakeSections,constructedSections) {
         }
         return false;
     }
-    // v0.870: The lake's selected wet mouth may lie several tiles from the
-    // last bank corners. Count actual wet edges and limit edits to selected
-    // tiles that still form thin exposed spikes, not the outer lake perimeter.
-    // The old 2-tile lake radius missed the two middle pairs in Test 01.
     var trimmed=0,diagonalTrimmed=0,held=0,detail=[],reject={far:0,wetEdges:0,height:0,occupied:0,level:0};
     for(var junctionPass=0;junctionPass<3;junctionPass++){
         var tips=[];
@@ -2932,11 +2350,6 @@ function riverJoinSameLevelLakeMouths(lakeSections,constructedSections) {
                     wetLevel=n.waterHeight;
                 }
             }
-            // v0.873: A diagonal spur may only meet water along ONE cardinal
-            // edge, with two additional wet neighbours across diagonals.
-            // The previous >=2 cardinal-edge rule missed these saw-tooth
-            // protrusions. Admit them only where wet contacts on three sides
-            // agree on one level and the dry tile is part of a thin lip.
             var diagonalWet=0,diagonalOther=0;
             var diagOffsets=[[1,1],[1,-1],[-1,1],[-1,-1]];
             for(var di=0;di<4;di++){
@@ -2974,13 +2387,6 @@ function riverJoinSameLevelLakeMouths(lakeSections,constructedSections) {
             }catch(err){held++;}
         }
     }
-    // v0.875: Shoreline crossing continuation. Rather than looking for
-    // isolated protrusions, trace the user's selected river corridor where it
-    // intersects a SAME-HEIGHT lake. Existing lake water is only a reference
-    // surface: excavate dry, even sloped, terrain inside the painted channel
-    // and its immediate one-tile shoulder, provided it actually borders water
-    // of the same height and the matching constructed river is nearby.
-    // Never bridge different water elevations or cut a high outside cliff.
     var shorelineOpened=0,shorelineHeld=0,shorelineExamples=[];
     var shoulder={};
     for(j=0;j<painted.length;j++){
@@ -3030,19 +2436,10 @@ function riverJoinSameLevelLakeMouths(lakeSections,constructedSections) {
         ' selected dry path/shoulder shoreline tiles excavated (slopes allowed); '+
         shorelineHeld+' held; samples='+shorelineExamples.join(' | ')+
         '; existing lake water levels untouched.');
-    // v0.871: Separate dry-bank finish from the water-opening pass. The
-    // previous releases made a continuous waterway by flattening selected
-    // protrusions, but left full-height square lips at the water boundary.
-    // A one-height-step bank can instead be represented by a single RCT2
-    // slope: the water-facing edge stays at the lake surface while the
-    // landward edge retains its original height. No lake water, high cliffs,
-    // or tiles outside the painted cross-section are edited here.
     var rounded=0,roundHeld=0,roundExamples=[],roundReasons={height:0,edge:0,land:0,occupied:0};
     var edgeSlopeBits=[3,12,9,6]; // +X,-X,+Y,-Y, high land-facing corners: NE, SW, NW, ES (OpenRCT2 N=1,E=2,S=4,W=8)
     var oppositeNeighbor=[[ -1,0 ],[1,0],[0,-1],[0,1]];
     var waterDirections=[[1,0],[-1,0],[0,1],[0,-1]];
-    // Snapshot eligible changes before applying any of them; prevents
-    // artificial pass-order effects along the two connected shorelines.
     var roundPlan=[];
     for(j=0;j<complete.length;j++){
         var bank=complete[j],bx=bank.x,by=bank.y,bid=bx+','+by;
@@ -3058,20 +2455,14 @@ function riverJoinSameLevelLakeMouths(lakeSections,constructedSections) {
         }
         if(!oneWater||oneWater>2||conflict||!matching[waterLevelZ]||
            (mixed&&!nearMatchingChannel(bx,by,waterLevelZ,4))){roundReasons.edge++;continue;}
-        // Only the normal two-base-height-unit bank step can form an
-        // accurate non-steep slope. Do not lower taller natural cliffs.
         var shoreBase=worldZToBaseHeight(waterLevelZ);
         if(bs.baseHeight!==shoreBase+2){roundReasons.height++;continue;}
-        // Keep the corners touching water at the waterline. Intersecting
-        // the land-facing corner masks handles two adjacent wet sides.
         var raised=15;
         for(wd=0;wd<4;wd++){
             var wa=getSurface(bx+waterDirections[wd][0],by+waterDirections[wd][1]);
             if(wa&&wa.waterHeight===waterLevelZ)raised&=edgeSlopeBits[wd];
         }
         if(!raised){roundReasons.edge++;continue;}
-        // Support the raised landward corners with nearby high ground;
-        // a detached tip surrounded by water is not a bank to slope.
         var supports=0;
         for(wd=0;wd<4;wd++){
             var land=getSurface(bx+oppositeNeighbor[wd][0],by+oppositeNeighbor[wd][1]);
@@ -3109,13 +2500,6 @@ function riverJoinSameLevelLakeMouths(lakeSections,constructedSections) {
 }
 
 
-// v0.876: Reconcile the actual river/lake seam after the normal flat
-// river and the original mouth-opening stages have finished. The previous
-// stages used distance-to-both-seeds tests: at an oblique lake mouth those
-// can exclude exactly the bank tiles that need reshaping. This stage instead
-// starts from the user's *painted corridor*, detects real same-level water
-// contacts, and finishes the shared bank edge with the correct corner mask.
-// It never changes existing water heights or joins different-height lakes.
 function riverReconcileLakeMouthGeometry(lakeSections,constructedSections) {
     if(!generateWater||!lakeSections.length||!constructedSections.length)return;
     var painted=getPaintedRiverbedTiles(),core={},full={},originalWet={},i,j;
@@ -3144,11 +2528,6 @@ function riverReconcileLakeMouthGeometry(lakeSections,constructedSections) {
     var levels=Object.keys(channelByLevel).map(Number);
     if(!levels.length){log('LAKE MOUTH RECONCILE v0.876: no constructed channel matches an existing lake elevation; waterfall-only connections preserved.');return;}
     var dirs=[[1,0],[-1,0],[0,1],[0,-1]],diags=[[1,1],[1,-1],[-1,1],[-1,-1]];
-    // For a water neighbour, the corners on that shared edge stay LOW.
-    // getTileCornerVertexKey: N=(x,y), E=(x,y+1), S=(x+1,y+1), W=(x+1,y).
-    // +X water -> raise N,E (1|2=3); -X -> raise S,W (4|8=12);
-    // +Y water -> raise N,W (1|8=9); -Y -> raise E,S (2|4=6).
-    // Corner indices N/E/S/W match OpenRCT2's bit order 1/2/4/8.
     var landMasks=[3,12,9,6];
     function nearSeed(x,y,set,r){
         if(!set)return false;
@@ -3160,8 +2539,6 @@ function riverReconcileLakeMouthGeometry(lakeSections,constructedSections) {
         var t=map.getTile(x,y);
         return !!(t&&t.numElements===1&&t.elements&&t.elements[0].type==='surface');
     }
-    // The painted bed plus its immediate shoulder is the only region where
-    // new water can be introduced. Farther bank rings stay land.
     var shoulder={};
     for(i=0;i<painted.length;i++){
         var pt=painted[i];
@@ -3171,10 +2548,6 @@ function riverReconcileLakeMouthGeometry(lakeSections,constructedSections) {
         }
     }
     var opened=0,graded=0,oriented=0,held=0,openExamples=[],gradeExamples=[],slopeExamples=[];
-    // Multi-pass opening treats already-wet shoreline as the source and may
-    // advance across several contiguous selected sloped mouth cells. Each
-    // tile must border matching water and must stay below the existing
-    // surface; it is never allowed to flood across a foreign water level.
     for(var pass=0;pass<6;pass++){
         var plan=[];
         for(i=0;i<complete.length;i++){
@@ -3196,19 +2569,13 @@ function riverReconcileLakeMouthGeometry(lakeSections,constructedSections) {
                 }
             }
             var zKeys=Object.keys(wetLevels);
-            // At a waterfall lip, preserve the water-level divide.
             if(zKeys.length!==1)continue;
             var z=Number(zKeys[0]);
             if(!channelByLevel[z])continue;
             var edge=cardinal[z]||0,diag=diagonal[z]||0;
             if(edge<1)continue;
-            // No need for the OLD requirement of proximity to both the lake
-            // and its flat riverbed at every candidate. The painted centre
-            // line itself is an authorization to join at a matching level.
             var inBed=!!core[key];
             if(!inBed && (pass>0 || !(edge>=2 || (edge===1&&diag>=2))))continue;
-            // Limit this to the actual mouth neighbourhood, not the entire
-            // external bank of a lake encountered along the selected path.
             if(!nearSeed(p.x,p.y,lakeByLevel[z],9) ||
                !nearSeed(p.x,p.y,channelByLevel[z],12))continue;
             var floor=worldZToBaseHeight(z-waterLevel*16);
@@ -3230,17 +2597,12 @@ function riverReconcileLakeMouthGeometry(lakeSections,constructedSections) {
         }
         if(!progress)break;
     }
-    // A selected *existing wet* lake tile can still carry a dry projecting
-    // corner at the connection. Only grade such exposed wet mouths, not the
-    // whole lake. Its original water height is kept unchanged throughout.
     for(i=0;i<painted.length;i++){
         var w=painted[i],wid=w.x+','+w.y,ws=getSurface(w.x,w.y),oldZ=originalWet[wid];
         if(!oldZ||!channelByLevel[oldZ]||!ws||ws.waterHeight!==oldZ||!ws.slope)continue;
         if(!nearSeed(w.x,w.y,channelByLevel[oldZ],9)||!plainTile(w.x,w.y))continue;
         var wetFloor=worldZToBaseHeight(oldZ-waterLevel*16);
         if(wetFloor<2||ws.baseHeight>wetFloor+4)continue;
-        // An exposed raised corner at/above the water surface is unsafe as a
-        // river mouth; the user painted this tile as riverbed, not dry bank.
         if(ws.baseHeight*8+((ws.slope&16)?32:16)<oldZ)continue;
         var prevBase=ws.baseHeight,prevSlope=ws.slope;
         try{
@@ -3252,11 +2614,6 @@ function riverReconcileLakeMouthGeometry(lakeSections,constructedSections) {
             }
         }catch(wetErr){held++;}
     }
-    // Finish the *dry* boundary, too. Previously v0.871 handled only a
-    // completely flat high tile. Most actual lake and river banks are ALREADY
-    // sloped, with one or more corners facing the wrong way. Reorient these
-    // one-step bank tiles to the observed matching-water edge, keeping the
-    // landward corners high and the waterward corners at the waterline.
     var bankPlan=[];
     for(i=0;i<complete.length;i++){
         var b=complete[i],bk=b.x+','+b.y,bs=getSurface(b.x,b.y);
@@ -3272,8 +2629,6 @@ function riverReconcileLakeMouthGeometry(lakeSections,constructedSections) {
         if(conflict||!wz||!channelByLevel[wz]||edgeCount>2||mask===0)continue;
         if(!nearSeed(b.x,b.y,lakeByLevel[wz],9)||!nearSeed(b.x,b.y,channelByLevel[wz],12))continue;
         var shoreBase=worldZToBaseHeight(wz);
-        // A single non-steep bank step: either level at waterline with a
-        // raised corner, or one level higher and flat (the old uncut lip).
         if(!((bs.baseHeight===shoreBase&&bs.slope!==0)||
              (bs.baseHeight===shoreBase+2&&bs.slope===0)))continue;
         if(bs.baseHeight===shoreBase&&bs.slope===mask)continue;
@@ -3296,8 +2651,6 @@ function riverReconcileLakeMouthGeometry(lakeSections,constructedSections) {
             }else held++;
         }catch(bankError){held++;}
     }
-    // Audit AFTER every mouth modification: older BUMP POSTBUILD AUDIT ran
-    // before the opening and therefore described defects already repaired.
     var residualCore=0,residualBank=0,residualWetCorners=0,samples=[];
     for(i=0;i<complete.length;i++){
         var a=complete[i],id=a.x+','+a.y,as=getSurface(a.x,a.y);
@@ -3334,13 +2687,6 @@ function riverReconcileLakeMouthGeometry(lakeSections,constructedSections) {
     if(slopeExamples.length)log('LAKE MOUTH RECONCILE BANK SLOPES: '+slopeExamples.join(' | '));
 }
 
-// v0.877: Blend a *band* of existing lake shoreline into newly built river banks.
-// v0.886 correction: the original v0.877 claim about slope bits was WRONG.
-// OpenRCT2 Slope.h and MapGetCornerHeight use N=1, E=2, S=4, W=8.
-// Shared-edge comparisons must decode these real bits, not [2,4,8,1].
-// Dry bank tiles may move by up to two terrain steps; existing wet tiles,
-// foreign water levels, steep cliff tiles and terrain outside the complete
-// painted cross-section are immovable boundary conditions.
 function riverBlendLakeBankSeamsV0877(lakeSections,constructedSections){
     if(!generateWater||!lakeSections||!constructedSections||!lakeSections.length||!constructedSections.length)return;
     var start=Date.now(), i,j,d;
@@ -3369,16 +2715,13 @@ function riverBlendLakeBankSeamsV0877(lakeSections,constructedSections){
         if(!channels[level])channels[level]={};
         for(j=0;j<section.tiles.length;j++)channels[level][key(section.tiles[j].x,section.tiles[j].y)]=true;
     }
-    // Indices 0=N, 1=E, 2=S, 3=W; OpenRCT2 slope BITS 1,2,4,8.
     var bits=[1,2,4,8],dirs=[[1,0],[-1,0],[0,1],[0,-1]];
-    // Shared physical vertices on each cardinal boundary.
     var edges=[[[3,0],[2,1]],[[0,3],[1,2]],[[1,0],[2,3]],[[0,1],[3,2]]];
     var masks=[0,1,2,3,4,6,7,8,9,11,12,13,14];
     function corners(t){
         var out=[];
         for(var n=0;n<4;n++)out[n]=t.base+((t.slope&bits[n])?2:0);
         if(t.slope&16){
-            // Steep slope: missing one corner, opposite high corner +2.
             var missing=-1;
             for(n=0;n<4;n++)if(!(t.slope&bits[n]))missing=n;
             if(missing>=0)out[(missing+2)%4]+=2;
@@ -3393,11 +2736,8 @@ function riverBlendLakeBankSeamsV0877(lakeSections,constructedSections){
         for(i=0;i<fullTiles.length;i++){
             var t=fullTiles[i],x=t.x,y=t.y,s=getSurface(x,y);
             if(!s||!riverIsOwnedSurface(s)||s.waterHeight!==0||!plain(x,y)||(s.slope&16))continue;
-            // The lake side of a mouth is within 2 cells of a painted wet
-            // lake anchor, and the constructed river within 7 cells.
             if(!near(x,y,lakeSet,2)||!near(x,y,riverSet,7))continue;
             if(s.baseHeight<waterBase-6||s.baseHeight>waterBase+6)continue;
-            // Never blend in a waterfall transition or beside foreign water.
             var foreign=false;
             for(var ox=-2;ox<=2&&!foreign;ox++)for(var oy=-2;oy<=2;oy++){
                 var n=getSurface(x+ox,y+oy);
@@ -3421,9 +2761,6 @@ function riverBlendLakeBankSeamsV0877(lakeSections,constructedSections){
             var pairs=edges[dir],ac=corners(a),bc=corners(b),sum=0;
             for(var e=0;e<2;e++){
                 var va=ac[pairs[e][0]],vb=bc[pairs[e][1]];
-                // A dry bank properly meets lake WATERLINE, not its deeper
-                // submerged lake floor. Otherwise an optimizer would carve
-                // all surrounding dry land down to the lake's bottom.
                 if(a.water===0&&b.water===waterZ)vb=Math.max(vb,waterBase);
                 if(b.water===0&&a.water===waterZ)va=Math.max(va,waterBase);
                 var delta=va-vb;sum+=delta*delta;
@@ -3440,7 +2777,6 @@ function riverBlendLakeBankSeamsV0877(lakeSections,constructedSections){
             for(var dd=0;dd<4;dd++){
                 var other=stateAt(tile.x+dirs[dd][0],tile.y+dirs[dd][1]);
                 if(!other)continue;
-                // Never optimize to a water surface from a different lake.
                 if(other.water>0&&other.water!==waterZ)continue;
                 penalty+=10*edgeMismatch(opt,other,dd);
             }
@@ -3458,8 +2794,6 @@ function riverBlendLakeBankSeamsV0877(lakeSections,constructedSections){
                     var o={x:tile.x,y:tile.y,base:base,slope:slope,water:0},cs=corners(o);
                     var low=Math.min.apply(null,cs),hi=Math.max.apply(null,cs);
                     if(low<baseMin-4||hi>Math.max.apply(null,corners(orig))+2)continue;
-                    // Dry bank should not be pushed farther UNDER a nearby
-                    // lake's water surface; allow its original condition.
                     if(low<Math.min(baseMin,waterBase))continue;
                     seen[signature]=true;result.push(o);
                 }
@@ -3468,8 +2802,6 @@ function riverBlendLakeBankSeamsV0877(lakeSections,constructedSections){
         }
         var choices={};
         for(i=0;i<candidates.length;i++)choices[key(candidates[i].x,candidates[i].y)]=options(candidates[i]);
-        // Whole-band coordinate descent avoids one tile's corner fix
-        // introducing the same mismatch on the next tile along the shore.
         for(var pass=0;pass<8;pass++){
             var progress=0,reverse=(pass%2)===1;
             for(var iter=0;iter<candidates.length;iter++){
@@ -3497,8 +2829,6 @@ function riverBlendLakeBankSeamsV0877(lakeSections,constructedSections){
             }
             return {error:sum,edges:count};
         }
-        // Account for immutable neighbors using originals for the before
-        // score, and proposed states for the after score.
         var before=mismatchSum(originals),after=mismatchSum(states);
         allMismatchBefore+=before.error;allMismatchAfter+=after.error;
         var edits=[];
@@ -3506,7 +2836,6 @@ function riverBlendLakeBankSeamsV0877(lakeSections,constructedSections){
             var item=candidates[i],k=key(item.x,item.y),target=states[k];
             if(item.base!==target.base||item.slope!==target.slope)edits.push({x:item.x,y:item.y,old:item,target:target});
         }
-        // Never commit a non-improvement or a suspiciously broad operation.
         if(after.error>=before.error||edits.length>70){
             blocked+=edits.length;
             log('LAKE BANK EDGE SOLVE v0.877: level '+waterZ+' held '+edits.length+
@@ -3543,17 +2872,10 @@ function riverBlendLakeBankSeamsV0877(lakeSections,constructedSections){
     if(changedSample.length)log('LAKE BANK EDGE SOLVE TILES: '+changedSample.join(' | '));
 }
 
-// v0.878: Rehabilitate paint-selected dry shoreline tiles which remained
-// outside the flat-only bed plan and were never reached by the old lake mouth
-// cleanup. These are not arbitrary banks: the user explicitly painted them
-// as riverBED. Make the first seam tile a shallow, same-level wetted slope,
-// bridging the deeper original lake floor to the dry bank. All original
-// lake water levels remain exactly unchanged. Waterfall divides are avoided.
 function riverCompletePaintedLakeMouthsV0878(lakeSections,constructedSections){
     if(!generateWater||!lakeSections||!constructedSections||!lakeSections.length||!constructedSections.length)return;
     var painted=getPaintedRiverbedTiles(),originalLakes={},channels={},originalWet={},
         dirs=[[1,0],[-1,0],[0,1],[0,-1]], diagonals=[[1,1],[1,-1],[-1,1],[-1,-1]],
-        // Four physical corner bits: N=1 E=2 S=4 W=8.
         landMask=[3,12,9,6],limits={occupied:0,level:0,far:0,height:0,steep:0,foreign:0},
         changed=0,blocked=0,samples=[],i,j;
     function k(x,y){return x+','+y;}
@@ -3584,8 +2906,6 @@ function riverCompletePaintedLakeMouthsV0878(lakeSections,constructedSections){
     }
     var levels=Object.keys(channels).map(Number),allLevels=Object.keys(originalLakes).map(Number);
     if(!levels.length)return;
-    // Repeat once to let an internal diagonal mouth open after its first
-    // immediately-water-adjacent selected tile has been completed.
     for(var pass=0;pass<2;pass++){
         var proposed=[],seen={};
         for(i=0;i<painted.length;i++){
@@ -3603,27 +2923,17 @@ function riverCompletePaintedLakeMouthsV0878(lakeSections,constructedSections){
             if(choices.length!==1){limits.level++;continue;}
             var z=Number(choices[0]);
             if(!channels[z]){limits.level++;continue;}
-            // Never turn a waterfall divide or a neighboring unrelated lake
-            // into a flat river mouth. Includes diagonal foreign-water lip.
             var foreign=false;
             for(d=0;d<4;d++){
                 var dn=getSurface(a.x+diagonals[d][0],a.y+diagonals[d][1]);
                 if(dn&&dn.waterHeight>0&&dn.waterHeight!==z){foreign=true;break;}
             }
             if(foreign){limits.foreign++;continue;}
-            // A bounded connection zone, not a flood-fill over arbitrary
-            // painted slopes or an entire lake perimeter.
             if(!nearby(a.x,a.y,originalLakes[z],12)||
                !nearby(a.x,a.y,channels[z],16)){limits.far++;continue;}
             var waterBase=worldZToBaseHeight(z);
-            // Only cut the existing shoreline rim. High exterior hills and
-            // cliffs are not suitable for the flat mouth pass.
             if(s.baseHeight<waterBase-4||s.baseHeight>waterBase+2){limits.height++;continue;}
-            // The new wet bank descends one terrain step below the lake
-            // surface, with its landward corners rising to the waterline.
-            // For lower existing ground, never raise it just to connect.
             var base=Math.min(s.baseHeight,waterBase-2),slope=base<waterBase-2?0:mask;
-            // Masks 0,3,6,9,12 etc are supported non-steep slope patterns.
             if(slope===5||slope===10){limits.steep++;continue;}
             proposed.push({x:a.x,y:a.y,z:z,base:base,slope:slope,oldBase:s.baseHeight,oldSlope:s.slope});
         }
@@ -3657,8 +2967,6 @@ function riverCompletePaintedLakeMouthsV0878(lakeSections,constructedSections){
         var xy=id.split(','),s=getSurface(+xy[0],+xy[1]);
         if(!s||s.waterHeight!==originalWet[id])originalWaterChanges++;
     });
-    // Audit residual painted bed cells based on FINAL neighbors, not a
-    // pre-join temporary state. Samples identify a specific remaining gap.
     var residual=0,residualExamples=[],waterTouch=0;
     for(i=0;i<painted.length;i++){
         var b=painted[i],ss=getSurface(b.x,b.y);
@@ -3684,11 +2992,6 @@ function riverCompletePaintedLakeMouthsV0878(lakeSections,constructedSections){
     if(residualExamples.length)log('LAKE PAINTED MOUTH REMAINING: '+residualExamples.join(' | '));
 }
 
-// v0.878: Join the DRY bank shoulder (outside the painted narrow bed)
-// to the adjacent SUBMERGED shoreline (inside it) with two complementary
-// one-step slopes. Older versions cut the painted bed but left the bank on
-// its old corner pattern, producing the long repeated triangular rock faces.
-// A matching Z water surface is a fixed boundary; only its terrain may move.
 function riverBlendLakeShouldersV0878(lakeSections,constructedSections){
     if(!generateWater||!lakeSections||!constructedSections||!lakeSections.length||!constructedSections.length)return;
     var full=buildRiverTileList(getCalculatedTotalWidth(),true),fullSet={},painted=getPaintedRiverbedTiles(),
@@ -3746,15 +3049,10 @@ function riverBlendLakeShouldersV0878(lakeSections,constructedSections){
             skipped.far++;continue;
         }
         var base=worldZToBaseHeight(z);
-        // A one-step shoreline, not a quarry through hills or cliffs.
         if(sf.baseHeight<base||sf.baseHeight>base+2||mask===0||mask===5||mask===10){skipped.height++;continue;}
         var item={x:p.x,y:p.y,z:z,base:base,slope:mask,oldBase:sf.baseHeight,oldSlope:sf.slope};
         dryPlan.push(item);drySet[k]=item;
     }
-    // Only reshape a submerged tile if it meets one of the eligible dry
-    // bank cells above. Its dry-facing corners become waterline-height, and
-    // its remaining corners become one step deeper. This creates a terrace
-    // between the original deep lakebed and the dry bank.
     var wetPlan=[],wetSeen={};
     for(i=0;i<dryPlan.length;i++){
         var bank=dryPlan[i];
@@ -3794,8 +3092,6 @@ function riverBlendLakeShouldersV0878(lakeSections,constructedSections){
             return true;
         }catch(e){try{s.baseHeight=item.oldBase;s.slope=item.oldSlope;s.waterHeight=(dry?0:item.z);}catch(ignore){}blocked++;return false;}
     }
-    // Sculpt the wet floor first, then the adjoining dry bank. Even if the
-    // second tile is already ideal, the first can still need its ramp.
     for(i=0;i<wetPlan.length;i++){
         var a=wetPlan[i];if(commit(a,false)){changedWet++;
             if(examplesWet.length<18)examplesWet.push(id(a.x,a.y)+':'+a.oldBase+'/0x'+a.oldSlope.toString(16)+'>'+a.base+'/0x'+a.slope.toString(16));}
@@ -3814,19 +3110,11 @@ function riverBlendLakeShouldersV0878(lakeSections,constructedSections){
     if(examplesWet.length)log('LAKE SHOULDER BLEND WET: '+examplesWet.join(' | '));
 }
 
-// v0.879: A dry, already-painted one-tile ridge between two bodies of
-// SAME-LEVEL water is not a bank. v0.871-v0.878 shore finishing explicitly
-// skipped its zero slope mask, leaving sawtooth rock projections. Open only
-// these bounded, water-surrounded painted cells. Solve their submerged corners
-// against the actual wet neighbours instead of assuming a flat tile floor.
-// Never transfer water levels across a waterfall lip or into nonpainted land.
 function riverOpenPaintedDryRidgesV0880(lakeSections,constructedSections){
     if(!generateWater||!lakeSections||!constructedSections||!lakeSections.length||!constructedSections.length)return;
     var painted=getPaintedRiverbedTiles(),lakes={},channels={},originalWater={},
         dirs=[[1,0],[-1,0],[0,1],[0,-1]],
-        // For each water-side neighbor: [current corner, neighbor corner].
         edgePairs=[[[3,0],[2,1]],[[0,3],[1,2]],[[1,0],[2,3]],[[0,1],[3,2]]],
-        // The OpenRCT2 slope bits are N=1, E=2, S=4, W=8.
         cornerBits=[1,2,4,8],shapes=[0,1,2,3,4,6,7,8,9,11,12,13,14],
         total=0,blocked=0,foreign=0,occupied=0,far=0,height=0,limit=0,edgeHeld=0,heldSamples=[],samples=[],i,j;
     function key(x,y){return x+','+y;}
@@ -3844,12 +3132,6 @@ function riverOpenPaintedDryRidgesV0880(lakeSections,constructedSections){
         return [base+((slope&1)?2:0),base+((slope&2)?2:0),
                 base+((slope&4)?2:0),base+((slope&8)?2:0)];
     }
-    // v0.881: A new wet tile must fit ALL four adjacent edges, not just
-    // the existing wet neighbors used to choose its underwater geometry.
-    // The v0.879-only wet-side optimizer could create a two-level vertical
-    // face against a dry shoulder. Reject every candidate that introduces
-    // or increases a mismatch on an unchanged dry neighbor; even an
-    // improved edge must finish within one normal (2 base-height) step.
     function safeSharedEdges(x,y,original,target,waterZ){
         var before=corners(original.baseHeight,original.slope),
             after=corners(target.base,target.slope);
@@ -3883,8 +3165,6 @@ function riverOpenPaintedDryRidgesV0880(lakeSections,constructedSections){
         if(!channels[waterZ])channels[waterZ]={};
         for(j=0;j<c.tiles.length;j++)channels[waterZ][key(c.tiles[j].x,c.tiles[j].y)]=true;
     }
-    // Re-evaluate after each committed pass: opening a central ridge tile
-    // may reveal a neighboring triangular cap with water on three sides.
     for(var pass=0;pass<3;pass++){
         var plan=[],seen={};
         for(i=0;i<painted.length;i++){
@@ -3904,8 +3184,6 @@ function riverOpenPaintedDryRidgesV0880(lakeSections,constructedSections){
             var opposite=((sides&3)===3)||((sides&12)===12);
             if(!opposite&&wet.length<3)continue;
             if(!plain(p.x,p.y)||sf.slope&16){occupied++;continue;}
-            // No foreign water in the immediate two-tile shoreline neighborhood.
-            // Otherwise this could be a deliberate waterfall divide.
             for(var dx=-2;dx<=2&&!hasForeign;dx++)for(var dy=-2;dy<=2;dy++){
                 var f=getSurface(p.x+dx,p.y+dy);
                 if(f&&f.waterHeight>0&&f.waterHeight!==level){hasForeign=true;break;}
@@ -3916,10 +3194,6 @@ function riverOpenPaintedDryRidgesV0880(lakeSections,constructedSections){
             }
             var waterBase=worldZToBaseHeight(level),desiredBase=Math.max(2,waterBase-2*waterLevel);
             if(sf.baseHeight<waterBase-2||sf.baseHeight>waterBase+2){height++;continue;}
-            // Search supported, nonsteep underwater configurations. A valid
-            // outcome must not protrude above the existing lake waterline.
-            // Matching each wet neighbor's *actual* two shared vertices avoids
-            // introducing another sharp face on the opposite side of the ridge.
             var best=null,bestCost=Infinity;
             for(var base=desiredBase;base<=waterBase-2;base+=2){
                 for(var sh=0;sh<shapes.length;sh++){
@@ -3942,16 +3216,12 @@ function riverOpenPaintedDryRidgesV0880(lakeSections,constructedSections){
             else {edgeHeld++;if(heldSamples.length<12)heldSamples.push(key(p.x,p.y));}
         }
         if(!plan.length)break;
-        // Limit this pass to localized one-tile rims. Do not excavate an
-        // entire drawn river just because it happens to cross other lakes.
         if(plan.length>30){limit+=plan.length;break;}
         var changedThisPass=0;
         for(i=0;i<plan.length;i++){
             var item=plan[i],surface=getSurface(item.x,item.y);
             if(!surface||surface.waterHeight!==0||surface.baseHeight!==item.oldBase||
                surface.slope!==item.oldSlope){blocked++;continue;}
-            // Another ridge cell may have changed since planning. Recheck
-            // against the live neighboring surfaces before every write.
             if(!safeSharedEdges(item.x,item.y,surface,item.target,item.z)){
                 edgeHeld++;if(heldSamples.length<12)heldSamples.push(key(item.x,item.y));continue;
             }
@@ -3986,13 +3256,6 @@ function riverOpenPaintedDryRidgesV0880(lakeSections,constructedSections){
     if(heldSamples.length)log('LAKE PAINTED RIDGE SAFETY HELD: '+heldSamples.join(' | '));
 }
 
-// v0.881: Diagnostic ONLY. Unlike the early BUMP POSTBUILD counts,
-// this samples the ACTUAL completed shoreline after all mouth passes.
-// Logs shared-corner differences that produce visible exposed rock faces.
-// v0.881: Coordinated lake-mouth terrain solve.  The former v0.878 pass
-// independently changed each wet ramp after planning its dry partner, which
-// can leave a four-unit cliff on its OTHER wet edge.  Instead, solve the
-// complete local band as one discrete mesh, then commit it transactionally.
 function riverBlendLakeSharedEdgesV0884(lakeSections,constructedSections){
     if(!generateWater||!lakeSections||!constructedSections||!lakeSections.length||!constructedSections.length)return;
     var started=Date.now(),foot=buildRiverTileList(getCalculatedTotalWidth(),true),full={},lakes={},channels={};
@@ -4043,16 +3306,10 @@ function riverBlendLakeSharedEdgesV0884(lakeSections,constructedSections){
     var levels=Object.keys(channels).map(Number);
     for(var zi=0;zi<levels.length;zi++){
         var z=levels[zi],shoreBase=worldZToBaseHeight(z),allowed={},seeds={},candidateSet={},candidates=[],fixed={},waterOriginal={};
-        // The edit zone is the existing full river footprint near BOTH the
-        // selected lake mouth and the constructed channel. This excludes
-        // remote shoreline and the independent waterfall mouth.
         for(i=0;i<foot.length;i++){
             var p=foot[i],k=key(p.x,p.y),surf=getSurface(p.x,p.y);
             if(!surf||!riverIsOwnedSurface(surf)||!tilePlain(p.x,p.y)||(surf.slope&16))continue;
             if(surf.waterHeight!==z&&surf.waterHeight!==0)continue;
-            // v0.887: this is a MOUTH repair, not a second riverbank generator.
-            // The prior 7/12 tile proximity envelope admitted over a hundred
-            // already-correct riverbank tiles and created alternating rock bands.
             if(!near(p.x,p.y,lakes[z],4)||!near(p.x,p.y,channels[z],4)){
                 protectedOutsideMouth++;continue;
             }
@@ -4062,16 +3319,8 @@ function riverBlendLakeSharedEdgesV0884(lakeSections,constructedSections){
                 if(fs&&(fs.waterHeight>0&&fs.waterHeight!==z||(fs.slope&16))){foreign=true;break;}
             }
             if(foreign)continue;
-            // Wet tiles may form the underwater ramp; dry tiles must stay
-            // at the surface, rather than being indiscriminately drowned.
             if(surf.waterHeight===z){
-                // Protect EVERY tile the regular river generator wetted (unless
-                // it was an original lake tile). The ordinary riverbank geometry
-                // has already been verified in unrelated test cases.
                 if(!lakes[z][k]){protectedConstructedWet++;continue;}
-                // A broad underwater lake floor must not be reshaped just to
-                // reduce an arbitrary mathematical edge gap. Only wet tiles
-                // physically touching the dry shoreline may enter this solver.
                 var onRim=false;
                 for(var wd=0;wd<4;wd++){
                     var wn=getSurface(p.x+dirs[wd][0],p.y+dirs[wd][1]);
@@ -4080,11 +3329,6 @@ function riverBlendLakeSharedEdgesV0884(lakeSections,constructedSections){
                 if(!onRim){protectedLakeInterior++;continue;}
                 if(surf.baseHeight<shoreBase-6||surf.baseHeight>shoreBase-2)continue;
             }else if(surf.baseHeight===shoreBase-2){
-                // A dry shoreline slope can begin one base-height step BELOW
-                // water level yet have one or more raised, dry corners at it.
-                // The old solver silently omitted every such partial bank.
-                // Include only actual one-step shore lips, touching same-level
-                // water, near the original painted lake mouth.
                 var lipWater=false;
                 for(var ld=0;ld<4;ld++){
                     var ln=getSurface(p.x+dirs[ld][0],p.y+dirs[ld][1]);
@@ -4095,11 +3339,6 @@ function riverBlendLakeSharedEdgesV0884(lakeSections,constructedSections){
                 }
                 admittedDryLips++;
             }else if(surf.baseHeight<shoreBase||surf.baseHeight>shoreBase+4)continue;
-            // The previous solver stopped at one dry step above the water
-            // surface. This left the surrounding upper-bank ring out of the
-            // mesh, even where the ring shared an edge with the water mouth.
-            // A two-step bank may be reshaped by at most ONE height step and
-            // only if it is close to an actual same-level wet tile.
             if(!surf.waterHeight&&surf.baseHeight>shoreBase+2){
                 var nearWet=false;
                 for(var bx=-2;bx<=2&&!nearWet;bx++)for(var by=-2;by<=2;by++){
@@ -4113,8 +3352,6 @@ function riverBlendLakeSharedEdgesV0884(lakeSections,constructedSections){
             allowed[k]={x:p.x,y:p.y,base:surf.baseHeight,slope:surf.slope,water:surf.waterHeight};
             if(surf.waterHeight)waterOriginal[k]=surf.waterHeight;
         }
-        // Seed around real water/dry borders AND unusually mismatched wet
-        // edges. This is substantially narrower than the entire lake.
         Object.keys(allowed).forEach(function(k){
             var t=allowed[k],isSeam=false;
             for(var d=0;d<4;d++){
@@ -4129,7 +3366,6 @@ function riverBlendLakeSharedEdgesV0884(lakeSections,constructedSections){
             var t=allowed[k];
             if(!t)return;
             for(var dx=-2;dx<=2;dx++)for(var dy=-2;dy<=2;dy++){
-                // Two-cell band, but do not expand diagonally five tiles.
                 if(Math.abs(dx)+Math.abs(dy)>3)continue;
                 var nk=key(t.x+dx,t.y+dy);
                 if(allowed[nk])candidateSet[nk]=true;
@@ -4137,8 +3373,6 @@ function riverBlendLakeSharedEdgesV0884(lakeSections,constructedSections){
         });
         Object.keys(candidateSet).forEach(function(k){candidates.push(allowed[k]);});
         candidates.sort(function(a,b){return a.x-b.x||a.y-b.y;});
-        // v0.885 diagnostic ONLY: record the exact filter result at the
-        // user's bad tile, not just the summary of the whole lake mouth.
         if(near(49,64,channels[z],12)){
             var fc=originalAt(49,64),fk=key(49,64),ff=false;
             for(var ex=-2;ex<=2&&!ff;ex++)for(var ey=-2;ey<=2;ey++){
@@ -4162,10 +3396,6 @@ function riverBlendLakeSharedEdgesV0884(lakeSections,constructedSections){
             results.push(z+': safety cap '+candidates.length+' > '+maxTiles+'; no changes');
             continue;
         }
-        // Split the planned work by ORIGINAL, independently painted lake
-        // mouths. Combining both mouths into one large repair made RJTC01
-        // reject 135 improvements en masse. Each mouth is now planned and
-        // audited separately, without crossing the other mouth's boundary.
         var mouthSources=[];
         for(var ml=0;ml<lakeSections.length;ml++)
             if(lakeSections[ml].waterZ===z)mouthSources.push(lakeSections[ml]);
@@ -4209,8 +3439,6 @@ function riverBlendLakeSharedEdgesV0884(lakeSections,constructedSections){
                     if(seen[signature])continue;
                     var shape={x:t.x,y:t.y,base:b,slope:mask,water:t.water},h=corners(shape),valid=true;
                     for(var v=0;v<4;v++){
-                        // A wet rim may reach but never exceed water level;
-                        // a dry bank may touch but never dip below it.
                         if(t.water&&h[v]>shoreBase||!t.water&&h[v]<shoreBase||
                            Math.abs(h[v]-old[v])>4){valid=false;break;}
                     }
@@ -4221,11 +3449,6 @@ function riverBlendLakeSharedEdgesV0884(lakeSections,constructedSections){
             return out;
         }
         for(i=0;i<candidates.length;i++)opts[key(candidates[i].x,candidates[i].y)]=allOptions(candidates[i]);
-        // The old objective only minimized shared-edge height gaps. It could
-        // create a continuous series of above-water triangular terrain peaks
-        // even when every neighboring edge matched exactly. A submerged
-        // vertex surrounded only by wet tiles MUST NOT reach the waterline.
-        // A dry bank should not rise on the edge facing the water.
         var cornerIncidents=[[[0,0],[-1,0],[0,-1],[-1,-1]],
                              [[0,0],[-1,0],[0,1],[-1,1]],
                              [[0,0],[1,0],[0,1],[1,1]],
@@ -4244,9 +3467,6 @@ function riverBlendLakeSharedEdgesV0884(lakeSections,constructedSections){
                         else if(other.water===0)dry++;
                         else foreign++;
                     }
-                    // The interior of a lake must stay below the water
-                    // surface. Otherwise a matching vertex-height solution
-                    // still renders as a floating grass/rock triangle.
                     if(!dry&&!foreign&&wet===4){errors++;weights+=120;}
                     else if(!dry&&!foreign&&wet>=3){errors++;weights+=45;}
                 }
@@ -4282,9 +3502,6 @@ function riverBlendLakeSharedEdgesV0884(lakeSections,constructedSections){
             }
             return sum;
         }
-        // Coordinate descent over a shared, immutable snapshot. Evaluating
-        // all four neighbors for every option prevents the old one-sided
-        // wet-ramp / dry-bank oscillation.
         for(var pass=0;pass<10;pass++){
             var progress=0,reverse=pass%2;
             for(i=0;i<candidates.length;i++){
@@ -4297,9 +3514,6 @@ function riverBlendLakeSharedEdgesV0884(lakeSections,constructedSections){
             }
             if(!progress)break;
         }
-        // Audit every affected pair in both directions, including edges to
-        // unchanged neighbors. Accept ONLY if the completed patch reduces
-        // total error, creates no new >1-step edge and lowers large gaps.
         function audit(proposed){
             var visited={},sq=0,large=0,veryLarge=0,max=0,shape=0,severeEdges={};
             for(var sc=0;sc<candidates.length;sc++){
@@ -4338,15 +3552,10 @@ function riverBlendLakeSharedEdgesV0884(lakeSections,constructedSections){
             var t=candidates[i],k=key(t.x,t.y),v=states[k];
             if(v.base!==t.base||v.slope!==t.slope)edits.push({x:t.x,y:t.y,old:t,target:v});
         }
-        // Zero net improvement, a new severe face, or unexpectedly broad
-        // earthworks are not acceptable for an automatic shoreline tool.
         var shapeGain=baseline.shape-planned.shape,newSevere=false;
         Object.keys(planned.severeEdges).forEach(function(p){
             if(!baseline.severeEdges[p])newSevere=true;
         });
-        // Allow a modest increase in harmless, one-step underwater mismatch
-        // only if it removes actual shoreline surface protrusions. Never
-        // introduce a new >1-step vertical seam or enlarge the worst face.
         var geometryImproves=planned.sq<baseline.sq&&planned.veryLarge<baseline.veryLarge;
         var aestheticOnly=shapeGain>0&&!newSevere&&
             planned.veryLarge<=baseline.veryLarge&&
@@ -4360,8 +3569,6 @@ function riverBlendLakeSharedEdgesV0884(lakeSections,constructedSections){
             continue;
         }
         var good=true;
-        // Verify every current state before any write. The new lake/river
-        // water level is never assigned here; only the underlying surface.
         for(i=0;i<edits.length;i++){
             var item=edits[i],s=getSurface(item.x,item.y);
             if(!s||s.baseHeight!==item.old.base||s.slope!==item.old.slope||
@@ -4379,7 +3586,6 @@ function riverBlendLakeSharedEdgesV0884(lakeSections,constructedSections){
             }
         }
         if(!good){
-            // Restore the currently failing tile as well as prior edits.
             for(i=0;i<edits.length;i++){
                 item=edits[i];s=getSurface(item.x,item.y);
                 if(s)try{s.baseHeight=item.old.base;s.slope=item.old.slope;s.waterHeight=item.old.water;}catch(ignore){}
@@ -4414,8 +3620,6 @@ function riverBlendLakeSharedEdgesV0884(lakeSections,constructedSections){
     if(samples.length)log('LAKE COORDINATED BLEND TILES: '+samples.join(' | '));
 }
 
-// v0.885: Focused, read-only instrumentation for the user's RJTC02 shoreline.
-// Every coordinate and height below is obtained from actual game surfaces.
 function riverTraceLakeBankFocusV0885(stage){
     if(!riverPoints||!riverPoints.length)return;
     var cx=49,cy=64,nearPaint=false;
@@ -4467,14 +3671,10 @@ function riverAuditLakeEdgesV0880(lakeSections){
         around={},seen={},total=0,wetDry=0,wetWet=0,dryDry=0,
         mismatch=0,large=0,maxGap=0,examples=[],i,j;
     function key(x,y){return x+','+y;}
-    // v0.9030: diagnostic corner heights must use the same 180-degree
-    // physical-corner conversion as the actual terrain generators.
     function corners(s){return [rwbWJCorner(s.baseHeight,s.slope,0),
         rwbWJCorner(s.baseHeight,s.slope,1),
         rwbWJCorner(s.baseHeight,s.slope,2),
         rwbWJCorner(s.baseHeight,s.slope,3)];}
-    // Limit to the local neighborhood of original selected lake mouths;
-    // not every ordinary bank along a long standalone river.
     for(i=0;i<lakeSections.length;i++){
         var ls=lakeSections[i];
         for(j=0;j<ls.tiles.length;j++){
@@ -4510,10 +3710,6 @@ function riverAuditLakeEdgesV0880(lakeSections){
     if(examples.length)log('LAKE EDGE AUDIT EXAMPLES: '+examples.join(' | '));
 }
 
-// v0.817: Evaluate connected raised features against the *full* highlighted
-// bed-and-bank footprint, never the narrow riverbed alone. Only a component
-// completely contained by the footprint and surrounded by a level reference
-// plateau can be normalized. Hillsides extending beyond it remain untouched.
 function findEnclosedRiverBumps() {
     var full=buildRiverTileList(getCalculatedTotalWidth(),true),inside={},i;
     for(i=0;i<full.length;i++)inside[full[i].x+","+full[i].y]=true;
@@ -4521,7 +3717,6 @@ function findEnclosedRiverBumps() {
     for(i=0;i<riverPoints.length;i++){
         var seed=riverPoints[i],ss=getSurface(seed.x,seed.y);
         if(!riverIsOwnedSurface(ss))continue;
-        // Seek a reference elevation on either side of the elevated feature.
         var before=null,after=null,j;
         for(j=i-1;j>=0;j--){var a=getSurface(riverPoints[j].x,riverPoints[j].y);if(a&&a.slope===0){before=a.baseHeight;break;}}
         for(j=i+1;j<riverPoints.length;j++){var b=getSurface(riverPoints[j].x,riverPoints[j].y);if(b&&b.slope===0){after=b.baseHeight;break;}}
@@ -4552,9 +3747,6 @@ function findEnclosedRiverBumps() {
     return results;
 }
 
-// v0.823: Supplement centerline-seeded detection with the full painted bed.
-// A raised island need not lie on a recorded mouse path point. Only normalize
-// enclosed components with a consistent, lower, flat surrounding plateau.
 function findPaintedEnclosedRiverBumps(existing) {
     var painted=getPaintedRiverbedTiles(), full=buildRiverTileList(getCalculatedTotalWidth(),true);
     var inside={},done={},result=[],dirs=[],i,j;
@@ -4564,7 +3756,6 @@ function findPaintedEnclosedRiverBumps(existing) {
     for(i=0;i<painted.length;i++){
         var seed=painted[i],sk=seed.x+","+seed.y,ss=getSurface(seed.x,seed.y);
         if(done[sk]||!riverIsOwnedSurface(ss)||ss.slope!==0)continue;
-        // Candidate plateau must have at least one lower, level neighbor.
         var targets={};
         for(j=0;j<dirs.length;j++){
             var n=getSurface(seed.x+dirs[j][0],seed.y+dirs[j][1]);
@@ -4592,7 +3783,6 @@ function findPaintedEnclosedRiverBumps(existing) {
                 }
             }
             if(component.length>500||head<queue.length)contained=false;
-            // Require multiple level neighbors to avoid reclassifying waterfall edges.
             if(contained&&!otherBoundary&&boundaryFlat>=3&&component.length)accepted=component;
         }
         if(accepted)for(j=0;j<accepted.length;j++){
@@ -4603,11 +3793,6 @@ function findPaintedEnclosedRiverBumps(existing) {
     return result;
 }
 
-// v0.9021: Read-only, cooperative counterpart of the original two enclosed-
-// landform detectors. No code below mutates a surface. The original sync
-// detectors remain available as an independent regression oracle.
-// Keep *exactly* the original raster row order, stroke order, BFS topology,
-// component cap (500), and acceptance checks.
 function riverEnclosedScheduleV09021(fn){context.setTimeout(fn,1);}
 function riverEnclosedRasterAsyncV09021(points,width,includeSlopes,done,fail){
     var original=riverPoints,line;
@@ -4618,14 +3803,11 @@ function riverEnclosedRasterAsyncV09021(points,width,includeSlopes,done,fail){
     function step(){
         try{
             var started=Date.now(),budget=64;
-            // The geometry phase is read-only and cooperatively scheduled.
             while(g.next<line.length&&budget-->0){
                 rwbRasterSegmentV09033(g);
                 if(Date.now()-started>=9)break;
             }
             if(g.next<line.length){riverEnclosedScheduleV09021(step);return;}
-            // Skip empty geometry without accessing any map tiles. The live
-            // surface reads are ordered identically to the original raster.
             budget=128;
             while(y<=g.maxY&&budget>0){
                 var row=g.rows[y];
@@ -4807,7 +3989,6 @@ function riverEnclosedPrepareAsyncV09021(done,fail){
     },fail);
 }
 
-// v0.820: Diagnostic-only footprint audit. No construction geometry changes.
 var riverPaintedBedExclusions = null;
 var riverConstructionAudit = "No v0.820 construction audit has run yet.";
 function riverAuditKey(t){return t.x+","+t.y;}
@@ -4815,7 +3996,6 @@ function riverAuditSet(tiles){var out={};for(var i=0;i<tiles.length;i++)out[rive
 function riverAuditCoords(tiles,limit){var a=[];for(var i=0;i<tiles.length&&i<limit;i++)a.push("("+tiles[i].x+","+tiles[i].y+")");return a.join(" ")+(tiles.length>limit?" ... "+(tiles.length-limit)+" more":"");}
 function riverAuditStart(plan,bumps){
     var expected=[],seen={},i,j,t;
-    // The actual painted bed, including overlapping strokes, is the reference.
     for(i=0;i<riverStrokeStarts.length;i++){
         var from=riverStrokeStarts[i],to=i+1<riverStrokeStarts.length?riverStrokeStarts[i+1]:riverPoints.length;
         if(to-from<2)continue;
@@ -4871,16 +4051,9 @@ function riverAuditStart(plan,bumps){
     riverConstructionAudit=out.join("\n");
     log("FOOTPRINT AUDIT: "+expected.length+" painted bed tiles, "+Object.keys(plannedSet).length+" planned bed tiles, "+missing.length+" absent ("+missingSloped.length+" sloped, "+missingFlat.length+" flat/other, "+missingRaised.length+" elevated-neighbor candidates, "+coveredByBank.length+" treated as banks). See Construction Report.");
 }
-// v0.832: Use painted slopes ONLY to identify an upper/lower connection.
-// Once connected, calculate the prospective waterfall footprint from the
-// complete river openings (bed + validated bank rings), including offsets.
-// No terrain or water is modified by this preview.
 var riverWaterfallCandidates=[];
 var riverWaterfallCandidateTiles=[];
 function waterfallMouthOpening(footprint,contact,axis,awaySign){
-    // Sample successive cross-sections INWARD from the river mouth. At a
-    // cliff boundary, the last row of bank tiles can be truncated by the
-    // natural slope; the next few rows reveal the full channel opening.
     var longName=axis==='x'?'x':'y',crossName=axis==='x'?'y':'x';
     var baseLong=0,baseCross=0;
     for(var i=0;i<contact.length;i++){
@@ -4898,8 +4071,6 @@ function waterfallMouthOpening(footprint,contact,axis,awaySign){
             var dist=Math.abs(across-baseCross);
             if(dist<closestDistance){closestDistance=dist;closest=across;}
         }
-        // A non-adjacent river branch on the same scan line must not be
-        // mistaken for the mouth of the connection being inspected.
         if(closest===null||closestDistance>riverDepth+riverWidth+1)continue;
         var left=closest,right=closest;
         while(occupied[left-1])left--;
@@ -4913,8 +4084,6 @@ function waterfallMouthOpening(footprint,contact,axis,awaySign){
         var c=Math.round(baseCross);
         best={long:baseLong,left:c,right:c,width:1,offset:0};
     }
-    // Mouth position is the riverbed face at the natural slope. The opening
-    // interval is measured from the full channel slightly inside that face.
     best.long=baseLong;
     best.center=(best.left+best.right)/2;
     return best;
@@ -4927,9 +4096,6 @@ function waterfallProposedFootprint(upperSection,lowerSection,upperContact,lower
     }
     var ua=center(upperContact),la=center(lowerContact);
     var dx=la.x-ua.x,dy=la.y-ua.y;
-    // Use the shared slope/river opening edges to determine orientation.
-    // A large LATERAL mouth offset must not rotate a cross-channel waterfall
-    // into the wrong axis. Stroke direction is never used.
     var hintStrong=!!flowHint&&Math.max(Math.abs(flowHint.x),Math.abs(flowHint.y))>0.15;
     var axis=hintStrong
         ?(Math.abs(flowHint.x)>=Math.abs(flowHint.y)?'x':'y')
@@ -4937,8 +4103,6 @@ function waterfallProposedFootprint(upperSection,lowerSection,upperContact,lower
     var upperAlong=axis==='x'?ua.x:ua.y;
     var lowerAlong=axis==='x'?la.x:la.y;
     if(Math.abs(lowerAlong-upperAlong)<0.5&&!hintStrong){
-        // Very short/diagonal connections can yield coincident averages.
-        // Use the farthest opposite pair of actual contact cells instead.
         var largest=0;
         for(var a=0;a<upperContact.length;a++)for(var b=0;b<lowerContact.length;b++){
             var ddx=lowerContact[b].x-upperContact[a].x;
@@ -4970,8 +4134,6 @@ function waterfallProposedFootprint(upperSection,lowerSection,upperContact,lower
             var x=axis==='x'?along:across,y=axis==='x'?across:along,key=x+','+y;
             if(!isInsideMap(x,y)||seen[key]||allConstructed[key])continue;
             var surface=getSurface(x,y);
-            // The preview is the potential *gap*, not existing river water.
-            // Preserve already constructed channel and other water bodies.
             if(!surface||surface.waterHeight>0)continue;
             seen[key]=true;output.push({x:x,y:y});
         }
@@ -4979,9 +4141,6 @@ function waterfallProposedFootprint(upperSection,lowerSection,upperContact,lower
     return {tiles:output,axis:axis,upperMouth:top,lowerMouth:bottom,
         offset:bottom.center-top.center,span:maxSpan};
 }
-// v0.848: The user's full-width highlighted selection is an AUTHORIZATION
-// mask, not a suggestion. Waterfall terrain and scenery may never be created
-// outside it. Existing wet river mouth tiles are contacted, never modified.
 var waterfallAuthorizedFootprint = null;
 function waterfallGetAuthorizedFootprint(){
     if(waterfallAuthorizedFootprint)return waterfallAuthorizedFootprint;
@@ -5004,10 +4163,6 @@ function waterfallGetAuthorizedFootprint(){
         ' highlighted riverbed/bank tiles; all new waterfall geometry MUST stay inside this mask.');
     return allowed;
 }
-// v0.849: The bank highlight authorizes bank shaping, not automatically
-// flooding its outermost row. A new water tile must either have been painted
-// as riverbed, or lie inside the highlighted footprint on all four sides.
-// Existing wet mouth tiles are used as sources and are never modified.
 var waterfallWaterCorridor = null;
 function waterfallGetWaterCorridor(){
     if(waterfallWaterCorridor)return waterfallWaterCorridor;
@@ -5024,9 +4179,6 @@ function waterfallGetWaterCorridor(){
         ' permitted water tiles (painted bed or interior); outer bank edge remains dry.');
     return result;
 }
-// Trim edge overshoot from a STRAIGHT row plan, preserving the user's drop
-// count. Source-water validation subsequently verifies every remaining row;
-// if trimming breaks the connection, the wizard reports that exact reason.
 function waterfallClipStraightPlan(candidate,plan){
     if(!plan||!plan.valid||plan.routed)return;
     var allowed=waterfallGetWaterCorridor(),changed=0,empty=[];
@@ -5041,11 +4193,6 @@ function waterfallClipStraightPlan(candidate,plan){
         }
     });
     if(empty.length){plan.valid=false;plan.warnings.push('Clipping to the river water corridor emptied '+empty.join(', ')+'.');return;}
-    // v0.9039: Corridor clipping is a tile mask, not a connectivity test.
-    // An isolated bank-ring tile may survive the mask (e.g. the raised pool
-    // island in TC05) and acquire the high intermediate-pool water level.
-    // Require every intermediate pool to be ONE 4-connected component,
-    // anchored to its neighbouring waterfall faces, before any excavation.
     var detached=[],poolIndices={};
     plan.rows.forEach(function(row){if(row.type==='pool')poolIndices[row.stageIndex]=true;});
     Object.keys(poolIndices).forEach(function(k){
@@ -5139,10 +4286,6 @@ function waterfallCheckAuthorizedPlan(candidate,plan){
         ' outside; '+(plan.valid?'PASS':'BLOCKED')+'.');
     return plan;
 }
-// The painted slope is a CONNECTIVITY GUIDE, not a waterfall's width or shape.
-// v0.847: Discover ALL neighbouring river-region pairs, including a pair
-// separated by a short, irregular or split slope component. Never choose
-// only the highest and lowest region of a multi-region component.
 function detectRiverWaterfallCandidates(sections,directOnly){
     riverWaterfallCandidates=[];riverWaterfallCandidateTiles=[];
     waterfallAuthorizedFootprint=null;
@@ -5176,7 +4319,6 @@ function detectRiverWaterfallCandidates(sections,directOnly){
             var old=riverWaterfallCandidates[d];
             if(old.upper.region!==upper.region||old.lower.region!==lower.region)continue;
             var ou=old.upperContact[0],ol=old.lowerContact[0];
-            // Independent contacts on the same rivers may represent distinct waterfalls.
             if(Math.max(Math.abs(ou.x-ux),Math.abs(ou.y-uy),Math.abs(ol.x-lx),Math.abs(ol.y-ly))<=7)return false;
         }
         var hv={x:0,y:0,weight:0},lv={x:0,y:0,weight:0};
@@ -5192,8 +4334,6 @@ function detectRiverWaterfallCandidates(sections,directOnly){
             y:hv.y/hv.weight-lv.y/lv.weight}:null;
         var geometry=waterfallProposedFootprint(sections[upper.region-1],sections[lower.region-1],
             upperContact,lowerContact,constructed,flowHint);
-        // Cross-section collapse is a bad proxy for a V-shaped or turning mouth.
-        // The complete guide (not just its first water contact) is preserved.
         var upperSpread=0,lowerSpread=0;
         function longSpread(contacts){
             var mn=Infinity,mx=-Infinity;
@@ -5210,9 +4350,6 @@ function detectRiverWaterfallCandidates(sections,directOnly){
             var id=k(pt.x,pt.y);if(seenGuide[id])return;seenGuide[id]=true;
             if(!listed[id]&&!constructed[id])guideOutside++;
         });
-        // A V-shaped painted slope can have a bent lip even though the two
-        // sampled wet contacts look like straight parallel rows. Examine the
-        // advance of its painted slope edge at EACH transverse position.
         var guideAtCross={},frontMin=Infinity,frontMax=-Infinity,backMin=Infinity,backMax=-Infinity;
         guide.forEach(function(pt){
             var cross=geometry.axis==='x'?pt.y:pt.x;
@@ -5228,8 +4365,6 @@ function detectRiverWaterfallCandidates(sections,directOnly){
             backMax=Math.max(backMax,guideAtCross[k].hi);
         });
         var guideLipVariation=isFinite(frontMin)?Math.max(frontMax-frontMin,backMax-backMin):0;
-        // Short, compact guides with a pronounced V should not be collapsed
-        // to a straight row; keep the accepted long straight-river behavior.
         var compactBentLip=guide.length<=18&&geometry.span<=9&&guideLipVariation>=2&&
             Math.abs(geometry.offset)<=4;
         geometry.irregular=(upperSpread>=2||lowerSpread>=2||guideOutside>=2||
@@ -5237,8 +4372,6 @@ function detectRiverWaterfallCandidates(sections,directOnly){
         geometry.guideLipVariation=guideLipVariation;
         geometry.compactBentLip=compactBentLip;
         geometry.mouthSpread={upper:upperSpread,lower:lowerSpread,uncoveredGuide:guideOutside};
-        // Do not let the preview hide painted slope tiles outside a straight
-        // rectangle. The topology builder will fill the connected gap.
         var preview=geometry.tiles.slice();
         if(geometry.irregular){
             guide.forEach(function(pt){var id=k(pt.x,pt.y),sf=getSurface(pt.x,pt.y);
@@ -5248,8 +4381,6 @@ function detectRiverWaterfallCandidates(sections,directOnly){
             });
         }
         if(!preview.length&&origin==='direct wet cliff'){
-            // These are EXISTING wet tiles, not proposed excavation. Highlight
-            // the verified lower lip so the user can inspect a zero-gap fall.
             lowerContact.forEach(function(pt){var id=k(pt.x,pt.y);
                 if(!listed[id]){listed[id]=true;preview.push({x:pt.x,y:pt.y});}
             });
@@ -5302,29 +4433,19 @@ function detectRiverWaterfallCandidates(sections,directOnly){
             rejected++;rejectedTiles+=component.length;
             log('WATERFALL GUIDE '+components+' rejected: '+component.length+' slope tile(s), touches river region(s) '+(ids.join(',')||'none')+'. Seeking nearby mouths.');
         }
-        // A single connected painted slope can touch three terraces. The
-        // two extrema are not necessarily direct neighbours. Find each
-        // neighbouring elevation pair instead, preserving existing cases.
         var candidates=[];
         for(var a=0;a<ids.length;a++)for(var b=a+1;b<ids.length;b++){
             var aa=touch[ids[a]],bb=touch[ids[b]];
             if(aa.z===bb.z)continue;
             var upper=aa.z>bb.z?aa:bb,lower=aa.z>bb.z?bb:aa;
-            // Never leap over an intermediate river terrace touched by this
-            // same slope guide. That creates a false giant waterfall.
             var intermediate=ids.some(function(mid){return touch[mid].z<upper.z&&touch[mid].z>lower.z;});
             if(intermediate)continue;
             candidates.push({upper:upper,lower:lower,first:touchTiles[upper.region],last:touchTiles[lower.region]});
         }
-        // Prioritize adjacent levels so a middle terrace isn't jumped over.
         candidates.sort(function(a,b){return (a.upper.z-a.lower.z)-(b.upper.z-b.lower.z);});
         for(var c=0;c<candidates.length;c++)addCandidate(candidates[c].upper,candidates[c].lower,
             candidates[c].first,candidates[c].last,component,'painted slope');
     });
-    // A corner/perpendicular connection can be split into multiple painted
-    // slope components, or come within one/two tiles of a river's constructed
-    // bank before touching its bed. Expand discovery by a small radius, but
-    // only create a connection when BOTH real flat river regions exist.
     componentInfo.forEach(function(guide,componentIndex){
         var near=[];
         for(var r=1;r<=sections.length;r++){
@@ -5340,10 +4461,6 @@ function detectRiverWaterfallCandidates(sections,directOnly){
                 hi.match.tiles,lo.match.tiles,guide,'nearby mouth'))supplementary++;
         }
     });
-    // The user paints a river PATH. Consecutive flat beds separated by one
-    // or more sloped path cells are a direct connectivity hint even when the
-    // slope is cut into disconnected diagonal islands. Each stroke is handled
-    // independently; unrelated strokes are never connected implicitly.
     for(var stroke=0;stroke<riverStrokeStarts.length;stroke++){
         var first=riverStrokeStarts[stroke];
         var stop=stroke+1<riverStrokeStarts.length?riverStrokeStarts[stroke+1]:riverPoints.length;
@@ -5358,7 +4475,6 @@ function detectRiverWaterfallCandidates(sections,directOnly){
                 var high=region.z>prior.z?region:prior,low=region.z>prior.z?prior:region;
                 var highContact=nearRegionContact(between,high.region,4),lowContact=nearRegionContact(between,low.region,4);
                 if(high.z>low.z&&highContact.tiles.length&&lowContact.tiles.length){
-                    // Include painted width around this stroke segment.
                     var guide=between.slice(),guideKeys={};
                     guide.forEach(function(v){guideKeys[k(v.x,v.y)]=true;});
                     for(var w=0;w<painted.length;w++){
@@ -5377,13 +4493,6 @@ function detectRiverWaterfallCandidates(sections,directOnly){
         }
     }
     } // terrace joins already contain wet bed cells; skip speculative slope guides
-    // v0.9025: Sheer cliff with NO sloped guide tiles. After ordinary river
-    // construction, a flat upper bed can share a CARDINAL edge with a lower
-    // flat bed. Earlier discovery required a painted slope component or a
-    // sloped path sample, and silently missed this legitimate spillover.
-    // Require both tiles to be painted, owned, inside the water corridor, and
-    // ACTUALLY wet at their section's expected elevations. Never infer a
-    // waterfall from proximity, diagonal touch or dry terrain.
     var paintedCliff={},directEdges={},cliffFound=0,cliffCreated=0;
     for(i=0;i<painted.length;i++)paintedCliff[k(painted[i].x,painted[i].y)]=true;
     var directDirs=[[1,0],[0,1]],waterOffset=(waterLevel-riverDepth)*16;
@@ -5409,8 +4518,6 @@ function detectRiverWaterfallCandidates(sections,directOnly){
     });
     Object.keys(directEdges).forEach(function(pair){
         var edges=directEdges[pair],seenEdges={};
-        // Divide separate cliffs into connected edge runs. A diagonal-only
-        // contact never qualifies and unrelated drops stay independent.
         for(var start=0;start<edges.length;start++){
             if(seenEdges[start])continue;
             var queue=[start],head=0,group=[];seenEdges[start]=true;
@@ -5456,13 +4563,10 @@ function detectRiverWaterfallCandidates(sections,directOnly){
             '; painted-lip variation='+g.guideLipVariation+'; compact bent lip='+g.compactBentLip+'.');
     }
 }
-// v0.834: proposed waterfall drops and intermediate pools. Preview only.
-// The painted slope is a connectivity guide, never a width constraint.
 var waterfallPreviewStepOverride=0; // 0 = automatic, per waterfall
 var waterfallPreviewMode='all';
 var waterfallWizardIndex=0;
 var waterfallWizardSelections=[];
-// Saved baseline is deliberately separate from the editable wizard state.
 var waterfallTestCaseProfile=[];
 var waterfallTestCaseActive=false;
 function waterfallCandidateIdentity(c){
@@ -5503,11 +4607,6 @@ var waterfallWizardBusy=false;
 var waterfallWizardStarting=false;
 var waterfallTerrainFaultLocked=false; // A failed/mismatched terrain action requires reloading the original park and plugin.
 var waterfallPreviewWindowClass='rwb-waterfall-layout-preview';
-// v0.844: Determine each connection's actual route through the PAINTED slope
-// guide and the two REAL water bodies. Four-neighbour movement keeps the
-// channel physically joined. Both the first and final dry cells must touch
-// the correct live river water surface; a nominal mouth envelope alone does
-// not count. A route can bend repeatedly; there is no global waterfall axis.
 function waterfallFindRoutedCentreline(candidate){
     var guide=candidate.guideTiles||[],upperContact=candidate.upperContact||[],lowerContact=candidate.lowerContact||[];
     if(!guide.length||!upperContact.length||!lowerContact.length)return null;
@@ -5521,7 +4620,6 @@ function waterfallFindRoutedCentreline(candidate){
     upperContact.forEach(addBounds);lowerContact.forEach(addBounds);
     var margin=Math.min(5,Math.max(2,riverDepth+1));
     bounds.minX-=margin;bounds.maxX+=margin;bounds.minY-=margin;bounds.maxY+=margin;
-    // No arrays or storage on the map are modified by route discovery.
     var dirs=[[1,0],[-1,0],[0,1],[0,-1]];
     function guideDistance(x,y){
         if(guideSet[key(x,y)])return 0;
@@ -5549,9 +4647,6 @@ function waterfallFindRoutedCentreline(candidate){
         return result;
     }
     var nodes={},open=[];
-    // Dijkstra state includes approach direction to discourage gratuitous
-    // zigzags but never prohibits a legitimate corner, hairpin, or diagonal
-    // staircase. Guide adherence is much more valuable than straightness.
     function queue(x,y,dir,cost,parent){
         var id=key(x,y)+'/'+dir,prior=nodes[id];
         if(prior&&prior.cost<=cost)return;
@@ -5596,10 +4691,6 @@ function waterfallFindRoutedCentreline(candidate){
     return {path:path,dirs:dirs,turns:turns,orientations:Object.keys(orientations).length,
         upperZ:upperZ,lowerZ:lowerZ,iterations:iterations};
 }
-// Build a WAVEFRONT across a routed channel, not a series of parallel rows.
-// Each distance layer can be bent or stepped: an L-shaped face is simply a
-// layer whose tiles receive source water from different cardinal directions.
-// The original straight-row planner is kept for connections already proven.
 function waterfallPlanRoutedCandidate(candidate,route){
     var path=route.path,dirs=route.dirs,offset=(waterLevel-riverDepth)*16;
     var totalHeightWorldZ=candidate.upper.z-candidate.lower.z;
@@ -5612,17 +4703,11 @@ function waterfallPlanRoutedCandidate(candidate,route){
     if(!Number.isInteger(levels)||levels<1||!isValidWaterWorldZ(candidate.upper.z)||!isValidWaterWorldZ(candidate.lower.z))
         return invalid('Routed connection water elevations must be on the 16-Z grid.');
     function key(x,y){return x+','+y;}
-    // A bend must not be widened so much that one leg overlaps a separate
-    // elevation stage. Start with the real opening width, reduce locally
-    // where the path sharply changes direction, then validate connectivity.
     var g=candidate.geometry;
     var fullWidth=Math.max(1,Math.min(12,g.upperMouth.width,g.lowerMouth.width));
     var ribbon={},mask=[];
     for(var i=0;i<path.length;i++){
         var point=path[i],dir=dirs[point.dir],left=[-dir[1],dir[0]];
-        // A bend is NOT permission to pinch the channel to half width.
-        // Preserve the opening width through corners; overlapping sweeps
-        // naturally form an L-shaped or zigzag full-width footprint.
         var width=fullWidth;
         var start=-Math.floor((width-1)/2),end=Math.ceil((width-1)/2);
         for(var w=start;w<=end;w++){
@@ -5635,8 +4720,6 @@ function waterfallPlanRoutedCandidate(candidate,route){
         }
     }
     if(!mask.length)return invalid('No dry, unoccupied channel tiles along the routed connection.');
-    // Flood from actual upstream water. The level-front corners, and hence
-    // the wall orientations, are computed per CELL rather than per candidate.
     var distance={},queue=[],head=0,parents={},sourceEdges={},endDistances=[];
     function edgeForDir(dir){return dir===0?0:dir===1?2:dir===2?3:1;}
     function sourceDirs(pt,z,contacts){
@@ -5674,10 +4757,6 @@ function waterfallPlanRoutedCandidate(candidate,route){
     });
     if(!reachLower.length)return invalid('Routed water corridor cannot reach the actual lower river mouth.');
     reachLower.sort(function(a,b){return a-b;});
-    // Do not stop at the first (often one-tile) contact with the lower river.
-    // A wide mouth must be connected by a wide terminal front. Choose the
-    // deepest contact layer with meaningful lower-mouth coverage, preferring
-    // the layer that touches the most distinct lower-river tiles.
     var mouthCoverage={};
     mask.forEach(function(t){
         var uid=key(t.x,t.y),layer=distance[uid];
@@ -5722,8 +4801,6 @@ function waterfallPlanRoutedCandidate(candidate,route){
             remaining-=heightBase+(d<heightExtra?1:0);
             dropHeights.push({fromZ:fromZ,toZ:candidate.lower.z+remaining*WATER_SURFACE_STEP_Z});
         }
-        // Source-fed tiles per wavefront; only retain a cell if it can be
-        // reached from the preceding layer. This prevents isolated drops.
         var reachable={};
         for(var layer=1;layer<=depth;layer++){
             var dropIndex=dropAt.indexOf(layer),kind,stageIndex;
@@ -5745,8 +4822,6 @@ function waterfallPlanRoutedCandidate(candidate,route){
                 if(!source.length)continue;
                 reachable[uid]=true;
                 var chosen=source[0];
-                // Prefer continuing the locally routed flow direction; allow
-                // a second edge at a real corner of a falling-water face.
                 for(a=0;a<source.length;a++)if(source[a]===pt.dir){chosen=source[a];break;}
                 var face={x:pt.x,y:pt.y,edge:edgeForDir(chosen),
                     edges:kind==='drop'&&layer===1?source.map(edgeForDir):[edgeForDir(chosen)]};
@@ -5773,8 +4848,6 @@ function waterfallPlanRoutedCandidate(candidate,route){
             }
             rows.push(row);
         }
-        // A geometrically valid channel must connect its final wavefront
-        // to REAL lower-river water, not just end near the nominal mouth.
         var last=rows[rows.length-1],joined=false;
         last.tiles.forEach(function(t){if(sourceDirs(t,route.lowerZ,lowerContact).length)joined=true;});
         if(!joined)return null;
@@ -5801,7 +4874,6 @@ function waterfallPlanRoutedCandidate(candidate,route){
     return result;
 }
 // Routed face orientation is a property of the individual cell; the old
-// fixed-axis source checker must NEVER overwrite that geometry.
 function waterfallValidateRoutedFaces(candidate,plan){
     var dirmap={0:[-1,0],2:[1,0],3:[0,-1],1:[0,1]};
     var rows=plan.rows,prior={},offset=(waterLevel-riverDepth)*16;
@@ -5820,8 +4892,6 @@ function waterfallValidateRoutedFaces(candidate,plan){
                     else if(prior[uid]===upZ)edgeFed=true;
                     if(edgeFed){fed=true;supported.push(edges[ed]);}
                 }
-                // For some cells more than one edge is source-fed, creating
-                // the right-angle corner of a single continuous falling face.
                 if(fed)t.edges=supported.length?supported:[t.edge];
             }else{
                 for(var dir=0;dir<4;dir++){
@@ -5848,14 +4918,6 @@ function waterfallValidateRoutedFaces(candidate,plan){
     plan.sourceSupport={checked:checked,supported:checked,trimmed:0};
 }
 
-// v0.835: Build a reusable, connected row/stage plan before highlighting.
-// Rows are assigned to drop faces, intermediate pools, or the approach/runout
-// for a singular fall. A pool must occupy >=1 actual map row.
-// v0.847: A waterfall connection is a region of dry map tiles between TWO
-// existing water regions, not a straight row and not a single centerline.
-// Compute the whole 4-connected region, then assign each tile a water stage.
-// Finally derive falling-water scenery from EVERY directed height-change EDGE.
-// This supports a V-shaped lip, orthogonal mouths, and staircase diagonals.
 function waterfallPlanTopologicalCandidate(candidate){
     var c=candidate,g=c.geometry,guide=c.guideTiles||[],upper=c.upperContact||[],lower=c.lowerContact||[];
     var offset=(waterLevel-riverDepth)*16,upperWet=c.upper.z+offset,lowerWet=c.lower.z+offset;
@@ -5868,9 +4930,6 @@ function waterfallPlanTopologicalCandidate(candidate){
         span:0,heightLevels:heightLevels,overlapWidth:0,warnings:[message]};}
     if(!guide.length||!upper.length||!lower.length)return invalid('No complete painted slope or river-mouth contacts for this connection.');
     if(!Number.isInteger(levels)||levels<1)return invalid('Water levels for this connection are not on the 16-Z grid.');
-    // The mask is seeded by ALL guide tiles, not just the first wet tile found.
-    // The old straight interpolation is a proposal, not a boundary constraint.
-    // Radius only limits SEARCH COST. It never authorizes construction.
     var radius=Math.min(8,Math.max(3,Math.ceil(Math.min(12,g.upperMouth.width,g.lowerMouth.width)/2)+1));
     var authorized=waterfallGetWaterCorridor();
     var bx0=Infinity,by0=Infinity,bx1=-Infinity,by1=-Infinity,guideSet={};
@@ -5932,23 +4991,18 @@ function waterfallPlanTopologicalCandidate(candidate){
         if(dU[id]!==undefined&&dL[id]!==undefined)shortest=Math.min(shortest,dU[id]+dL[id]-1);
     });
     if(!isFinite(shortest))return invalid('No four-neighbour dry corridor connects BOTH river mouths WITHIN the selected river footprint. No expansion permitted.');
-    // Retain alternative arms of a V: they may take longer than the shortest
-    // path. A single first-contact shortest path would discard those arms.
     var slack=Math.max(4,radius+2),channel={},channelCells=[];
     cells.forEach(function(pt){var id=key(pt.x,pt.y);
         if(dU[id]===undefined||dL[id]===undefined)return;
         if(dU[id]+dL[id]-1>shortest+slack)return;
         channel[id]=pt;channelCells.push(pt);
     });
-    // Count actual, distinct wet RIVER tiles contacted along the whole outlet.
     var mouthsU={},mouthsL={};
     channelCells.forEach(function(pt){var id=key(pt.x,pt.y);
         Object.keys(upperTouch[id]||{}).forEach(function(a){mouthsU[a]=true;});
         Object.keys(lowerTouch[id]||{}).forEach(function(a){mouthsL[a]=true;});
     });
     var countU=Object.keys(mouthsU).length,countL=Object.keys(mouthsL).length;
-    // Keep a measurable full-mouth rule, rather than accepting one outlet
-    // cell after a pathfinder touches the first lower-river tile.
     var minimum=Math.max(1,Math.min(3,Math.floor(Math.min(g.upperMouth.width,g.lowerMouth.width)/4)));
     if(countU<minimum||countL<minimum)return invalid('Incomplete connected mouth: upper='+countU+
         ', lower='+countL+' distinct wet tiles (minimum '+minimum+'). Preview withheld.');
@@ -5962,10 +5016,6 @@ function waterfallPlanTopologicalCandidate(candidate){
         remaining-=heightBase+(si<heightExtra?1:0);
         stageZ.push(c.lower.z+remaining*WATER_SURFACE_STEP_Z);
     }
-    // v0.9013: Singular falls terminate the upper-water reach immediately
-    // before the LOWER lake, rather than placing the drop at the upper mouth.
-    // Use the ACTUAL lake water heights, NOT section-derived c.upper.z/lower.z:
-    // the latter are offset by (waterLevel - riverDepth) * 16 world-Z.
     function buildLowerShoreSingle(){
         var zone={},approach=[],fringe=[],faces=[],runout=[],sourceFed={},queue=[],head=0;
         var i,d,pt,id,nid,nx,ny,s;
@@ -5989,11 +5039,6 @@ function waterfallPlanTopologicalCandidate(candidate){
                 }
             }
         }
-        // v0.9059: Never turn an upper-approach dry spur into a low-water
-        // runout merely because the source-fed flood cannot reach it.
-        // That used to silently excavate a side bank and could also create
-        // falling faces on an unrelated edge of that spur. A valid single
-        // drop must instead use a source-connected, drained split.
         if(queue.length!==approach.length){
             return {error:'Disconnected upper approach: '+
                 (approach.length-queue.length)+' dry cells are not source-fed. '+
@@ -6015,7 +5060,6 @@ function waterfallPlanTopologicalCandidate(candidate){
             else runout.push(pt);
         }
         if(!faces.length)return {error:'No lower-shoreline waterfall face with upper-water support.'};
-        // An upper tile cannot touch lower original lake water without a drop.
         for(i=0;i<approach.length;i++){
             pt=approach[i];
             for(d=0;d<4;d++){
@@ -6025,8 +5069,6 @@ function waterfallPlanTopologicalCandidate(candidate){
             }
         }
         var faceMap={};for(i=0;i<faces.length;i++)faceMap[key(faces[i].x,faces[i].y)]=true;
-        // A pool or runout may span several tiles: only the component, not
-        // every individual tile, must touch a drop face or original lower water.
         var runoffCells={},lowSeeds=[],lowFed={},lowQueue=[],lowHead=0;
         for(i=0;i<runout.length;i++){
             pt=runout[i];id=key(pt.x,pt.y);runoffCells[id]=pt;
@@ -6064,10 +5106,6 @@ function waterfallPlanTopologicalCandidate(candidate){
             routeInfo:{pathLength:shortest,turns:'lower-lake-anchored',directions:4,
                 layers:shortest,first:upper[0],last:lower[0]}};
     }
-    // v0.9042: A singular waterfall must not hold a long, unsupported
-    // upper-level aqueduct above downhill terrain. Try moving the single
-    // falling face upslope, leaving a low-water runout with connected access
-    // to the lower lake. The terrain preflight is preserved in its entirety.
     function topologyBankExposureV09042(zone,wetByZone){
         var risk=0,edgesFound=0,max=0;
         for(var ei=0;ei<channelCells.length;ei++){
@@ -6102,7 +5140,6 @@ function waterfallPlanTopologicalCandidate(candidate){
                 if(upperSide)approach.push(pt);else lowerCells.push(pt);
             }
             if(!valid||!approach.length||!lowerCells.length)continue;
-            // All low-water tiles must drain to the actual lower lake.
             var q=[],lowFed={},head=0;
             lowerCells.forEach(function(pt){if(lowerTouch[key(pt.x,pt.y)]){
                 var id=key(pt.x,pt.y);if(!lowFed[id]){lowFed[id]=true;q.push(pt);}
@@ -6112,7 +5149,6 @@ function waterfallPlanTopologicalCandidate(candidate){
                 if(zone[nid]===1&&!lowFed[nid]){lowFed[nid]=true;q.push(channel[nid]);}
             }}
             if(q.length!==lowerCells.length)continue;
-            // Every lower tile touching upper water becomes an actual face.
             var walls=0;
             lowerCells.forEach(function(pt){var hit=[];
                 for(var di=0;di<4;di++){
@@ -6125,7 +5161,6 @@ function waterfallPlanTopologicalCandidate(candidate){
                 else runout.push(pt);
             });
             if(!face.length||walls<2)continue;
-            // One upper-water tile cannot directly touch the original lower lake.
             for(i=0;i<approach.length;i++)for(var di=0;di<4;di++){
                 var pt=approach[i],nx=pt.x+dirs[di][0],ny=pt.y+dirs[di][1];
                 var sf=getSurface(nx,ny);
@@ -6133,8 +5168,6 @@ function waterfallPlanTopologicalCandidate(candidate){
             }
             if(!valid)continue;
             var score=topologyBankExposureV09042(zone,[upperWet,lowerWet]);
-            // Avoid trading a floating upper-water reach for a high, disconnected
-            // falling face, but prefer the shoreline-friendly supported split.
             allCandidates.push({zone:zone,approach:approach,face:face,runout:runout,
                 exposure:score,walls:walls,cutoff:cutoff});
         }
@@ -6160,8 +5193,6 @@ function waterfallPlanTopologicalCandidate(candidate){
     }
     var largeHybridTopoV09042=rwbTC05PartialSessionV09036&&channelCells.length>100&&height>=192;
     if(steps===1){
-        // A strict water-join shoreline can still require a lake-anchored
-        // falling face. Preserve that established design until it is rebuilt.
         if(largeHybridTopoV09042&&!c.waterJoinShoreline){
             var balanced=buildBalancedSingleV09042();
             if(balanced)return balanced;
@@ -6169,9 +5200,6 @@ function waterfallPlanTopologicalCandidate(candidate){
         }
         var nearLake=buildLowerShoreSingle();
         if(nearLake.error){
-            // A safer single-drop split may exist further upstream. Use the
-            // existing bank-exposure planner instead of lowering disconnected
-            // land. It checks source/lower mouth constraints and low drainage.
             var alternative=buildBalancedSingleV09042();
             if(alternative){
                 log('WATERFALL SINGLE-DROP SAFE FALLBACK: '+nearLake.error+
@@ -6182,14 +5210,6 @@ function waterfallPlanTopologicalCandidate(candidate){
                 'excavating disconnected terrain: '+nearLake.error+
                 ' No terrain changed.');
         }
-        // v0.9061: On tall drops, a lower-shore split with BOTH an excavated upper
-        // approach and an excavated downstream runout can cut a dry island
-        // into two artificial water shelves. This is the TC04 one-drop case:
-        // 6 approach / 4 faces / 4 runout. Use the existing fully connected,
-        // bank-exposure-scored split instead. Never fall through to the
-        // dangerous shoreline plan if no supported split exists. Short drops
-        // (e.g. 304 -> 288, only two terrain levels) do not trigger this
-        // tall-drop safeguard: their short shoreline join remains supported.
         if(heightLevels>=4 && nearLake.rows && nearLake.rows.length===3 &&
            nearLake.rows[0].tiles.length>0 && nearLake.rows[2].tiles.length>0){
             var supportedSingle=buildBalancedSingleV09042();
@@ -6203,10 +5223,6 @@ function waterfallPlanTopologicalCandidate(candidate){
             return invalid('Single-drop lower-shore split would excavate both approach and runout; '+
                 'no bank-supported alternative was valid. No terrain changed.');
         }
-        // v0.9064: Bounded dry shoreline shoulder candidate repair and terminal churn corner completion.\n// v0.9063: Short, long-approach mouth joins (RJTC05) were excluded
-        // from the v0.9062 upstream bank-exposure comparison. Compare them
-        // too, but retain the existing plan unless an upstream split has
-        // strictly less exposed-edge risk and a shorter upper approach.
         if(heightLevels<4 && nearLake.rows && nearLake.rows[0].tiles.length>=
            Math.max(8,nearLake.dropTiles.length*2)){
             var shortLakeExposure=topologyBankExposureV09042(nearLake.topologyZone,
@@ -6228,11 +5244,6 @@ function waterfallPlanTopologicalCandidate(candidate){
             log('WATERFALL SHORT MOUTH GUARD v0.9063: no lower-risk upstream split; '+
                 'retaining shoreline plan (exposed-edge risk '+shortLakeExposure.risk+').');
         }
-        // v0.9062: A long upper-water approach on a tall single drop can
-        // form an unsupported elevated channel with an invisible pool edge.
-        // Compare the actual exposed bank-edge risk of the lower-shore plan
-        // against the existing connected, bank-supported split. Never accept
-        // an alternative that does not improve that physical exposure.
         if(heightLevels>=4 && nearLake.rows && nearLake.rows[0].tiles.length>=
            Math.max(12,nearLake.dropTiles.length*3)){
             var lakeExposure=topologyBankExposureV09042(nearLake.topologyZone,
@@ -6251,8 +5262,6 @@ function waterfallPlanTopologicalCandidate(candidate){
                     return upstreamSingle;
                 }
             }
-            // A lower-lake-anchored high aqueduct without a demonstrably
-            // better supported split must not be constructed silently.
             if(lakeExposure.count>0){
                 return invalid('Long upper-water approach has '+lakeExposure.count+
                     ' unsupported bank edges; no safer upstream single-drop split. '+
@@ -6267,9 +5276,6 @@ function waterfallPlanTopologicalCandidate(candidate){
         channelCells.forEach(function(pt){
             var id=key(pt.x,pt.y),fraction=dU[id]/(dU[id]+dL[id]);
             var stage=steps===1?1:Math.min(steps,1+Math.floor(Math.max(0,Math.min(0.999999,fraction+shift))*steps));
-            // Hard mouth constraints: ALL upper boundary tiles must fall at
-            // the first lip; ALL lower boundary tiles must reach lower water.
-            // The first water tile is never the stopping condition.
             if(forcedZones&&forcedZones[id]!==undefined)stage=forcedZones[id];
             if(upperTouch[id])stage=1;
             if(lowerTouch[id])stage=steps;
@@ -6297,8 +5303,6 @@ function waterfallPlanTopologicalCandidate(candidate){
         for(var stage=1;stage<=steps;stage++)if(!byZoneFaces[stage].length)
             faceErrors.push('No upper-fed edge for drop '+stage);
         if(faceErrors.length)return {error:faceErrors.slice(0,4).join('; ')};
-        // Preserve the whole wet connection and use the same data structure
-        // consumed by the existing safe terrain and scenery builder.
         var rows=[],stages=[],dropTiles=[],poolTiles=[],approachTiles=[],allTiles=[];
         for(stage=1;stage<=steps;stage++){
             var from=stageZ[stage-1],to=stageZ[stage];
@@ -6330,8 +5334,6 @@ function waterfallPlanTopologicalCandidate(candidate){
             topologyWater:stageZ,topologyMouths:{upper:countU,lower:countL},
             topologyEdges:allFaceEdges};
     }
-    // A small shift can restore at least one full pool cell between stage
-    // boundaries; it never moves the first drop away from the upper mouth.
     var result=null,errors=[],resultRisk=Infinity,resultEdges=Infinity,winningShift=0;
     [0,-0.03,0.03,-0.05,0.05,-0.08,0.08,-0.15,0.15].forEach(function(shift){
         if(result&&!largeHybridTopoV09042)return;
@@ -6346,10 +5348,6 @@ function waterfallPlanTopologicalCandidate(candidate){
             result=proposed;resultRisk=bank.risk;resultEdges=bank.count;winningShift=shift;
         }
     });
-    // v0.9043: Whole-band offsets cannot follow a meandering hillside bank.
-    // Refine only the elevated perimeter cells at the chosen step count.
-    // Every move is re-built and checked for a complete source-fed stage
-    // network. Existing river and non-channel terrain are immutable.
     if(result&&largeHybridTopoV09042&&steps>1){
         var startingRisk=topologyBankExposureV09042(result.topologyZone,
             stageZ.map(function(z){return z+(waterLevel-riverDepth)*16;}));
@@ -6468,9 +5466,6 @@ function waterfallValidateTopologyFaces(candidate,plan){
         }
     }
     if(!checked||!edges){plan.valid=false;plan.warnings.push('Topology contains no valid falling-water edges.');return;}
-    // The fall must end at the actual lower lake; direct water levels are
-    // checked against the live map so a mistaken coordinate offset or stale
-    // protected corridor cannot produce an apparently valid preview.
     if(plan.shoreAnchored&&plan.requireLowerLakeFace!==false){
         var low=plan.stages[plan.stages.length-1].toZ,contacts=0;
         for(var i=0;i<plan.dropTiles.length;i++){
@@ -6487,19 +5482,7 @@ function waterfallValidateTopologyFaces(candidate,plan){
     plan.sourceSupport={checked:edges,supported:edges,trimmed:0};
 }
 
-// v0.855: Spillover may leave two separately constructed RIVER water tiles
-// touching at a cliff edge. That boundary has no intervening DRY tile; the
-// ordinary terrain waterfall planner must not reject it for lack of dry seeds.
-// Only construct the waterfall *scenery* on the pre-existing lower wet tiles;
-// never alter either water surface, riverbed, bank, or unselected tile.
-// This fallback is deliberately exact: it requires cardinally adjacent water
-// at the two candidate mouth elevations. A diagonal or disconnected mouth is
-// never treated as a confirmed waterfall merely because it is nearby.
 function waterfallPlanWetEdgeCandidate(candidate){
-    // v0.856: Trace the entire boundary of already-constructed river water,
-    // rather than restricting falling water to a 3-tile slope-guide radius.
-    // Every face must be an ACTUAL cardinal edge between the two live water
-    // levels, and both sides must belong to the authorized river footprint.
     var c=candidate,offset=(waterLevel-riverDepth)*16;
     var high=c.upper.z+offset,low=c.lower.z+offset;
     if(!isValidWaterWorldZ(high)||!isValidWaterWorldZ(low)||high<=low)return null;
@@ -6507,8 +5490,6 @@ function waterfallPlanWetEdgeCandidate(candidate){
     if(!uc.length||!lc.length)return null;
     var authorized=waterfallGetWaterCorridor(),dirs=[[1,0],[-1,0],[0,1],[0,-1]];
     var edgeDir=[2,0,1,3],all={},faceList=[];
-    // Only examine the painted water corridor; never search arbitrary map
-    // terrain or create new water/land tiles to extend a waterfall face.
     Object.keys(authorized).forEach(function(id){
         var xy=id.split(','),x=+xy[0],y=+xy[1];
         if(!riverIsOwnedTile(x,y))return;
@@ -6521,9 +5502,6 @@ function waterfallPlanWetEdgeCandidate(candidate){
         }
     });
     if(!faceList.length)return null;
-    // Independent candidates can represent different sides of the same
-    // upper/lower river pair. Allocate each edge to its nearest mouth/guide
-    // rather than constructing duplicate scenery on overlapping candidates.
     var siblings=riverWaterfallCandidates.filter(function(other){
         return other.upper.region===c.upper.region&&other.lower.region===c.lower.region;
     });
@@ -6538,8 +5516,6 @@ function waterfallPlanWetEdgeCandidate(candidate){
     function affinity(other,face){
         var up=distanceTo(other.upperContact||[],face.ux,face.uy);
         var down=distanceTo(other.lowerContact||[],face.x,face.y);
-        // Contacts are more reliable than the original slope-guide shape.
-        // Guide proximity only breaks ties among otherwise similar mouths.
         var g=(other.guideTiles||[]).length?distanceTo(other.guideTiles,face.x,face.y):99;
         return up+down+0.1*g;
     }
@@ -6553,10 +5529,6 @@ function waterfallPlanWetEdgeCandidate(candidate){
         if(owner===c)selected.push(face);
     });
     if(!selected.length)return null;
-    // Split the owned boundary into connected runs. This prevents one
-    // candidate from claiming an unrelated cliff on a distant landform.
-    // Two edges connect when their lower tiles are cardinal neighbours or
-    // when they share an upper tile (for turns around a corner).
     var pending={},groups=[];
     selected.forEach(function(f,i){pending[i]=true;});
     while(Object.keys(pending).length){
@@ -6575,8 +5547,6 @@ function waterfallPlanWetEdgeCandidate(candidate){
         }
         groups.push(group);
     }
-    // Only retain runs actually associated with this candidate's mouth.
-    // A broad trace is fine, but a distant disconnected waterfall isn't.
     var anchored=groups.filter(function(group){
         return group.some(function(f){return distanceTo(uc,f.ux,f.uy)<=8&&distanceTo(lc,f.x,f.y)<=8;});
     });
@@ -6622,8 +5592,6 @@ function waterfallValidateWetEdgeFaces(candidate,plan){
 }
 
 function waterfallPlanCandidate(candidate){
-    // Irregular lips and missing-axis connections are planned as full tile
-    // regions. Straight/aligned mouths retain the v0.842-v0.846 row planner.
     var geo=candidate.geometry,sp=geo.mouthSpread||{};
     var lipSpread=Math.max(sp.upper||0,sp.lower||0),uncovered=sp.uncoveredGuide||0;
     var hasComplexLip=(geo.compactBentLip&&geo.guideLipVariation>=3)||
@@ -6634,8 +5602,6 @@ function waterfallPlanCandidate(candidate){
     if(supplementaryTurn||Math.abs(geo.offset)>=8||hasComplexLip){
         return waterfallPlanTopologicalCandidate(candidate);
     }
-    // A route is discovered once per live candidate. Repeated UI refreshes
-    // must not run an expensive pathfinder over the same dry footprint.
     if(!candidate.routeCache)candidate.routeCache={route:waterfallFindRoutedCentreline(candidate)};
     var route=candidate.routeCache.route;
     if(route){
@@ -6644,15 +5610,8 @@ function waterfallPlanCandidate(candidate){
             var direction=route.path[ri].dir;
             if((g0.axis==='x'&&direction>=2)||(g0.axis==='y'&&direction<2))orthogonal++;
         }
-        // The already-accepted straight planner remains the default. A
-        // genuine perpendicular source, strong corner offset, or repeated
-        // diagonal zig-zag changes to the locally oriented wavefront planner.
         var perpendicular=orthogonal>=Math.max(3,route.path.length*0.6);
         var strongCorner=Math.abs(g0.offset)>=8;
-        // A centreline bend alone must not replace the proven full-width
-        // straight planner. The route can zigzag even where the mouths are
-        // aligned; v0.845 turned that incidental bend into a narrow outlet.
-        // Only use routed geometry when mouth alignment demands it.
         var noSharedMouth=Math.min(g0.upperMouth.right,g0.lowerMouth.right)<
             Math.max(g0.upperMouth.left,g0.lowerMouth.left);
         if(strongCorner||(perpendicular&&noSharedMouth)){
@@ -6664,16 +5623,11 @@ function waterfallPlanCandidate(candidate){
     var span=Math.round(Math.abs(bottom.long-top.long));
     var totalHeightWorldZ=candidate.upper.z-candidate.lower.z;
     var heightLevels=Math.max(1,Math.round(totalHeightWorldZ/TERRAIN_BASE_STEP_Z));
-    // Every still-water surface must be expressible as an OpenRCT2 water
-    // level. Splitting an even number of 8-Z terrain steps into odd halves
-    // previously generated impossible pools such as Z=568 (read back 560).
     var waterHeightSteps=totalHeightWorldZ/WATER_SURFACE_STEP_Z;
     var waterHeightsValid=isValidWaterWorldZ(candidate.upper.z)&&
         isValidWaterWorldZ(candidate.lower.z)&&Number.isInteger(waterHeightSteps)&&waterHeightSteps>0;
     var innerRows=Math.max(0,span-1);
     var maximum=Math.max(1,Math.min(waterHeightsValid?waterHeightSteps:1,Math.floor((innerRows+1)/2),8));
-    // Auto prefers two longitudinal rows per intermediate pool; explicit
-    // user overrides can use the full geometric maximum (including 1-row pools).
     var preferredMaximum=Math.max(1,Math.min(maximum,Math.floor((innerRows+2)/3)));
     var requested=waterfallPreviewStepOverride>0?Math.min(maximum,waterfallPreviewStepOverride):preferredMaximum;
     var overlapLeft=Math.max(top.left,bottom.left),overlapRight=Math.min(top.right,bottom.right);
@@ -6688,10 +5642,6 @@ function waterfallPlanCandidate(candidate){
         var dropRows=[];
         var d,i,r;
         if(innerRows<1||!waterHeightsValid||steps>waterHeightSteps)return null;
-        // The first face always adjoins the existing upper mouth (row 1).
-        // Allocate spare rows evenly to intermediate pools. When space
-        // permits, each pool receives >=2 rows; a requested drop count is
-        // never silently reduced just to enforce that preference.
         if(steps===1)dropRows=[1];
         else{
             var poolSpace=innerRows-steps;
@@ -6707,7 +5657,6 @@ function waterfallPlanCandidate(candidate){
         var heightBase=Math.floor(waterHeightSteps/steps),remainder=waterHeightSteps%steps;
         var levelsRemaining=waterHeightSteps;
         var previousDrop=-1,firstDrop=dropRows[0],lastDrop=dropRows[dropRows.length-1];
-        // Every longitudinal row between the mouths belongs to exactly one stage.
         for(r=1;r<=innerRows;r++){
             var faceIndex=dropRows.indexOf(r),kind,stageIndex;
             if(faceIndex!==-1){kind='drop';stageIndex=faceIndex;}
@@ -6716,19 +5665,13 @@ function waterfallPlanCandidate(candidate){
             else{
                 kind='pool';stageIndex=0;
                 while(stageIndex<dropRows.length&&dropRows[stageIndex]<r)stageIndex++;
-                // Pool after drop stageIndex-1 and before drop stageIndex.
                 stageIndex=Math.max(0,stageIndex-1);
             }
             var fraction=r/span,b=boundsAt(fraction);
-            // A single vertical fall is straight: the face is constrained by
-            // the aligned mouth overlap. The approach/runout may widen toward
-            // their respective mouth openings.
             if(steps===1){
                 if(kind==='drop'){
                     if(overlapWidth>0){b={left:overlapLeft,right:overlapRight};}
                     else{
-                        // Mouths do not overlap: keep a narrow one-column fall
-                        // and warn that its approaches must turn into it.
                         var middle=Math.round((top.center+bottom.center)/2);
                         b={left:middle,right:middle};
                     }
@@ -6742,15 +5685,11 @@ function waterfallPlanCandidate(candidate){
                     b={left:left2+(bottom.left-left2)*f2,right:right2+(bottom.right-right2)*f2};
                 }
             }else if(kind==='pool'){
-                // An intermediate pool is where the channel can turn. Give
-                // the pool the complete lateral envelope between neighboring
-                // straight drop faces, including offsets and unequal widths.
                 var fprev=dropRows[stageIndex]/span,fnext=dropRows[stageIndex+1]/span;
                 var prev=boundsAt(fprev),next=boundsAt(fnext);
                 b={left:Math.min(prev.left,next.left),right:Math.max(prev.right,next.right)};
             }
             var crossMin=Math.ceil(b.left-0.00001),crossMax=Math.floor(b.right+0.00001);
-            // Grid rounding must not make a legitimate channel vanish.
             if(crossMax<crossMin){crossMin=crossMax=Math.round((b.left+b.right)/2);}
             var tiles=[];
             for(var c=crossMin;c<=crossMax;c++){
@@ -6772,7 +5711,6 @@ function waterfallPlanCandidate(candidate){
             });
         }
         // Keep every consecutive channel cross-section 4-connected,
-        // including nonoverlapping river mouths with one tall drop.
         function overlap(a,b){return a.right>=b.left&&b.right>=a.left;}
         function extendRow(row,across){
             var x=axis==='x'?row.along:across,y=axis==='x'?across:row.along;
@@ -6788,7 +5726,6 @@ function waterfallPlanCandidate(candidate){
         }
         function joinRows(before,after){
             if(overlap(before,after))return true;
-            // Prefer widening the water pool/approach, never a drop face.
             var primary=after.type==='drop'?before:after;
             var other=primary===after?before:after;
             var edge=primary.right<other.left?other.left:other.right;
@@ -6834,7 +5771,6 @@ function waterfallPlanCandidate(candidate){
                     rows:poolRows.length,waterZ:toZ});
             }
         }
-        // Attach stage heights to rows for construction without replanning.
         var stageDrop=0;
         rows.forEach(function(row){
             if(row.type==='drop'){
@@ -6852,10 +5788,6 @@ function waterfallPlanCandidate(candidate){
             heightLevels:heightLevels,span:span,overlapWidth:overlapWidth,
             valid:true,warnings:warnings.slice()};
     }
-    // v0.842: Compare nearby drop positions against the terrain enclosing
-    // intermediate pools. v0.841 spaced pool rows arithmetically but never
-    // checked whether the banks beside the last row could retain its water.
-    // This can leave an apparently floating, invisible pool edge.
     var waterOffsetForEdges=(waterLevel-riverDepth)*16;
     function poolEdgeExposure(plan){
         var exposed=0,examined=0;
@@ -6872,11 +5804,7 @@ function waterfallPlanCandidate(candidate){
                 var surface=getSurface(x,y);
                 examined++;
                 if(!surface){exposed+=8;continue;}
-                // Water on the same level is a valid continuation of the pool.
                 if(surface.waterHeight>=waterZ)continue;
-                // Terrain baseHeight is in 8-world-Z units. Raised corners
-                // can add up to 16 Z; use the highest possible edge as a
-                // conservative screening bound, not a terrain mutation.
                 var possibleEdgeZ=surface.baseHeight*TERRAIN_BASE_STEP_Z+
                     ((surface.slope&15)?TERRAIN_BASE_STEP_Z:0)+
                     ((surface.slope&16)?TERRAIN_BASE_STEP_Z:0);
@@ -6894,8 +5822,6 @@ function waterfallPlanCandidate(candidate){
             pos+=1+base+(j<extra?1:0);positions.push(pos);
         }
         var variants=[];
-        // Try one and two tiles upstream/downstream, preserving at least
-        // one pool row and never moving the first drop off the upper mouth.
         for(var k=1;k<positions.length;k++)for(var shift=-2;shift<=2;shift++){
             if(!shift)continue;
             var copy=positions.slice();copy[k]+=shift;
@@ -6915,8 +5841,6 @@ function waterfallPlanCandidate(candidate){
                 var alternate=makePlan(n,alternatives[ai]);
                 if(!alternate)continue;
                 var risk=poolEdgeExposure(alternate);
-                // Preserve the preferred >=2-tile pool depth unless the
-                // alternative actually reduces an exposed water boundary.
                 var shortCount=alternate.stages.filter(function(st){return st.type==='pool'&&st.rows<2;}).length;
                 var baselineShort=result.stages.filter(function(st){return st.type==='pool'&&st.rows<2;}).length;
                 if(risk.risk+shortCount*0.15<bestRisk+baselineShort*0.15-0.01){
@@ -6942,7 +5866,6 @@ function waterfallPlanCandidate(candidate){
     if(result.steps===1&&overlapWidth===0)result.warnings.push('Nonoverlapping mouths: singular fall uses a narrow face and turning approach.');
     return result;
 }
-// v0.836: top-to-bottom staged construction, one confirmed waterfall at a time.
 function waterfallWizardOrder(){
     riverWaterfallCandidates.sort(function(a,b){
         return b.upper.z-a.upper.z || b.lower.z-a.lower.z ||
@@ -6964,11 +5887,6 @@ function waterfallWizardPlan(){
             heightLevels:(c.upper.z-c.lower.z)/TERRAIN_BASE_STEP_Z,span:0,overlapWidth:0,
             warnings:['Direct cliff source changed or lacks a connected, authorized wet-water edge; no terrain will be changed.']};
     }
-    // v0.9014: After the water-join algorithm has already constructed the
-    // upper river to the lower-lake frontier, the old axis-aligned straight
-    // planner may leave some reserved dry riverbed cells unfinished. Require
-    // a complete connected topology including EVERY selected dry corridor
-    // cell from upper water to lower lake for the default singular layout.
     if(c.waterJoinShoreline&&setting.steps<=1){
         p=waterfallPlanTopologicalCandidate(c);
         if(p.valid&&p.shoreAnchored){
@@ -6994,11 +5912,6 @@ function waterfallWizardPlan(){
         var directlyAdjacent=waterfallPlanWetEdgeCandidate(c);
         if(directlyAdjacent)p=directlyAdjacent;
     }
-    // v0.857: A cliff already carrying upper and lower river water needs
-    // falling-water scenery, not an excavated side channel. The older routed
-    // proposal can cover a large dry peninsula for just one face. Prefer the
-    // real wet boundary only when it provides at least as many falling edges
-    // as the excavation proposal; otherwise retain the original proposal.
     if(p&&p.valid&&!p.directWet&&p.routed&&p.allTiles.length&&!c.waterJoinShoreline){
         var wetAlternative=waterfallPlanWetEdgeCandidate(c);
         if(wetAlternative&&wetAlternative.valid){
@@ -7012,7 +5925,6 @@ function waterfallWizardPlan(){
             }
         }
     }
-    // Enlarge only intermediate pools, never the drop face or existing rivers.
     var extra=setting.poolExtra;
     if(extra&&p.valid&&p.routed){
         p.warnings.push('Routed geometry uses Natural pool width for now; saved width preference is retained, not applied.');
@@ -7039,10 +5951,6 @@ function waterfallWizardPlan(){
             }
         }
     }
-    // Construct at the water SURFACE, not the original plateau ground Z.
-    // River water is below original ground by (depth-waterLevel)*16 world-Z.
-    // Shore-anchored plans already store live lake WATER elevations; do not
-    // apply the legacy section-ground-to-water offset a second time.
     var waterOffset=p.shoreAnchored?0:(waterLevel-riverDepth)*16;
     for(var stg=0;stg<p.stages.length;stg++){
         var s=p.stages[stg];
@@ -7069,15 +5977,8 @@ function waterfallWizardPlan(){
             }
         }
     }
-    // v0.848: Never let any planner or optional pool-width setting escape
-    // the exact highlighted footprint. This runs BEFORE source validation.
     waterfallClipStraightPlan(c,p);
     waterfallCheckAuthorizedPlan(c,p);
-    // v0.857: Do not destroy a broad, dry side landform merely to construct
-    // one or two isolated falling-water edges. This is a conservative safety
-    // guard, not an attempt to guess which bank the user intended to erase.
-    // A genuine long/narrow excavated waterfall can be revisited with an
-    // explicit preview/approval later. Scenery-only plans are unaffected.
     if(p.valid&&!p.directWet&&p.routed){
         var faceEdges=0;
         p.dropTiles.forEach(function(t){faceEdges+=(t.edges||[t.edge]).length;});
@@ -7088,11 +5989,6 @@ function waterfallWizardPlan(){
                 ' falling edge(s). Skipped to protect adjacent peninsula land.');
         }
     }
-    // v0.840: A falling-water face is only valid where the upstream cell
-    // contains water at precisely the face's upper water elevation. This is
-    // checked against REAL river water for the first row, and against the
-    // previously planned, water-bearing row for subsequent rows. Never infer
-    // waterfall width from a dry bank or the nominal mouth envelope.
     if(p.valid){
         if(p.directWet)waterfallValidateWetEdgeFaces(c,p);
         else if(p.topology)waterfallValidateTopologyFaces(c,p);
@@ -7130,9 +6026,6 @@ function waterfallValidateSourceFedFaces(candidate,plan){
     for(var i=0;i<rows.length;i++){
         var row=rows[i],next={};
         if(row.type==='drop'){
-            // A waterfall tile must have water directly behind it. For a
-            // preceding pool or approach, use its actual planned tile set;
-            // for the first row, use the existing water surface in the map.
             var face=plan.stages.filter(function(st){return st.type==='drop'&&st.index===row.stageIndex+1;})[0];
             if(!face||face.fromZ!==(i===0?upperWater:rows[i-1].type==='drop'?rows[i-1].toZ:rows[i-1].waterZ)){
                 plan.valid=false;plan.warnings.push('Water elevation discontinuity before drop '+(row.stageIndex+1)+'.');return;
@@ -7149,8 +6042,6 @@ function waterfallValidateSourceFedFaces(candidate,plan){
             row.tiles=supported;face.tiles=supported;face.width=supported.length;
             for(j=0;j<supported.length;j++)next[cross(supported[j])]=true;
         }else{
-            // Pools and approach/runout rows can expand sideways across their
-            // own continuous water surface, provided they touch the source.
             var touches=false;
             for(var k=0;k<row.tiles.length;k++)if(source[cross(row.tiles[k])]){touches=true;break;}
             if(!touches){plan.valid=false;plan.warnings.push('Disconnected '+row.type+' row '+row.index+'.');return;}
@@ -7161,8 +6052,6 @@ function waterfallValidateSourceFedFaces(candidate,plan){
     var lower=wetCrosses(candidate.geometry.lowerMouth.long,lowerWater),connected=false;
     Object.keys(source).forEach(function(k){if(lower[k])connected=true;});
     if(!connected){plan.valid=false;plan.warnings.push('Last waterfall row does not meet actual lower-river water.');return;}
-    // Rebuild the public preview lists from the VALIDATED row geometry so
-    // preview and construction use precisely the same supported face cells.
     plan.dropTiles=[];plan.poolTiles=[];plan.approachTiles=[];plan.allTiles=[];
     var all={};
     for(i=0;i<rows.length;i++){
@@ -7184,9 +6073,6 @@ function waterfallPreviewRefresh(){
     var p=waterfallWizardPlan(),tiles=[];
     if(p){
         var candidate=riverWaterfallCandidates[waterfallWizardIndex];
-        // Experimental partial-build mode: show the actual blocked transition
-        // footprint even when its construction plan has no executable rows.
-        // This is PREVIEW ONLY; it does not modify a tile.
         var source=(!p.valid&&candidate&&candidate.tiles&&candidate.tiles.length)?candidate.tiles:
             (waterfallPreviewMode==='drops'?p.dropTiles:waterfallPreviewMode==='pools'?p.poolTiles:p.allTiles);
         for(var j=0;j<source.length;j++)tiles.push({x:source[j].x*TILE_SIZE,y:source[j].y*TILE_SIZE});
@@ -7203,8 +6089,6 @@ function waterfallWizardSetSteps(delta){
     waterfallPreviewOpen();
 }
 function waterfallWizardLog(plan){
-    // Logging must describe the exact plan being built. No extra live-map
-    // traversal here; the independent final source-water check remains below.
     var c=riverWaterfallCandidates[waterfallWizardIndex],p=plan||waterfallWizardPlan();
     if(!p)return;
     log('WATERFALL WIZARD '+(waterfallWizardIndex+1)+': upper Z='+c.upper.z+' lower Z='+c.lower.z+
@@ -7249,11 +6133,6 @@ function waterfallWizardNext(state){
     waterfallWizardIndex++;
     waterfallPreviewOpen();
 }
-// v0.9040: A broad painted slope and a separately detected painted-path
-// candidate can describe the *same* fall. After the first is built, the
-// second can lose its dry upper seeds. Classify that as already constructed
-// ONLY with strong mutual footprint overlap and matching water elevations.
-// Distinct nearby waterfalls at the same levels remain independently buildable.
 function rwbWaterfallPreviouslyBuiltV09040(index){
     var current=riverWaterfallCandidates[index];
     if(!current||!current.tiles||current.tiles.length<1)return null;
@@ -7276,13 +6155,7 @@ function rwbWaterfallPreviouslyBuiltV09040(index){
     return null;
 }
 function waterfallPreviewOpen(){
-    // Cover the duplicate BEFORE displaying its unbuildable highlight. This
-    // is not an exemption from the geometry validator; a different fall that
-    // fails safety checks still requires explicit Skip and stays unbuilt.
     while(waterfallWizardIndex<riverWaterfallCandidates.length){
-        // The overlap check is cheap and normally fails. Only perform the
-        // extra geometry check for a plausible duplicate, avoiding extra
-        // expensive layout planning for ordinary waterfalls.
         var covered=rwbWaterfallPreviouslyBuiltV09040(waterfallWizardIndex);
         if(!covered)break;
         var invalid=waterfallWizardPlan();
@@ -7299,17 +6172,11 @@ function waterfallPreviewOpen(){
         waterfallWizardIndex++;
     }
     var existing=ui.getWindow(waterfallPreviewWindowClass);
-    // Preserve a manually moved waterfall wizard. On first open, use the
-    // same non-overlapping placement used for Working/spillover dialogs.
     var defaultPosition=existing?null:riverWorkflowChildPositionV09020(396,359);
     var oldX=existing?existing.x:(defaultPosition?defaultPosition.x:null),
         oldY=existing?existing.y:(defaultPosition?defaultPosition.y:null);
     if(existing){riverWorkflowRememberV09006(existing);existing.close();}
     if(waterfallWizardIndex>=riverWaterfallCandidates.length){
-        // v0.9022: The final result is a brief Working-window message, not
-        // another modal that needs a Close click. Reuse the existing Working
-        // window after a successful build; create one only when every
-        // waterfall was skipped (there is no construction window then).
         ui.tileSelection.range=null;
         ui.tileSelection.tiles=rwbTC05PartialSessionV09036?
             rwbTC05BlockedHighlightV09036.map(function(p){return {x:p.x*TILE_SIZE,y:p.y*TILE_SIZE};}):[];
@@ -7328,9 +6195,6 @@ function waterfallPreviewOpen(){
         statusText=completion+' '+detail;
         refreshWindow();
         log('WATERFALL SESSION COMPLETE: '+detail+' No confirmation required.');
-        // Timer runs after the UI has had a chance to draw the completion.
-        // Do not close a new operation's Working window if the user starts
-        // something else during the brief confirmation interval.
         context.setTimeout(function(){
             if(riverWorkActive&&riverWorkPhase===completion)riverWorkClose();
         },1800);
@@ -7383,8 +6247,6 @@ function waterfallPreviewOpen(){
             {type:'button',name:'waterfallSkipAction',x:15,y:266,width:119,height:24,text:'Skip this one',isDisabled:waterfallWizardBusy||waterfallWizardStarting,onClick:function(){waterfallWizardNext('skipped');}},
             {type:'button',name:'waterfallBuildAction',x:150,y:266,width:224,height:24,text:waterfallWizardBusy||waterfallWizardStarting?'Building...':(waterfallTerrainFaultLocked?'Build locked':'Build waterfall & next'),isDisabled:waterfallWizardBusy||waterfallWizardStarting||waterfallTerrainFaultLocked||!p.valid,onClick:waterfallWizardBuild}
         ]};
-    // Wizard layout: save at 267, status at 296, actions at 321.
-    // Churn is a global Waterfall-tab option, not a per-fall control.
     uiArgs.height=359;
     uiArgs.widgets[uiArgs.widgets.length-3].y=296; // progress label
     uiArgs.widgets[uiArgs.widgets.length-2].y=321; // skip
@@ -7394,13 +6256,6 @@ function waterfallPreviewOpen(){
     riverWorkflowRememberV09006(ui.getWindow(waterfallPreviewWindowClass));
 }
 
-// v0.853: Plan-only underwater seam blending. The river builder's water
-// is commonly deeper than the waterfall planner's default 16-Z depth.
-// Lower ONLY new, authorized, still-dry waterfall tiles. Existing river
-// tiles, external banks, water levels and waterfall scenery are unchanged.
-// Propagate a one-base-unit maximum upward ridge from each existing mouth,
-// constrained to tiles with the SAME planned water level. This generates
-// a gradual underwater transition without additional GameActions.
 function waterfallBlendUnderwaterNewBeds(changed) {
     var byKey={},queue=[],head=0,adjusted=0,maxDelta=0,seedCount=0;
     var dirs=[[1,0],[-1,0],[0,1],[0,-1]],i,d;
@@ -7412,17 +6267,12 @@ function waterfallBlendUnderwaterNewBeds(changed) {
             if(byKey[nk])continue;
             var existing=getSurface(nx,ny);
             if(!existing || existing.waterHeight!==tile.newWater || existing.slope!==0)continue;
-            // Never copy a suspect exposed surface or an excessively deep
-            // terrain height into the waterfall planning model.
             var limit=Math.max(2,worldZToBaseHeight(tile.newWater)-12);
             if(existing.baseHeight<limit || existing.baseHeight>=worldZToBaseHeight(tile.newWater))continue;
             var target=Math.max(limit,existing.baseHeight+1);
             if(tile.newBase>target){tile.newBase=target;queue.push(tile);seedCount++;}
         }
     }
-    // Monotonic relaxation; each update lowers a bed by at least one unit.
-    // No new tile is admitted during the walk. A finite depth bound ensures
-    // this cannot loop indefinitely even when two mouths have different beds.
     while(head<queue.length){
         var from=queue[head++];
         for(d=0;d<dirs.length;d++){
@@ -7434,7 +6284,6 @@ function waterfallBlendUnderwaterNewBeds(changed) {
         }
     }
     for(i=0;i<changed.length;i++){
-        // Preserve original target for diagnostic consistency and audit.
         var item=changed[i];
         if(item.newBase!==item.unblendedBase){
             adjusted++;maxDelta=Math.max(maxDelta,item.unblendedBase-item.newBase);
@@ -7445,11 +6294,6 @@ function waterfallBlendUnderwaterNewBeds(changed) {
         ' base units; no existing riverbed or water level modified.');
 }
 
-// v0.858: Only touch existing underwater riverbed cells at the SAME water
-// level as newly constructed pool cells. This is intentionally conservative:
-// do not alter cliffs, dry banks, occupied tiles, or any tile outside the
-// explicitly authorized water corridor. Existing wet cells are considered
-// only when they directly meet a new pool tile and a deeper wet neighbor.
 function waterfallPlanExistingSeamCorrections(changed,authorized){
     var t0=Date.now(),result=[],seen={},newTiles={},dirs=[[1,0],[-1,0],[0,1],[0,-1]];
     for(var i=0;i<changed.length;i++)newTiles[changed[i].x+','+changed[i].y]=changed[i];
@@ -7463,8 +6307,6 @@ function waterfallPlanExistingSeamCorrections(changed,authorized){
             if(!tile||tile.numElements!==1||!surface||surface.slope!==0||
                 surface.waterHeight!==source.newWater||!riverIsOwnedSurface(surface))continue;
             var target=surface.baseHeight;
-            // Find an existing deep reference at the same water level, or
-            // the newly planned bed on the other side of this shallow ridge.
             for(var j=0;j<4;j++){
                 var nx=x+dirs[j][0],ny=y+dirs[j][1],nkey=nx+','+ny;
                 if(!authorized[nkey])continue;
@@ -7473,9 +6315,7 @@ function waterfallPlanExistingSeamCorrections(changed,authorized){
                 else if(neighbor&&neighbor.waterHeight===source.newWater&&neighbor.slope===0&&
                     riverIsOwnedSurface(neighbor))target=Math.min(target,neighbor.baseHeight+1);
             }
-            // Keep at least one full 8-Z terrain unit below the water.
             target=Math.min(surface.baseHeight,Math.max(2,worldZToBaseHeight(source.newWater)-2,target));
-            // Avoid broad regrading: no more than two height units per tile.
             target=Math.max(target,surface.baseHeight-2);
             if(target<surface.baseHeight)result.push({x:x,y:y,surface:surface,
                 oldBase:surface.baseHeight,oldSlope:0,oldWater:source.newWater,
@@ -7488,24 +6328,6 @@ function waterfallPlanExistingSeamCorrections(changed,authorized){
 }
 
 
-// v0.859: Convert the characteristic flat 16/15/14 pool-bed staircase
-// into a slope *during planning*, not by retrospectively modifying terrain.
-// The v0.853 blending pass can create a one-base-unit-height middle tile;
-// RCT2's ordinary two-corner slope spans TWO such units. Therefore the
-// middle tile needs base=14 with two raised corners at 16, not flat base=15.
-//
-// All elevations and water levels come from the complete virtual plan first.
-// We never infer target heights from the partly constructed map. This is
-// deliberately conservative: only a straight transition between TWO FLAT,
-// SAME-WATER neighboring beds exactly two base units apart is eligible.
-// Drop-face rows, different-water interfaces, dry banks, off-footprint and
-// unowned land are not modified. Shared corner heights are checked against
-// other candidate transitions before any action is issued.
-// v0.867: Admit the immediately adjoining, already-wet river mouth to the
-// same-water corner solver. v0.867 treated it as an immutable wall, so a
-// mathematically smooth connection was often impossible. Only flat,
-// unoccupied, owned, explicitly painted mouth cells touching a planned
-// pool/approach/runout are admitted; surrounding river remains unchanged.
 function waterfallPlanWetMouthParticipation(changed,authorized){
     var existing={},added=[],dirs=[[1,0],[-1,0],[0,1],[0,-1]];
     for(var i=0;i<changed.length;i++)existing[changed[i].x+','+changed[i].y]=true;
@@ -7520,9 +6342,6 @@ function waterfallPlanWetMouthParticipation(changed,authorized){
             if(!tile||tile.numElements!==1||!surface||!riverIsOwnedSurface(surface)||
                 surface.slope!==0||surface.waterHeight!==t.newWater||
                 surface.waterHeight<=0||surface.baseHeight>=worldZToBaseHeight(t.newWater)-1)continue;
-            // The source river mouth is part of the same actual water surface.
-            // No new water is created here, and the original surface is
-            // captured so the action phase can read back the exact result.
             existing[k]=true;
             added.push({x:x,y:y,surface:surface,oldBase:surface.baseHeight,
                 oldSlope:0,oldWater:surface.waterHeight,
@@ -7536,21 +6355,8 @@ function waterfallPlanWetMouthParticipation(changed,authorized){
         'no other existing river cells admitted.');
 }
 
-// v0.864: Connected underwater terrain planner. Solve a *neighborhood* of
-// planned pool cells as one corner-height constraint system. In contrast to
-// v0.861's isolated middle-row proposal, this permits adjacent planned pool
-// cells to slope too. Original river, dry land, different-water drop faces,
-// and outside-corridor tiles are immutable boundary constraints.
-// All edits are planned before the first landsetheight action.
 function waterfallPlanPoolCornerTransitions(changed, authorized, usePhysicalCorners) {
-    // v0.867: Solve one complete same-water pool domain at a time. No
-    // special 16/15/14 seed and no patch radius. Dry land, drops, and the
-    // existing unmodified river are fixed; only already-approved terrain
-    // construction cells may be changed. Plan before landsetheight executes.
     var t0=Date.now(),dirs=[[-1,0],[1,0],[0,-1],[0,1]];
-    // v0.9013: Correct physical N/E/S/W corner pairs for the NEW
-    // shore-anchored singular plan. Keep the legacy options untouched for
-    // existing stepped-waterfall builders until separately regression-tested.
     var bits=usePhysicalCorners?[4,8,1,2]:[2,4,8,1];
     var edges=usePhysicalCorners?
         [{a:[0,1],b:[3,2]}, {a:[3,2],b:[0,1]},
@@ -7587,9 +6393,6 @@ function waterfallPlanPoolCornerTransitions(changed, authorized, usePhysicalCorn
         var out=[{base:t.newBase,slope:0,penalty:0}];
         var h=t.newBase,wetBase=worldZToBaseHeight(t.newWater),seen={};
         var mouthPenalty=t.rowType==='mouth'?10:0;
-        // Flat one-unit adjustments let a longer shallow seam bridge an
-        // odd-height strip; without these, two adjacent height-15 cells
-        // between 16 and 14 could not reach a consistent solution.
         for(var fd=-1;fd<=1;fd+=2){
             var flat=h+fd;
             if(flat>=2&&flat<wetBase&&flat<=254 && (flat&1)===0)
@@ -7598,8 +6401,6 @@ function waterfallPlanPoolCornerTransitions(changed, authorized, usePhysicalCorn
         for(var delta=-2;delta<=1;delta++){
             var base=h+delta;
             if(base<2||base>254||base>=wetBase||(base&1))continue;
-            // Limit construction to the already authorized bed, with at
-            // least one base unit of water above the highest corner.
             for(var mask=1;mask<15;mask++){
                 if(mask===5||mask===10)continue; // avoid saddle shapes
                 if(base+2>=wetBase||base+2>254)continue;
@@ -7607,8 +6408,6 @@ function waterfallPlanPoolCornerTransitions(changed, authorized, usePhysicalCorn
                 for(var k=0;k<4;k++){
                     var d=corner(o,k)-h;deviation+=d*d;
                 }
-                // The original flat is preferred unless smoothing actual
-                // neighboring wet edges justifies changing it.
                 var penalty=2+deviation*0.9+mouthPenalty;
                 if((mask===3||mask===6||mask===9||mask===12))penalty-=0.6;
                 o.penalty=penalty;
@@ -7634,8 +6433,6 @@ function waterfallPlanPoolCornerTransitions(changed, authorized, usePhysicalCorn
             }
         }
         groups++;eligibleCount+=order.length;
-        // All cells in this wet domain are optimized simultaneously. The
-        // state includes the full component, not an arbitrary radius cap.
         var states={},options={},links={},baseStates={};
         for(var ci=0;ci<order.length;ci++){
             var tile=order[ci],k=key(tile.x,tile.y);
@@ -7647,8 +6444,6 @@ function waterfallPlanPoolCornerTransitions(changed, authorized, usePhysicalCorn
                 nx=tile.x+dirs[d][0];ny=tile.y+dirs[d][1];nk=key(nx,ny);
                 var other=surfaceOption(nx,ny);
                 if(!other||other.water!==water)continue;
-                // Never regrade dry land or an existing river tile just to
-                // satisfy a slope. Such tiles are immutable constraints.
                 links[k].push({key:nk,dir:d,fixed:!cells[nk]?other:null});
             }
         }
@@ -7657,9 +6452,6 @@ function waterfallPlanPoolCornerTransitions(changed, authorized, usePhysicalCorn
             for(var li=0;li<L.length;li++){
                 var link=L[li],other=link.fixed||state[link.key];
                 if(!other)continue;
-                // Fixed river beds must remain fixed; mismatches at their
-                // contacts are counted and discouraged, not silently
-                // discarded by an all-or-nothing patch rejection.
                 cost+=12*mismatch(o,other,link.dir);
             }
             return cost;
@@ -7673,7 +6465,6 @@ function waterfallPlanPoolCornerTransitions(changed, authorized, usePhysicalCorn
                 for(var j=0;j<L.length;j++){
                     var link=L[j],other=link.fixed||state[link.key];
                     if(!other)continue;
-                    // Each mutable/mutable edge counted once.
                     if(!link.fixed && id>link.key)continue;
                     var m=mismatch(o,other,link.dir);
                     err+=m;val+=12*m;
@@ -7683,8 +6474,6 @@ function waterfallPlanPoolCornerTransitions(changed, authorized, usePhysicalCorn
         }
         var original=objective(states);
         var best=null,bestEnergy=original.energy;
-        // Deterministic multi-start search prevents the flat start from
-        // trapping the whole component in its first local minimum.
         for(var pass=0;pass<4;pass++){
             var trial={};
             for(ci=0;ci<order.length;ci++){
@@ -7692,14 +6481,9 @@ function waterfallPlanPoolCornerTransitions(changed, authorized, usePhysicalCorn
                 trial[k]=baseStates[k];
             }
             if(pass>0){
-                // Seed a *whole* channel cross-section at once. A one-cell
-                // improvement can be uphill in cost even when a two-cell
-                // ramp + flattened approach eliminates a staircase.
                 for(ci=0;ci<order.length;ci++){
                     tile=order[ci];k=key(tile.x,tile.y);
                     var h0=tile.newBase,seedChoice=null;
-                    // Look for high-to-low gradients in either axis. This
-                    // does not require the exact 16/15/14 pattern.
                     for(var ax=0;ax<2&&!seedChoice;ax++){
                         var dirA=ax*2,dirB=dirA+1;
                         var aSurf=surfaceOption(tile.x+dirs[dirA][0],tile.y+dirs[dirA][1]);
@@ -7715,8 +6499,6 @@ function waterfallPlanPoolCornerTransitions(changed, authorized, usePhysicalCorn
                                 seedChoice=opt;break;
                             }
                         }
-                        // If the current height is an intermediate shelf
-                        // next to a lower floor, seed a modest flat lowering.
                         if(!seedChoice && high===h0&&low===h0-1){
                             for(oix=0;oix<options[k].length;oix++){
                                 opt=options[k][oix];
@@ -7784,11 +6566,6 @@ function waterfallPlanPoolCornerTransitions(changed, authorized, usePhysicalCorn
     return slopedCount;
 }
 
-// v0.9013: A few originally wet lake-mouth riverbed tiles can have a raised
-// corner reaching the lake's surface. When the selected river opens that
-// shoreline these become visible triangular islands. Only regrade the
-// explicitly selected RIVERBED (not the lake bank), within three cardinal
-// tiles of a confirmed lower-shoreline waterfall face. No water edits.
 function waterfallPlanDownstreamBedSubmergence(changed,plan,authorized){
     if(!plan||!plan.shoreAnchored)return {count:0};
     var stage=plan.stages&&plan.stages[0];
@@ -7881,13 +6658,6 @@ function waterfallPlanDownstreamBedSubmergence(changed,plan,authorized){
     return {count:candidates.length};
 }
 
-// v0.9017: Even base heights require up to two base units (one 16-Z land
-// step) at wet/dry bank joins to submerge the previously odd-height tips.
-// v0.9015: Remove waterline-height triangular land tips immediately beside a
-// constructed singular waterfall. This is NOT a global lake-bank flatten.
-// Only already-wet, owned, painted water-corridor tiles touching the newly
-// built approach/drop at the SAME water level are eligible. No original
-// water height or dry-bank terrain is touched. All proposed edits are cut-only.
 function waterfallPlanNearLipWaterlineTips(changed,plan,authorized){
     if(!plan||!plan.shoreAnchored||!plan.rows||!plan.rows.length)return {count:0};
     var key=function(x,y){return x+','+y;};
@@ -7923,25 +6693,14 @@ function waterfallPlanNearLipWaterlineTips(changed,plan,authorized){
                     if(Math.max.apply(Math,heights)>=worldZToBaseHeight(w))continue;
                     var raises=false;for(var cr=0;cr<4;cr++)if(heights[cr]>old[cr])raises=true;
                     if(raises)continue;
-                    // Adjacent dry ground remains immutable. Limit any submerged
-                    // shoreline recession to a single 8-Z base step, with
-                    // no newly severe wet/dry shared-edge discontinuity.
-                    // Underwater wet/wet edges are optimized below.
                     var safe=true;
                     for(var dir=0;dir<4&&safe;dir++){
                         var xx=nx+dirs[dir][0],yy=ny+dirs[dir][1],nk=key(xx,yy),ns=getSurface(xx,yy);
-                        // Planned waterfall tiles are currently dry on the live
-                        // map, but will be WET when this action runs. Compare
-                        // against the virtual completion, not the old surface.
                         if(!ns||(staged[nk]?staged[nk].newWater:ns.waterHeight)>0)continue;
                         var e=edgeCorners[dir];
                         for(var v=0;v<2;v++){
                             var cv=corner(ns.baseHeight,ns.slope,e[1][v]);
                             var beforeGap=Math.abs(old[e[0][v]]-cv),afterGap=Math.abs(heights[e[0][v]]-cv);
-                            // v0.9017: Up to one full 16-Z land step (two
-                            // base units) is necessary to avoid odd heights
-                            // while keeping the wet lip below the waterline.
-                            // The neighboring dry bank remains untouched.
                             if(afterGap>Math.max(2,beforeGap)||afterGap-beforeGap>2){safe=false;break;}
                         }
                     }
@@ -7952,7 +6711,6 @@ function waterfallPlanNearLipWaterlineTips(changed,plan,authorized){
             targets.push({x:nx,y:ny,id:id,sf:sf,w:w,old:old,choices:choices});
         }
     });
-    // Strict safety budget. No automatic spreading to arbitrary lake banks.
     if(targets.length>32)return {error:'Waterfall lip would modify '+targets.length+' wet bank tiles (maximum 32).'};
     var states={},tById={};for(i=0;i<targets.length;i++)tById[targets[i].id]=targets[i];
     function state(x,y){
@@ -7976,8 +6734,6 @@ function waterfallPlanNearLipWaterlineTips(changed,plan,authorized){
         }
         return sum;
     }
-    // Small, bounded coordinate descent; all candidate options already have
-    // valid slopes, preserved water, no corner raises, and capped dry edges.
     for(i=0;i<targets.length;i++){
         var tile=targets[i],best=null,bestCost=Infinity;
         for(j=0;j<tile.choices.length;j++){
@@ -8013,11 +6769,6 @@ function waterfallPlanNearLipWaterlineTips(changed,plan,authorized){
     return {count:targets.length,held:skipped};
 }
 
-// v0.9017: Final, selected-footprint-only terrain repair. Generate several
-// coordinated legal-slope proposals and select only whole groups whose final
-// shared edges are NO WORSE than the fully finished v0.9015 plan.
-// No tile's water, the waterfall faces, any scenery, or unselected terrain may
-// change. The strict edge guard applies to wet, dry, and shoreline joins.
 function waterfallPlanFinalGuardedCorners(changed,plan,authorized){
     if(!plan || !plan.shoreAnchored || !plan.dropTiles || !plan.dropTiles.length)return {count:0};
     var T=Date.now(),key=function(x,y){return x+','+y;};
@@ -8037,9 +6788,6 @@ function waterfallPlanFinalGuardedCorners(changed,plan,authorized){
             originalBase:s.baseHeight,originalSlope:s.slope||0,source:s,staged:null}:null;
     }
     var nodes=[],byId={},outsideDryCandidates=0;
-    // v0.9064: Permit only a tightly bounded dry shoulder directly next
-    // to selected, newly wetted mouth tiles. Never authorize outside wet
-    // tiles, waterfall faces, or remote hillsides.
     function permittedDryShoulder(x,y,cur){
         if(!cur||cur.water!==0||outsideDryCandidates>=8)return false;
         var lipNear=false;
@@ -8056,9 +6804,6 @@ function waterfallPlanFinalGuardedCorners(changed,plan,authorized){
         return false;
     }
 
-    // Include the underwater bed AND the adjoining selected dry bank: a
-    // wet-only optimizer cannot repair their common corners. Limit to seven
-    // Manhattan steps from an actual waterfall face, with a hard tile cap.
     for(i=0;i<plan.dropTiles.length;i++){
         var lip=plan.dropTiles[i];
         for(var dx=-7;dx<=7;dx++)for(var dy=-7;dy<=7;dy++){
@@ -8069,8 +6814,6 @@ function waterfallPlanFinalGuardedCorners(changed,plan,authorized){
             if(isOutside&&!permittedDryShoulder(x,y,current(x,y)))continue;
             var t=map.getTile(x,y),s=getSurface(x,y),cur=current(x,y);
             if(!t||t.numElements!==1||!s||!riverIsOwnedSurface(s)||!cur)continue;
-            // Do not admit an unrelated dry plateau. Every dry candidate must
-            // border a staged, selected water-bearing reach within two tiles.
             if(cur.water===0){
                 var nearWet=false;
                 for(var rx=-2;rx<=2&&!nearWet;rx++)for(var ry=-2;ry<=2;ry++){
@@ -8121,15 +6864,10 @@ function waterfallPlanFinalGuardedCorners(changed,plan,authorized){
     }
     var edges=[],adj=[];
     for(i=0;i<nodes.length;i++)adj[i]=[];
-    // Every edge touched by a proposed tile must be audited, including
-    // unmodified dry bank tiles. Different-water edges are deliberate water
-    // level boundaries and never used to drive an adjustment.
     var unique={};
     for(i=0;i<nodes.length;i++)for(d=0;d<4;d++){
         var tile=nodes[i],nx=tile.x+dirs[d][0],ny=tile.y+dirs[d][1],other=snapshot(nx,ny);
         if(!other)continue;
-        // Across waterfall faces, each physical boundary corner must stay
-        // exactly where the preceding construction pass put it.
         var eid=key(Math.min(tile.x,nx),Math.min(tile.y,ny))+'|'+key(Math.max(tile.x,nx),Math.max(tile.y,ny));
         if(unique[eid])continue;unique[eid]=true;
         var left=tile,right=other,dir=d;
@@ -8158,9 +6896,6 @@ function waterfallPlanFinalGuardedCorners(changed,plan,authorized){
             b[p[1][1]]===e.b.options[0].c[p[1][1]];
         return {amount:a0+a1,square:a0*a0+a1*a1,max:Math.max(a0,a1),unchanged:unchanged};
     }
-    // Every option and physical corner is immutable during this solve.
-    // Precompute the exact integer scores once for each ordered edge pair.
-    // The independent final audit continues to calculate mismatch directly.
     for(var ei=0;ei<edges.length;ei++){
         var ee=edges[ei],cols=ee.b.options.length,rows=ee.a.options.length;
         ee.scoreCols=cols;ee.squareScores=new Float64Array(rows*cols);
@@ -8205,7 +6940,6 @@ function waterfallPlanFinalGuardedCorners(changed,plan,authorized){
     for(var wi=0;wi<weights.length;wi++)for(var seed=0;seed<5;seed++){
         var state=zero.slice(),cfg=weights[wi];
         if(seed){ // Seed coordinated transitions; retain the best legal shape
-            // even when one isolated tile would initially look worse.
             for(i=0;i<Math.min(30,nodes.length);i++){
                 var v=Math.floor(rand()*nodes.length),c=nodes[v].options.length;
                 state[v]=Math.floor(rand()*Math.min(c,12));
@@ -8229,9 +6963,6 @@ function waterfallPlanFinalGuardedCorners(changed,plan,authorized){
         for(i=0;i<nodes.length;i++)if(state[i])changedNodes.push(i);
         proposed=Math.max(proposed,changedNodes.length);
         if(changedNodes.length===0)continue;
-        // Optimize coherent candidate GROUPS. A single tile cannot change
-        // when its three neighbors must move simultaneously to keep all the
-        // originally aligned edges intact.
         var nodeSet={},visited={},groups=[];
         changedNodes.forEach(function(index){nodeSet[index]=true;});
         for(i=0;i<changedNodes.length;i++){
@@ -8250,8 +6981,6 @@ function waterfallPlanFinalGuardedCorners(changed,plan,authorized){
         for(var gi=0;gi<groups.length;gi++){
             var group=groups[gi],order=group.slice();
             if(order.length>25){
-                // A very large proposal is outside the bounded search; keep
-                // its terrain completely unchanged rather than half-apply it.
                 continue;
             }
             order.sort(function(a,b){return nodes[a].y-nodes[b].y||nodes[a].x-nodes[b].x;});
@@ -8294,8 +7023,6 @@ function waterfallPlanFinalGuardedCorners(changed,plan,authorized){
             nodes.length+' candidates, '+edges.length+' audited edges; '+Math.max(0,Date.now()-T)+'ms).');
         return {count:0,verified:true};
     }
-    // Final, complete audit before making even one change. This also guards
-    // against grouping/beam-search implementation errors.
     var checked=audit(best);if(checked.worse || checked.score>=-0.01)return {error:'Final shared-edge audit rejected terrain repair.'};
     var edited=0,up=0,dry=0,outsideDryEdited=0;
     for(i=0;i<nodes.length;i++){
@@ -8322,9 +7049,6 @@ function waterfallPlanFinalGuardedCorners(changed,plan,authorized){
         shoreBefore:checked.shoreBefore,shoreAfter:checked.shoreAfter,verified:true};
 }
 
-// v0.9018: Work-window acknowledgement must precede expensive layout and
-// corner planning; the original builder is intentionally retained as the core.
-// A short next-tick dispatch lets the UI paint before synchronous planning.
 function waterfallWizardProgress(phase,detail){
     riverWorkUpdate(phase,detail);
     try{
@@ -8341,8 +7065,6 @@ function waterfallWizardSetControlsBusy(busy){
         if(build){
             build.isDisabled=busy||waterfallTerrainFaultLocked;
             build.text=busy?'Building...':(waterfallTerrainFaultLocked?'Build locked':'Build waterfall & next');
-            // A held-down button should never be the only progress feedback.
-            // Some older OpenRCT2 builds expose this as a read-only field.
             try{build.isPressed=false;}catch(_ignored){}
         }
         var skip=w.findWidget('waterfallSkipAction');if(skip)skip.isDisabled=busy;
@@ -8352,16 +7074,12 @@ function waterfallWizardSetControlsBusy(busy){
     }catch(e){log('WATERFALL UI feedback: '+String(e));}
 }
 
-// v0.9050: Global waterfall churn option and corrected wizard layout.\n// v0.9049: Optional base-of-waterfall churn; decorative actions never alter terrain.
 var waterfallChurnEnabled=true;
 var RWB_CHURN_NAME="_waterfall_churn_river_rapids";
 var RWB_CHURN_RIDE_TYPE=24, RWB_CHURN_TRACK_TYPE=113, RWB_CHURN_INVISIBLE=54;
 function waterfallChurnAtBase(plan,candidate,done){
     if(!waterfallChurnEnabled){done("disabled");return;}
     var positions={}, ordered=[];
-    // Each falling face is recorded on the LOWER tile, with an edge pointing
-    // back to the upper river. 0/2 => X-axis flow (track dir 1);
-    // 1/3 => Y-axis flow (track dir 0).
     for(var i=0;i<plan.stages.length;i++){
         var stage=plan.stages[i];if(stage.type!=="drop")continue;
         for(var j=0;j<stage.tiles.length;j++){
@@ -8382,15 +7100,9 @@ function waterfallChurnAtBase(plan,candidate,done){
         }
     }
     if(!ordered.length){done("no falling faces");return;}
-    // Authoritative lower-water lip tiles, before any visual expansions.
     var actualLip=ordered.slice(),actualLipKeys={};
     for(var li=0;li<actualLip.length;li++)
         actualLipKeys[actualLip[li].x+","+actualLip[li].y]=true;
-    // v0.9054: Include diagonal upper-water contacts at a turning lip.
-    // Fill missing lower-water corner tiles at a turn in the falling lip.
-    // A corner must touch two existing churn tiles at right angles and
-    // border higher water on its other side. This prevents decorating
-    // ordinary pool edges or arbitrarily widening the falls.
     var seeds=ordered.slice(),cornerCandidates={};
     var dirs=[[1,0],[-1,0],[0,1],[0,-1]];
     for(var ci=0;ci<seeds.length;ci++){
@@ -8408,9 +7120,6 @@ function waterfallChurnAtBase(plan,candidate,done){
                 neighbors.push(np);
             }
             if(!nearX||!nearY)continue;
-            // At a zig-zag corner the upper lip may touch the missing
-            // lower-water tile only diagonally. Requiring a cardinally
-            // adjacent upper-water tile excluded exactly those bends.
             var higher=false;
             for(var hx=-1;hx<=1&&!higher;hx++)for(var hy=-1;hy<=1;hy++){
                 if(hx===0&&hy===0)continue;
@@ -8431,17 +7140,10 @@ function waterfallChurnAtBase(plan,candidate,done){
         var p=cornerCandidates[key];positions[key]=p;ordered.push(p);
         log("CHURN CORNER FILL candidate "+p.x+","+p.y+" waterZ="+p.waterZ);
     });
-    // v0.9055: Extend churn one tile past the ends of the falling lip.
-    // This is a bounded visual end-cap, not another waterfall face. Build
-    // candidates from the ORIGINAL lip and confirmed corner fills only;
-    // never extend from an extension, so this cannot spread indefinitely.
-    // Never grow an end-cap from an inferred corner: that was allowing
-    // decorative expansion to propagate two tiles beyond a real face.
     var capSeeds=actualLip.slice(),endCaps={};
     for(var capi=0;capi<capSeeds.length;capi++){
         var lip=capSeeds[capi];
         var axis=lip.votes[1]>lip.votes[0]?1:0;
-        // Move ALONG the lip, perpendicular to downstream flow.
         var laterals=axis===1?[[0,-1],[0,1]]:[[-1,0],[1,0]];
         for(var side=0;side<laterals.length;side++){
             var delta=laterals[side],xx=lip.x+delta[0],yy=lip.y+delta[1];
@@ -8450,12 +7152,8 @@ function waterfallChurnAtBase(plan,candidate,done){
             var water=getSurface(xx,yy),baseWater=getSurface(lip.x,lip.y);
             if(!water||!baseWater||water.waterHeight<=0||
                 water.waterHeight!==baseWater.waterHeight)continue;
-            // Only cap a true terminal: the candidate has exactly one
-            // lip neighbor along this lateral axis.
             var opposite=positions[(xx+delta[0])+","+(yy+delta[1])];
             if(opposite)continue;
-            // A nearby upper pool or falling lip is required, so this
-            // doesn't put churn along unrelated lake shorelines.
             var nearUpper=false;
             for(var dx=-2;dx<=2&&!nearUpper;dx++){
                 for(var dy=-2;dy<=2;dy++){
@@ -8476,11 +7174,6 @@ function waterfallChurnAtBase(plan,candidate,done){
         var cap=endCaps[key];positions[key]=cap;ordered.push(cap);
         log("CHURN END CAP "+cap.x+","+cap.y+" waterZ="+cap.waterZ);
     });
-    // v0.9053: A drop taller than three waterfall scenery objects (>96 world Z)
-    // receives one additional churn row downstream. Preserve the original
-    // first row and corner fills; do not expand laterally into shore tiles.
-    // A second row may grow from an actual face or a verified corner,
-    // but NEVER from an end cap (which is already a lateral extension).
     var firstRow=ordered.filter(function(p){return !p.endCap;}), secondRow={};
     var edgeSteps={0:[1,0],1:[0,-1],2:[-1,0],3:[0,1]};
     for(var si=0;si<firstRow.length;si++){
@@ -8489,9 +7182,6 @@ function waterfallChurnAtBase(plan,candidate,done){
         var lower=getSurface(source.x,source.y);
         if(!lower||lower.waterHeight<=0)continue;
         var targetZ=lower.waterHeight;
-        // Find the upper-water direction at the actual lip, then extend
-        // away from it. If a lip edge is unavailable (corner fill), infer
-        // from a directly adjacent higher-water tile instead.
         var ups=[];
         for(var ue=0;ue<4;ue++){
             var step=edgeSteps[ue],adj=getSurface(source.x+step[0],source.y+step[1]);
@@ -8507,7 +7197,6 @@ function waterfallChurnAtBase(plan,candidate,done){
             var u=edgeSteps[ups[ui]],nx=source.x-u[0],ny=source.y-u[1];
             var key=nx+','+ny,wet=getSurface(nx,ny);
             if(!wet||wet.waterHeight!==targetZ||positions[key])continue;
-            // Prefer directions consistent with the local waterfall face.
             var score=source.edges.indexOf(ups[ui])>=0?2:1;
             if(score>selectedScore){selectedScore=score;selected={x:nx,y:ny,key:key};}
         }
@@ -8522,10 +7211,6 @@ function waterfallChurnAtBase(plan,candidate,done){
         var extra=secondRow[key];positions[key]=extra;ordered.push(extra);
         log('CHURN SECOND ROW '+extra.x+','+extra.y+' dropZ='+extra.dropHeight);
     });
-    // v0.9056 hard boundary: a churn tile must touch a REAL waterfall
-    // wall scenery tile, including diagonal corner contact. The former
-    // "near higher water within two tiles" test was only a heuristic and
-    // could extend churn beyond the waterfall itself.
     var waterfallObj=waterfallResolveObject();
     if(waterfallObj.error){
         log("CHURN SKIPPED: cannot verify waterfall scenery: "+waterfallObj.error);
@@ -8539,8 +7224,6 @@ function waterfallChurnAtBase(plan,candidate,done){
                 for(var ei=0;ei<tile.numElements;ei++){
                     var el=tile.getElement(ei);
                     if(el&&el.type==="wall"&&el.object===waterfallObj.index){
-                        // A wall from a different vertical waterfall stage
-                        // must not qualify churn in this lower pool.
                         var bottom=p.waterZ;
                         var top=bottom+(p.dropHeight||0);
                         if(el.baseZ>=bottom-32 && el.baseZ<=top+32)
@@ -8551,14 +7234,6 @@ function waterfallChurnAtBase(plan,candidate,done){
         }
         return false;
     }
-    // v0.9068: Unified candidate planning. Terminal corners are included before
-    // orientation/elevation finalization, so every candidate uses the same path.
-    // Repair only a one-tile terminal corner notch. The full
-    // eight-neighbor wall scan in v0.9065 overfilled the pool. A notch
-    // requires an original falling-face tile on a cardinal side AND an
-    // independently validated corner-fill tile on a diagonal. It must
-    // touch upper water, and each original lip endpoint may contribute at
-    // most one such extra tile. No new candidate can seed another.
     var terminalAdds=0,terminalUsed={};
     var terminalCandidates=[];
     for(var ti=0;ti<actualLip.length;ti++){
@@ -8586,7 +7261,6 @@ function waterfallChurnAtBase(plan,candidate,done){
             terminalCandidates.push({lip:lip,key:k,p:p});
         }
     }
-    // Deterministic ordering and one completion per original endpoint.
     terminalCandidates.sort(function(a,b){return a.lip.x-b.lip.x||a.lip.y-b.lip.y||a.p.x-b.p.x||a.p.y-b.p.y;});
     for(var ci=0;ci<terminalCandidates.length;ci++){
         var t=terminalCandidates[ci],lk=t.lip.x+","+t.lip.y;
@@ -8598,8 +7272,6 @@ function waterfallChurnAtBase(plan,candidate,done){
     log("CHURN TERMINAL NOTCH SCAN: "+terminalCandidates.length+
         " candidates, "+terminalAdds+" selected");
     log("CHURN CANDIDATE PLAN: "+ordered.length+" tiles, including "+terminalAdds+" terminal notches; finalizing height and direction together.");
-    // Corner tiles can have two perpendicular falling edges. Prefer the
-    // dominant orientation among neighboring faces (local flow).
     for(var a=0;a<ordered.length;a++){
         var p=ordered[a],v=p.votes.slice();
         for(var b=0;b<ordered.length;b++){
@@ -8608,7 +7280,6 @@ function waterfallChurnAtBase(plan,candidate,done){
             v[0]+=q.votes[0];v[1]+=q.votes[1];
         }
         p.direction=v[1]>v[0]?1:v[0]>v[1]?0:(p.votes[1]>p.votes[0]?1:0);
-        // Confirm final water height after the terrain construction.
         var surf=getSurface(p.x,p.y);
         p.z=(surf&&surf.waterHeight>0?surf.waterHeight:p.waterZ)-16;
     }
@@ -8634,7 +7305,6 @@ function waterfallChurnAtBase(plan,candidate,done){
         return false;
     }
     function colors(id,callback){
-        // Set the actual ride Main color scheme (index 0), including supports.
         var t=0;
         function step(){
             if(t===3){
@@ -8690,8 +7360,6 @@ function waterfallChurnAtBase(plan,candidate,done){
         function next(){
             if(at>=ordered.length){finish();return;}
             var p=ordered[at++];
-            // Recheck against the LIVE map immediately before placement:
-            // the earlier candidate pass is only a planning filter.
             if(!touchesWaterfallScenery(p)){
                 skipped++;
                 log("CHURN FINAL BOUNDARY REJECT "+p.x+","+p.y);
@@ -8710,7 +7378,6 @@ function waterfallChurnAtBase(plan,candidate,done){
                 });
             });}catch(e){failed++;log("CHURN EXCEPTION "+p.x+","+p.y+" "+e);next();}
         }
-        // Name immediately after creation so later waterfalls can reuse it.
         if(isNew){
             context.executeAction("ridesetname",{ride:id,name:RWB_CHURN_NAME},function(r){
                 if(!ok(r))log("CHURN WARNING: naming failed "+JSON.stringify(r));
@@ -8774,9 +7441,6 @@ function waterfallWizardBuild(){
         perf.timerWaitMs=Date.now()-perf.queuedAt;
         try{
             waterfallWizardProgress('Preparing waterfall','Calculating terrain and corner layout');
-            // The pending-click guard is needed only until this UI tick;
-            // synchronous test/game callbacks may finish construction before
-            // the dispatcher itself returns.
             waterfallWizardStarting=false;
             waterfallWizardBuildCore(perf);
         }catch(e){
@@ -8790,9 +7454,6 @@ function waterfallWizardBuild(){
         }finally{
             waterfallWizardStarting=false;
             if(!waterfallWizardBusy&&!waterfallBuildBusy){
-                // Synchronous callbacks can finish the last waterfall inside
-                // this dispatcher. Keep the completion message up until its
-                // own dismissal timer, instead of closing it immediately.
                 if(riverWorkPhase!=='Waterfall construction complete!')riverWorkClose();
                 waterfallWizardSetControlsBusy(false);
             }else log('WATERFALL BUILD DISPATCH #'+ordinal+': terrain actions started after '+
@@ -8831,11 +7492,9 @@ function waterfallWizardBuildCore(perf){
     var obj=waterfallResolveObject();if(obj.error){statusText=obj.error;log('WATERFALL BUILD BLOCKED: '+obj.error);refreshWindow();return;}
     waterfallWizardProgress('Preparing waterfall','Planning water, terrain and corner repairs');
     var changed=[],jobs=[],seen={},errors=[];
-    // Defense in depth: preview authorization is not a construction permit.
     var authorized=waterfallGetWaterCorridor();
     var axis=c.geometry.axis,sign=c.geometry.lowerMouth.long>=c.geometry.upperMouth.long?1:-1;
     var edge=axis==='x'?(sign>0?0:2):(sign>0?3:1);
-    // Do a COMPLETE preflight before touching terrain or water.
     for(var i=0;i<p.rows.length;i++){
         var row=p.rows[i],waterZ=row.type==='drop'?row.toZ:row.waterZ;
         if(!isValidWaterWorldZ(waterZ)){errors.push('Water must be on a 16-Z grid: '+waterZ);continue;}
@@ -8846,15 +7505,10 @@ function waterfallWizardBuildCore(perf){
             if(!authorized[id]){errors.push('UNSELECTED tile '+id+' outside river footprint; construction blocked');continue;}
             var tile=map.getTile(pt.x,pt.y),surface=getSurface(pt.x,pt.y);
             if(!tile||tile.numElements!==1||!surface||surface.waterHeight>0){errors.push('Occupied or wet tile '+id);continue;}
-            // v0.867: Match the river's actual configured water-column depth.
-            // The old fixed 16-Z pool bed was one water increment too
-            // shallow in Test Case 01 (waterLevel=2), leaving an
-            // underwater shelf at every river/pool connection.
             var targetBase=worldZToBaseHeight(waterZ-waterLevel*WATER_SURFACE_STEP_Z);
             if(!isFinite(targetBase)||targetBase!==Math.floor(targetBase)||targetBase<2||targetBase>254){
                 errors.push('Unsafe target base height '+targetBase+' at '+id);continue;
             }
-            // Hard cap limits a malformed layout to no more than 40 baseHeight units per tile.
             if(Math.abs(targetBase-surface.baseHeight)>40){
                 errors.push('Implausible change at '+id+': base '+surface.baseHeight+' -> '+targetBase);continue;
             }
@@ -8866,13 +7520,9 @@ function waterfallWizardBuildCore(perf){
     if(errors.length===0){
         log('WATERFALL BED DEPTH v0.867: using '+waterLevel+' water increments ('+(waterLevel*WATER_SURFACE_STEP_Z)+' world-Z) below each water surface, matching riverbed depth.');
         waterfallBlendUnderwaterNewBeds(changed);
-        // Existing-water adjustments are planned only after new-bed blending,
-        // and are appended to the same verified terrain execution sequence.
         var seam=waterfallPlanExistingSeamCorrections(changed,authorized);
         for(var si=0;si<seam.length;si++)changed.push(seam[si]);
         waterfallPlanWetMouthParticipation(changed,authorized);
-        // All final *flat* target bases are now known. Shape safe, entirely
-        // submerged midpoint rows before any landsetheight GameAction.
         waterfallPlanPoolCornerTransitions(changed,authorized,!!p.shoreAnchored);
         waterfallWizardProgress('Preparing waterfall','Reconciling waterfall shoreline corners');
         var downstream=waterfallPlanDownstreamBedSubmergence(changed,p,authorized);
@@ -8882,9 +7532,6 @@ function waterfallWizardBuildCore(perf){
             if(!tips.error){var finalRepair=waterfallPlanFinalGuardedCorners(changed,p,authorized);
                 if(finalRepair.error)errors.push(finalRepair.error);}}
     }
-    // v0.9017: All new shore-anchored terrain uses the standard 16-Z
-    // (two base-height unit) grid. The former odd (8-Z) tiles were a
-    // solver artifact, not required by the waterfall or water surface.
     if(p.shoreAnchored){
         var oddTerrain=[];
         for(var oi=0;oi<changed.length;oi++){
@@ -8895,9 +7542,6 @@ function waterfallWizardBuildCore(perf){
         }else log('WATERFALL EVEN-HEIGHT AUDIT v0.9017: '+changed.length+
             ' planned terrain tiles on even base heights; no 8-Z half-step tiles.');
     }
-    // Recheck against live water immediately before any terrain action.
-    // A plan validated at preview time is not permission to build if the
-    // river was subsequently edited.
     var feedAt=Date.now(),feed=waterfallWizardPlan();
     perf.recheckMs=Date.now()-feedAt;
     if(!feed.valid){errors.push('Water-source validation failed before construction.');}
@@ -8924,7 +7568,6 @@ function waterfallWizardBuildCore(perf){
             }
         }
     }
-    // Waterfall scenery is also limited to the selected footprint.
     for(var sj=0;sj<jobs.length;sj++){
         var job=jobs[sj];
         if(!authorized[job.x+','+job.y])errors.push('UNSELECTED waterfall scenery tile '+job.x+','+job.y);
@@ -8936,9 +7579,6 @@ function waterfallWizardBuildCore(perf){
     waterfallWizardBusy=true;waterfallBuildBusy=true;
     if(!riverWorkActive)riverWorkShow("Building waterfalls");
     waterfallWizardProgress("Validating waterfall","Checking planned slope actions");
-    // landsetheight.height is specified in the SAME height-step units as
-    // SurfaceElement.baseHeight, not world-Z. In v0.837 multiplying by eight
-    // caused catastrophic terrain changes. NEVER retry a mismatched write.
     var terrainApplied=[];
     var smoothingStart=Date.now(),smoothingCount=0,smoothingMax=0,cornerCount=0;
     for(var sm=0;sm<changed.length;sm++){
@@ -8978,8 +7618,6 @@ function waterfallWizardBuildCore(perf){
                     terrainFail('Land query failed at '+item.x+','+item.y+' target base='+item.newBase+
                         ' result='+JSON.stringify(q));return;
                 }
-                // The action may also clear existing water. We have already
-                // preflighted all intended tiles as dry and unoccupied.
                 context.executeAction('landsetheight',args,function(r){
                     if(!waterfallActionOK(r)){
                         terrainFail('Land action failed at '+item.x+','+item.y+' target base='+item.newBase+
@@ -8994,8 +7632,6 @@ function waterfallWizardBuildCore(perf){
                         return;
                     }
                     if(n===0||n%20===19)log('WATERFALL TERRAIN PROGRESS: '+(n+1)+'/'+changed.length+' tiles verified.');
-                    // Yield after verified groups: allow OpenRCT2 to redraw
-                    // the stage text without changing GameAction ordering.
                     if((n+1)%16===0)context.setTimeout(function(){terrainNext(n+1);},1);
                     else terrainNext(n+1);
                 });
@@ -9003,9 +7639,6 @@ function waterfallWizardBuildCore(perf){
         }catch(e){terrainFail('Action exception at '+item.x+','+item.y+': '+e);}
     }
 
-    // New corner styles are first queried on untouched terrain. If OpenRCT2
-    // rejects an orientation or height, stop without changing any tile.
-    // The normal per-action query/readback checks still run on execution.
     var cornerPreflightItems=[];
     for(var cp=0;cp<changed.length;cp++)if(changed[cp].cornerTransition)
         cornerPreflightItems.push(changed[cp]);
@@ -9048,9 +7681,6 @@ function waterfallWizardBuildCore(perf){
 
     function waterPhase(){
         waterfallWizardProgress("Building waterfalls","Setting pool water levels");
-        // Direct water setters are already proven in river generation. The
-        // Water height uses world-Z quantized at 16-Z; landsetheight uses
-        // 8-Z baseHeight steps. Never pass a terrain-step count to waterHeight.
         for(var n=0;n<changed.length;n++){
             var item=changed[n],surface=surfaceAt(item);
             try{
@@ -9071,7 +7701,6 @@ function waterfallWizardBuildCore(perf){
     }
     function placeWaterfallWalls(){
     waterfallWizardProgress("Building waterfalls","Placing waterfall scenery");
-    // Reuse the proven wall placement path, one action at a time.
     var placed=0,already=0,failed=0;
     log('WATERFALL BUILD START #'+(waterfallWizardIndex+1)+': '+changed.length+' new water/terrain tiles, '+
         waterfallFaceCount+' face tiles, '+jobs.length+' wall jobs.');
@@ -9079,8 +7708,6 @@ function waterfallWizardBuildCore(perf){
     function finish(){
         var finishAt=Date.now();
         waterfallWizardProgress("Finishing","Finalizing waterfall construction");
-        // Decoration is non-critical: do not delay/undo verified terrain.
-        // Capture plan now, before the wizard advances to the next candidate.
         var churnPlan=p,churnCandidate=c,shouldChurn=waterfallChurnEnabled&&failed===0;
         waterfallWizardBusy=false;waterfallBuildBusy=false;
         var msg='WATERFALL BUILD END #'+(waterfallWizardIndex+1)+': terrain/water='+changed.length+
@@ -9110,8 +7737,6 @@ function waterfallWizardBuildCore(perf){
             'ms; final-live-check='+perf.recheckMs+'ms; total-preflight='+(perf.actionsAt-perf.coreAt)+
             'ms; terrain-and-walls='+(finishAt-perf.actionsAt)+'ms; next-wizard='+nextUiMs+
             'ms; final-ui='+(readyAt-finishAt)+'ms; click-to-ready='+(readyAt-perf.click)+'ms.');
-        // This measures when the host responds again, not when pixels were
-        // actually drawn. Never use it to trigger another construction action.
         var yieldAt=Date.now(),completedOrdinal=perf.ordinal;
         context.setTimeout(function(){
             log('WATERFALL UI RETURN #'+completedOrdinal+': next scheduled callback after '+
@@ -9148,11 +7773,6 @@ function showRiverWaterfallCandidateHighlight(){
     }catch(err){addDiagnostic('Waterfall candidate highlighting failed: '+err,true);}
 }
 function showRiverConstructionReport(){showDiagnosticText("River Construction Audit",riverConstructionAudit+"\n\n--- DIAGNOSTIC LOG ---\n"+getDiagnosticText());}
-// v0.850: Resolve enclosed raised painted islands against the VIRTUAL
-// river that the first planning pass would produce. No terrain GameActions
-// occur during this process. Only isolated elevated painted components
-// bordered on at least three sides by the same planned bed level qualify.
-// Elevated land connected to unselected hillside remains protected.
 var riverBumpSourceProtected=0,riverBumpLargeProtected=0;
 function riverFindNewlyEnclosedBumps(plan, already, painted) {
     painted=painted||getPaintedRiverbedTiles();
@@ -9168,8 +7788,6 @@ function riverFindNewlyEnclosedBumps(plan, already, painted) {
     for(i=0;i<painted.length;i++){
         var seed=painted[i],sk=seed.x+","+seed.y,ss=getSurface(seed.x,seed.y);
         if(examined[sk]||done[sk]||bedSet[sk]!==undefined||!riverIsOwnedSurface(ss)||ss.slope!==0)continue;
-        // Group only a connected raised FLAT plateau. Never absorb the
-        // sloped lips between two elevations: those are waterfall guides.
         var plateau=ss.baseHeight,queue=[seed],head=0,group=[],blocked=false;
         examined[sk]=true;
         while(head<queue.length && group.length<1500){
@@ -9200,13 +7818,10 @@ function riverFindNewlyEnclosedBumps(plan, already, painted) {
             }
         }
         var candidates=Object.keys(neighboring);
-        // All surrounding planned water must be at one flat level.
         if(candidates.length!==1)continue;
         var target=+candidates[0],n=neighboring[target],sideCount=0;
         for(d=0;d<4;d++)if(n.side&(1<<d))sideCount++;
         if(sideCount<3||n.count<3)continue;
-        // The plateau cannot run into unpainted higher/sloped terrain.
-        // Paint holes are not silently bridged.
         for(j=0;j<group.length&&!blocked;j++){
             pt=group[j];
             for(d=0;d<dirs.length;d++){
@@ -9217,11 +7832,6 @@ function riverFindNewlyEnclosedBumps(plan, already, painted) {
             }
         }
         if(blocked)continue;
-        // v0.853: A plateau near another planned river at its OWN height
-        // is a waterfall source, not an isolated obstruction.  The earlier
-        // loop could consume the entire upper peninsula into the lower bed.
-        // Test both full riverbed sections and sloped transition lips; a
-        // sloped lip can sit between the preserved upper mouth and candidate.
         var sourceNearby=false,sourceDirs=[[1,0],[-1,0],[0,1],[0,-1],
             [1,1],[-1,1],[1,-1],[-1,-1]];
         for(j=0;j<group.length&&!sourceNearby;j++){
@@ -9238,9 +7848,6 @@ function riverFindNewlyEnclosedBumps(plan, already, painted) {
                             sourceSurf.baseHeight>=target &&
                             sourceSurf.baseHeight<=plateau &&
                             paintedSet[sourceKey]){
-                        // Do not use the sloped lip ALONE as evidence of an
-                        // upper source: require an actual planned upper bed
-                        // nearby, even if it is three more tiles away.
                         for(var sdx=-3;sdx<=3&&!sourceNearby;sdx++)
                             for(var sdy=-3;sdy<=3;sdy++){
                                 if(bedSet[(sx+sdx)+','+(sy+sdy)]>=plateau){
@@ -9251,8 +7858,6 @@ function riverFindNewlyEnclosedBumps(plan, already, painted) {
                 }
             }
         }
-        // A very large raised area is not an isolated nuisance bump. Only
-        // short, genuinely enclosed islands should be auto-normalized.
         if(sourceNearby || group.length>12){
             riverBumpSourceProtected+=(sourceNearby?group.length:0);
             riverBumpLargeProtected+=(!sourceNearby?group.length:0);
@@ -9265,9 +7870,6 @@ function riverFindNewlyEnclosedBumps(plan, already, painted) {
     return result;
 }
 
-// Only river sections actually blocked by a downhill cliff present choices.
-// Every choice is local to this Build River operation, like the waterfall
-// construction wizard; nothing is saved as a global river bank preference.
 var riverSpillWizardWindowClass='rwb-river-spillover';
 var riverSpillWizardBusy=false;
 function riverSpillWizard(plan,completed,cancelled){
@@ -9333,7 +7935,6 @@ function riverSpillWizard(plan,completed,cancelled){
     }
     show();
 }
-// v0.862 diagnostic-only snapshots. These routines never modify terrain.
 function riverBumpDiagnosticEntry(b,stage,acceptedSet,paintedSet){
     var s=getSurface(b.x,b.y),key=b.x+","+b.y;
     return stage+" ("+key+") original="+b.base+"/"+b.slope+
@@ -9346,7 +7947,6 @@ function riverBumpDiagnosticBatch(stage,bumps,acceptedSet,paintedSet){
     for(var i=0;i<bumps.length;i++)log('BUMP TRACE '+riverBumpDiagnosticEntry(bumps[i],stage,acceptedSet,paintedSet));
 }
 function riverBumpPostBuildAudit(originalBumps,restoredBumps,acceptedSet,paintedSet){
-    // Audit the actual map only after every river section has completed.
     riverBumpDiagnosticBatch('AFTER BUILD / NORMALIZED',originalBumps.filter(function(b){return !!acceptedSet[b.x+","+b.y];}),acceptedSet,paintedSet);
     riverBumpDiagnosticBatch('AFTER BUILD / RESTORED',restoredBumps,acceptedSet,paintedSet);
     var high=[],inspected=0;
@@ -9363,8 +7963,6 @@ function riverBumpPostBuildAudit(originalBumps,restoredBumps,acceptedSet,painted
             if(n.waterHeight>0)wet++;
             neighborInfo.push((x+dx)+','+(y+dy)+':'+n.baseHeight+'/'+n.slope+'/w'+n.waterHeight);
         }
-        // A raised, dry tile adjacent to lower wet terrain is a candidate,
-        // not proof of a bug; legitimate islands/banks can also match.
         if(lower>=2 && wet>=1 && s.waterHeight===0)
             high.push({x:x,y:y,h:s.baseHeight,slope:s.slope,neighbors:neighborInfo.join(' '),accepted:!!acceptedSet[key]});
     }
@@ -9376,16 +7974,7 @@ function riverBumpPostBuildAudit(originalBumps,restoredBumps,acceptedSet,painted
     }
     if(high.length>100)log('BUMP POSTBUILD AUDIT: '+(high.length-100)+' further candidates omitted from log.');
 }
-// v0.9012 TEST: correct outer-bank join to untouched terrain, no widening.
-// The true physical terrain vertices are shared among all *affected* tiles.
-// Bank rings are distance-to-riverbed limits; corner elevations are calculated
-// first, then a legal OpenRCT2 base-height / slope mask is derived for each tile.
-// Unlike v0.9009 there is NO "unsupported => slope=0" fallback.
-// The repair footprint expands only along a remaining large perimeter seam.
 function rwbWJKey(x,y){return x+','+y;}
-// SurfaceElement.slope bits and the action/physical-vertex corner order
-// differ by 180 degrees. The established legacy river planner explicitly
-// uses (corner+2)%4; apply the SAME rotation on both read and write.
 function rwbWJRotateSlope(mask){
     return (mask&16)|((mask&3)<<2)|((mask&12)>>2);
 }
@@ -9423,13 +8012,9 @@ function rwbWaterJoinV9012Plan(bedTiles,options){
     var startWater=(options&&options.virtualStartWater)||endWater(start),endWaterZ=(options&&options.virtualEndWater)||endWater(end);
     if(!startWater&&!endWaterZ)return null; // ordinary river: leave legacy untouched
     if(typeof network!=='undefined'&&network.mode!=='none')return {error:'Water joining requires single player.'};
-    // The original user scenario is a reach joining two existing water bodies.
-    // An open-ended stream against a hill must use the legacy branch.
     if(!startWater||!endWaterZ)return null;
     var wf=null;
     if(startWater!==endWaterZ){
-        // Water-join does not require a previously saved waterfall location.
-        // Draw direction is irrelevant: the higher lake feeds the lower lake.
         wf={upperWater:Math.max(startWater,endWaterZ),
             lowerWater:Math.min(startWater,endWaterZ),axis:null};
         var configs=options&&options.waterfallSettings;
@@ -9441,8 +8026,6 @@ function rwbWaterJoinV9012Plan(bedTiles,options){
                 if(isFinite(a)&&isFinite(b)){wf.axis=parts[2];wf.savedLo=Math.min(a,b)-1;wf.savedHi=Math.max(a,b)+1;}
             }
         }
-        // Never reserve an old waterfall coordinate strip: it has no bearing
-        // on the new shoreline and may no longer correspond to this selection.
     }
     var minx=999999,miny=999999,maxx=-1,maxy=-1;
     for(var pidx=0;pidx<bedTiles.length;pidx++){
@@ -9450,13 +8033,8 @@ function rwbWaterJoinV9012Plan(bedTiles,options){
         if(pos.x<minx)minx=pos.x;if(pos.x>maxx)maxx=pos.x;
         if(pos.y<miny)miny=pos.y;if(pos.y>maxy)maxy=pos.y;
     }
-    // The painted full-width selection is the ONLY authorized terrain area.
-    // v0.9010 used a 37-tile search margin plus unrestricted repair growth:
-    // its zero-gap metric could be obtained by mutilating terrain far away.
     var authorized=options&&options.allowedTiles;
     if(!authorized)return {error:'Missing exact highlighted full-width river footprint; no terrain changed.'};
-    // Hybrid-only lake mouths may need a narrower outer wet-bank ring.
-    // Keep the user's riverbed depth and waterfall settings unchanged.
     var joinBankRadius=(options&&options.hybridMouthBankRadius)?
         Math.max(1,Math.min(riverDepth,options.hybridMouthBankRadius)):riverDepth;
     var range=riverDepth+3,sz=map.size,edge=2;
@@ -9490,11 +8068,6 @@ function rwbWaterJoinV9012Plan(bedTiles,options){
         pos=bedTiles[pidx];if(pos.x<minx||pos.y<miny||pos.x>maxx||pos.y>maxy)continue;
         bedSeen[rwbWJKey(pos.x,pos.y)]=true;
     }
-    // v0.9014: Reserve only the actual dry, painted bed frontier touching the
-    // EXISTING downstream water, never a stale saved-coordinate corridor.
-    // The rest of the new channel continues right to the downstream lake.
-    // The reserved tiles are filled by waterfall construction AFTER its
-    // source/face validation succeeds. This is a single-cell dry lip.
     var reservedFace=0,lowerLakeSeen=0;
     if(wf){
         var cardinal=[[1,0],[-1,0],[0,1],[0,-1]];
@@ -9514,11 +8087,6 @@ function rwbWaterJoinV9012Plan(bedTiles,options){
         }
         if(!reservedFace)return {error:'No painted dry riverbed tile meets the original lower lake; waterfall connection preflight aborted.'};
     }
-    // Do not allow bank water to bypass the falling lip. River water extends
-    // beyond painted bed tiles across its inner bank rings: the older lip mask
-    // covered only painted bed, allowing a ring water tile to touch the lower
-    // lake directly without waterfall scenery. Protect the short *actual*
-    // lower-lake shoreline strip in the selected river cross-section too.
     if(wf){
         for(var fy=miny;fy<=maxy;fy++)for(var fx=minx;fx<=maxx;fx++){
             var fi=tid(fx,fy),ft=tile[fi],fk=rwbWJKey(fx,fy);
@@ -9555,8 +8123,6 @@ function rwbWaterJoinV9012Plan(bedTiles,options){
         return dist;
     }
     var zones=[];
-    // A single fall joins upper water directly to the original lower lake.
-    // There is no artificial lower-water river section or old saved gap.
     zones.push({water:wf?wf.upperWater:startWater,side:0});
     var assignedBed=new Uint8Array(T),zoneSections=[];
     for(var zi=0;zi<zones.length;zi++){
@@ -9572,8 +8138,6 @@ function rwbWaterJoinV9012Plan(bedTiles,options){
         var distT=chessboardDistances(tSeed,W,H),distV=chessboardDistances(vSeed,VW,H+1),
             bedBase=zone.water/8-2*waterLevel,group=[];
         if(!isFinite(bedBase)||bedBase%2||bedBase<2)return {error:'Invalid water-referenced riverbed elevation.'};
-        // Apply the bed-and-bank ceiling ONLY at vertices attached to the
-        // actual authorized footprint. Every vertex outside is immutable.
         for(v=0;v<Q;v++)if(distV[v]<65535){
             var cap=bedBase+2*distV[v];if(cap<ceiling[v])ceiling[v]=cap;
         }
@@ -9595,10 +8159,6 @@ function rwbWaterJoinV9012Plan(bedTiles,options){
         for(var t=0;t<T;t++)if(scope[t]&&tile[t]){
             for(var j=0;j<4;j++)use[vc(tile[t],j)]=1;
         }
-        // Every shared vertex on the construction boundary belongs to an
-        // untouched outside tile. It MUST finish at that untouched height.
-        // If the original map had a pre-existing small discrepancy, choose
-        // the lower existing height so no old tile corner is raised.
         var fixed=new Uint8Array(Q),anchor=new Int16Array(Q),oldConflicts=0;
         for(t=0;t<T;t++)if(!scope[t]&&tile[t]){
             var untouched=tile[t];
@@ -9610,11 +8170,6 @@ function rwbWaterJoinV9012Plan(bedTiles,options){
                 else if(anchor[iv]!==ov){oldConflicts++;anchor[iv]=Math.min(anchor[iv],ov);}
             }
         }
-        // Keep any *pre-existing* cross-border height discrepancy exactly
-        // as it was. The planner is not authorized to change outside tiles,
-        // and forcing a lower outside height at the boundary could make an
-        // inside tile physically impossible. Matching the inside's original
-        // boundary vertex avoids creating a new crack in that situation.
         var anchorAdjusted=0,scopeOriginal=new Int16Array(Q);
         for(v=0;v<Q;v++)scopeOriginal[v]=30000;
         for(t=0;t<T;t++)if(scope[t]&&tile[t]){
@@ -9631,10 +8186,6 @@ function rwbWaterJoinV9012Plan(bedTiles,options){
             Hgt[v]=use[v]&&ceiling[v]<oldVertex[v]?ceiling[v]:oldVertex[v];
             if(use[v]&&fixed[v])Hgt[v]=anchor[v];
         }
-        // Propagate the minimum allowable height INWARD from the fixed
-        // perimeter. A slope can change by at most one height level across
-        // any pair of corners on one tile. The prior algorithm only lowered
-        // vertices, causing its final ring to stop BELOW the untouched plain.
         var floor=new Int16Array(Q);
         for(v=0;v<Q;v++)floor[v]=fixed[v]?Hgt[v]:-30000;
         var fp=0;
@@ -9655,10 +8206,6 @@ function rwbWaterJoinV9012Plan(bedTiles,options){
             if(!fixed[v]&&floor[v]>Hgt[v])Hgt[v]=floor[v];
             if(!fixed[v]&&Hgt[v]>oldVertex[v])fixedImpossible++;
         }
-        // Enforce legal tile slopes while keeping perimeter anchors fixed.
-        // Two opposite high corners are a checkerboard saddle; resolve by
-        // lowering a flexible high corner or raising a flexible low corner
-        // no higher than its ORIGINAL elevation.
         var passes=0,shapeImpossible=0;
         for(passes=0;passes<140;passes++){
             var changed=false;
@@ -9668,8 +8215,6 @@ function rwbWaterJoinV9012Plan(bedTiles,options){
                 var lo=Math.min(Hgt[ids[0]],Hgt[ids[1]],Hgt[ids[2]],Hgt[ids[3]]);
                 var hi=Math.max(Hgt[ids[0]],Hgt[ids[1]],Hgt[ids[2]],Hgt[ids[3]]);
                 if(hi-lo>2){
-                    // Prefer bringing a high corner down, unless its fixed
-                    // boundary or required lower bound forbids doing so.
                     for(j=0;j<4;j++){
                         var hiid=ids[j],limit=lo+2;
                         if(Hgt[hiid]>limit&&!fixed[hiid]&&floor[hiid]<=limit){
@@ -9772,8 +8317,6 @@ function rwbWaterJoinV9012Plan(bedTiles,options){
             var t=tile[outside];
             if(!t||fall[outside]||scope[outside]||bestDist[outside]>joinBankRadius||
                 !authorized[rwbWJKey(t.x,t.y)]||!t.safe)continue;
-            // Only broaden the zone where a real cliff remains. Never widen
-            // the entire ring and never cross an incompatible water level.
             scope[outside]=1;grow++;
         }
         peak+=grow;
@@ -9796,11 +8339,6 @@ function rwbWaterJoinV9012Plan(bedTiles,options){
         if(item.water>0)saved++;
         var targetZ=waterTarget[ti],h=shape?shape.base:item.base;
         if(targetZ&&item.water===0&&h*8<targetZ){
-            // Hybrid-only downstream shoreline: on an OUTER BANK tile,
-            // water should not reach a terrain corner exposed at the nominal
-            // waterline. Such cells are dry, sloped shoreline, not pool water.
-            // Painted bed tiles and pre-existing water are always protected.
-            // The shared-corner terrain solve itself remains unchanged.
             if(options&&options.hybridShorelineWaterlineCap&&bestDist[ti]>0&&
                !bedSeen[rwbWJKey(item.x,item.y)]){
                 var finalSlope=shape?shape.slope:item.slope,highest=h;
@@ -9820,8 +8358,6 @@ function rwbWaterJoinV9012Plan(bedTiles,options){
         ' outer-bank tiles remain dry where their terrain crest meets water level; original wet tiles and painted riverbed unaffected.');
     var reservedBed=[];
     if(wf){
-        // These exact painted-bed lip cells MUST be constructed by the
-        // waterfall phase. They must never silently remain a dry river gap.
         for(pidx=0;pidx<bedTiles.length;pidx++){
             pos=bedTiles[pidx];
             if(pos.x<minx||pos.y<miny||pos.x>maxx||pos.y>maxy)continue;
@@ -9856,7 +8392,6 @@ function rwbWaterJoinV9012Apply(plan,callback){
     var edited=[],doneTerrain=0,doneWater=0,seen={},i,item,s,real;
     try{
         if(typeof network!=='undefined'&&network.mode!=='none')throw Error('Not single player.');
-        // Validate EVERY tile before editing ANYTHING.
         var all=plan.changes.concat(plan.waters);
         for(i=0;i<all.length;i++){
             item=all[i];var k=rwbWJKey(item.x,item.y);
@@ -9887,8 +8422,6 @@ function rwbWaterJoinV9012Apply(plan,callback){
             if(s.waterHeight!==item.newWater)throw Error('Water readback failed '+item.x+','+item.y);
             doneWater++;
         }
-        // Lowering the underwater terrain must NEVER change any preexisting
-        // water level, including when the terrain API itself normalizes data.
         for(i=0;i<plan.changes.length;i++){
             item=plan.changes[i];
             if(item.oldWater>0){
@@ -9908,15 +8441,6 @@ function rwbWaterJoinV9012Apply(plan,callback){
 }
 
 
-// v0.9027: An already-watered river and a newly built river can overlap in
-// space yet leave a narrow DRY finger between their same-level wet banks.
-// The standard old shoreline passes do not touch this finger if it is OUTSIDE
-// the painted/full-width selection. Pure corner smoothing cannot fix a hole in
-// the *water footprint*. Propose only short (one/two-cell) orthogonal bridges
-// between ORIGINAL wet water and NEW wet water in the accepted construction.
-// Any dry cells beyond the highlighted footprint require explicit approval.
-// This is intentionally separate from the fast flat-river constructor and
-// from the direct wet-to-wet sheer-cliff scenery builder.
 var riverOverlapBridgeWindowClassV09027='rwb-overlap-bridge';
 function riverPlanOverlapBridgesV09027(){
     var tr=riverSeamTraceBaselineV0889;
@@ -9933,8 +8457,6 @@ function riverPlanOverlapBridgesV09027(){
         for(var d=0;d<4;d++)for(var distance=2;distance<=3;distance++){
             var nx=old.x+dirs[d][0]*distance,ny=old.y+dirs[d][1]*distance;
             var nk=key(nx,ny),neigh=tr.start[nk],now=getSurface(nx,ny);
-            // The second bank must have become wet DURING THIS BUILD and
-            // must lie inside the user's selected full-width footprint.
             if(!tr.full[nk]||!neigh||neigh.w!==0||!now||now.waterHeight!==old.w)continue;
             var gaps=[],valid=true;
             for(var step=1;step<distance;step++){
@@ -9945,8 +8467,6 @@ function riverPlanOverlapBridgesV09027(){
                    !tile.elements||tile.elements[0].type!=='surface'||
                    before.m&16||surface.slope&16||surface.baseHeight%2||
                    Math.abs(surface.baseHeight-(old.w/8))>4){valid=false;break;}
-                // Never bridge across a side of a different-height waterway
-                // or a deliberate vertical waterfall lip.
                 for(var dd=0;dd<4;dd++){
                     var beside=getSurface(x+dirs[dd][0],y+dirs[dd][1]);
                     if(beside&&beside.waterHeight>0&&beside.waterHeight!==old.w){valid=false;break;}
@@ -9964,10 +8484,7 @@ function riverPlanOverlapBridgesV09027(){
     }
     var out=Object.keys(candidates).map(function(k){return candidates[k];});
     for(i=0;i<out.length;i++)if(out[i].conflict)return [];
-    // A join crossing a major unpainted hillside is NOT an automatic
-    // expansion. There are at most eight additional tiles per build.
     if(out.length>8){log('OVERLAP BRIDGE v0.9027: '+out.length+' possible dry gap tiles exceed eight-tile safety cap; no extension planned.');return [];}
-    // Reject disconnected holes: the tiny extension must be a single patch.
     if(out.length){
         var set={};for(i=0;i<out.length;i++)set[key(out[i].x,out[i].y)]=true;
         var seen={},queue=[out[0]],head=0;seen[key(out[0].x,out[0].y)]=true;
@@ -9979,10 +8496,6 @@ function riverPlanOverlapBridgesV09027(){
     }
     out.sort(function(a,b){return a.y-b.y||a.x-b.x;});return out;
 }
-// v0.9027: Once a small bridge was approved, align nearby NEW wet bank
-// corners against one another. Do not edit originally wet river surfaces,
-// dry land, any different-water contact, or outside-highlight tiles. Every
-// local edge must stay the same or improve; on failure restore the batch.
 function riverSmoothBridgedOverlapV09027(bridges){
     var tr=riverSeamTraceBaselineV0889;
     if(!tr||!tr.start||!tr.full||!bridges||!bridges.length)return 0;
@@ -10044,8 +8557,6 @@ function riverSmoothBridgedOverlapV09027(bridges){
             if(bestB!==originalB||bestM!==originalM){
                 s.baseHeight=bestB;s.slope=bestM;
                 if(s.baseHeight!==bestB||s.slope!==bestM||s.waterHeight!==water){
-                    // Cannot trust partial writes. Restore ALL changed new
-                    // bank tiles, never the confirmed bridge or prior river.
                     for(var sk in snapshots){var st=snapshots[sk],surface=getSurface(st.x,st.y);
                         if(surface){surface.baseHeight=st.b;surface.slope=st.m;}}
                     log('OVERLAP SMOOTH v0.9027: rollback on tile readback '+point.x+','+point.y);
@@ -10087,8 +8598,6 @@ function riverApplyOverlapBridgeV09027(plan){
     try{
         for(i=0;i<edits.length;i++){
             var e=edits[i],surface=getSurface(e.x,e.y);
-            // All edits are preflight-verified together. A failure restores
-            // EVERY tile, including a tile whose water setter failed.
             written.push(e);surface.baseHeight=e.newBase;surface.slope=0;
             surface.waterHeight=e.newWater;
             if(surface.baseHeight!==e.newBase||surface.slope!==0||surface.waterHeight!==e.newWater)
@@ -10102,18 +8611,12 @@ function riverApplyOverlapBridgeV09027(plan){
         }
         return fail(String(err));
     }
-    // Geometry is reconciled only AFTER the confirmed wet connection exists.
-    // Original riverbed and the waterfall lip stay immutable.
     var smoothed=riverSmoothBridgedOverlapV09027(plan);
     log('OVERLAP BRIDGE v0.9027: '+edits.length+' explicitly approved dry tiles joined at original water Z='+edits[0].newWater+
         '; height parity even; unchanged lake/fall levels; '+smoothed+' selected-bank profiles smoothed. '+
         edits.map(function(e){return e.x+','+e.y+' '+e.oldBase+'/0x'+e.oldSlope.toString(16)+' -> '+e.newBase+'/0x0/w'+e.newWater;}).join(' | '));
     return {applied:edits.length,error:null};
 }
-// v0.9030: find one narrow row of dry riverbank that separates the two
-// already-wet arms immediately behind the proposed junction bridge.
-// Only original approved bridge cells count as the inward wet border; never
-// recursively flood upstream, widen a river indefinitely, or touch a cliff.
 function riverExpandOverlapShoreV09029(bridges){
     if(!bridges||!bridges.length)return bridges||[];
     var tr=riverSeamTraceBaselineV0889,z=bridges[0].z,mid={},i,extra={},directions=[[1,0],[0,1]];
@@ -10133,10 +8636,6 @@ function riverExpandOverlapShoreV09029(bridges){
     }
     for(i=0;i<bridges.length;i++)mid[k(bridges[i].x,bridges[i].y)]=true;
     var center=bridges[0],added=0;
-    // Scan only bounded 1-3-cell dry runs. Their ends must be original wet
-    // water, their inward side must ALREADY be a bridge or water for each cell,
-    // and their outward side must remain dry. This removes the one-cell inner
-    // bank tongue while retaining the original outer shoreline and cliff lip.
     for(var y=center.y-4;y<=center.y+4;y++)for(var x=center.x-4;x<=center.x+4;x++){
         for(var ax=0;ax<2;ax++){
             var d=directions[ax],perp=[-d[1],d[0]];
@@ -10171,10 +8670,6 @@ function riverExpandOverlapShoreV09029(bridges){
     if(entries.length)log('OVERLAP SHORE v0.9030: '+entries.length+' additional narrow inner-bank cells proposed with explicit approval: '+entries.map(function(p){return p.x+','+p.y;}).join(' | '));
     return bridges.concat(entries);
 }
-// v0.9030: grade the immediately OUTER, dry shoulder of an approved
-// one-row shoreline bridge to the upper waterline, with flat legal profiles.
-// A high dry ridge behind the newly wet row otherwise leaves triangular
-// grass/rock wedges even after the water footprint is connected.
 function riverPlanOverlapDryShoulderV09029(bridges){
     var tr=riverSeamTraceBaselineV0889,ret={},i,dirs=[[1,0],[-1,0],[0,1],[0,-1]],bridgeMap={};
     if(!tr||!bridges||!bridges.length)return [];
@@ -10213,10 +8708,6 @@ function riverPlanOverlapDryShoulderV09029(bridges){
     if(list.length)log('OVERLAP SHORE v0.9030: '+list.length+' adjacent dry outer-bank profiles proposed for approved waterline grading: '+list.map(function(t){return t.x+','+t.y;}).join(' | '));
     return list;
 }
-// v0.9030: A new riverbank tile can become a one-tile water spur beside
-// an otherwise intact cliff. This is not a waterfall face: it was originally
-// dry, was NOT painted as riverbed and has only one same-level wet neighbor.
-// Restore its PRE-CONSTRUCTION dry surface in the same all-or-none transaction.
 function riverPlanOverlapWaterSpursV09029(bridges){
     var tr=riverSeamTraceBaselineV0889,result=[],dirs=[[1,0],[-1,0],[0,1],[0,-1]],seen={};
     if(!tr||!bridges||!bridges.length)return result;
@@ -10235,9 +8726,6 @@ function riverPlanOverlapWaterSpursV09029(bridges){
                 if(n&&n.waterHeight===z)neighbors++;
                 else if(n&&n.waterHeight>0)foreign=true;
             }
-            // An upper-water lip feeding a lower pool must not be trimmed.
-            // The new tip's original dry terrain must have been altered by
-            // the current build, otherwise it might belong to another feature.
             if(foreign||neighbors!==1||surface.baseHeight===old.b&&surface.slope===old.m)continue;
             seen[k]=true;
             result.push({x:x,y:y,oldBase:surface.baseHeight,oldSlope:surface.slope,
@@ -10249,10 +8737,6 @@ function riverPlanOverlapWaterSpursV09029(bridges){
     if(result.length)log('OVERLAP SHORE v0.9030: '+result.length+' non-painted, one-tile wet spurs proposed for restoration to original dry terrain: '+result.map(function(t){return t.x+','+t.y;}).join(' | '));
     return result;
 }
-// v0.9028: Coordinate an overlapping same-water river junction as a shared
-// physical-corner surface. This is a *proposal* (no map writes). New dry land
-// outside the painted corridor is previewed and requires explicit approval.
-// The complete proposal, including the short wet bridge, is transactional.
 function riverPlanConnectedOverlapV09028(bridges,trims,shoulders){
     var tr=riverSeamTraceBaselineV0889;
     if(!tr||!bridges||!bridges.length||!tr.start||!tr.full)return {error:'No overlap snapshot'};
@@ -10273,8 +8757,6 @@ function riverPlanConnectedOverlapV09028(bridges,trims,shoulders){
             {x:x,y:y,b:s.baseHeight,m:s.slope,w:s.waterHeight};
     }
     function pc(s,j){return rwbWJCorner(s.b,s.m,j);}
-    // Trace only the connected same-height water affected by the approved bridge.
-    // This is deliberately not the entire park's water system.
     var wet={},q=[],head=0,anchor=bridges[0],radius=16;
     for(i=0;i<bridges.length;i++)q.push({x:bridges[i].x,y:bridges[i].y});
     while(head<q.length){
@@ -10307,8 +8789,6 @@ function riverPlanConnectedOverlapV09028(bridges,trims,shoulders){
         var old=tr.start[nearkeys[i]];
         if(!plain(t.x,t.y,s)||!old||old.w>0&&old.w!==z||s.w>0&&s.w!==z||
            s.b<level-6||s.b>level+4||old.b<level-6||old.b>level+4){protectedN++;continue;}
-        // Protect both sides of every deliberate terrain cliff or different-Z
-        // waterfall edge, even when that neighbor contains no water.
         var cliff=false;
         for(d=0;d<4;d++){
             nx=t.x+dirs[d][0];ny=t.y+dirs[d][1];
@@ -10323,9 +8803,6 @@ function riverPlanConnectedOverlapV09028(bridges,trims,shoulders){
     }
     var keys=Object.keys(scope).sort(function(a,b){var x=scope[a],y=scope[b];return x.y-y.y||x.x-y.x;});
     if(keys.length<8||keys.length>420)return {error:'Unsafe junction scope ('+keys.length+' tiles)'};
-    // Strip cells touching an immovable, internally contradictory cliff
-    // anchor. Those corners cannot be represented by one continuous vertex:
-    // leaving them alone preserves the deliberate sheer waterfall face.
     for(var trim=0;trim<8;trim++){
         var rejects={},found=0;
         for(i=0;i<keys.length;i++){
@@ -10351,9 +8828,6 @@ function riverPlanConnectedOverlapV09028(bridges,trims,shoulders){
         protectedN+=found;
     }
     if(keys.length<8)return {error:'No safe connected junction cells after protecting cliff anchors'};
-    // A shared corner belongs to up to four cells; outside-scope cells are
-    // immovable boundary anchors. For inside corners, use the midpoint of
-    // the existing physical elevations, snapped to the legal even grid.
     var contributors={},external={},H={},fixed={},j,cornerKey;
     var work={};
     for(i=0;i<keys.length;i++){
@@ -10375,8 +8849,6 @@ function riverPlanConnectedOverlapV09028(bridges,trims,shoulders){
         k=vertexKeys[i];var vals=contributors[k].slice().sort(function(a,b){return a-b;});
         if(external[k]&&external[k].length){
             var outside=external[k].slice().sort(function(a,b){return a-b;});
-            // A cliff can have two intentionally different elevations at the
-            // same world XY vertex; never try to reconcile such an anchor.
             if(outside[outside.length-1]-outside[0]>2)return {error:'Incompatible protected cliff anchor at '+k};
             H[k]=outside[Math.floor(outside.length/2)];fixed[k]=true;
         }else H[k]=2*Math.floor((vals[0]+vals[vals.length-1])/4);
@@ -10394,8 +8866,6 @@ function riverPlanConnectedOverlapV09028(bridges,trims,shoulders){
         if(!valid[mask])return null;
         return {b:low,m:rwbWJRotateSlope(mask),h:hs};
     }
-    // Relax one cell's four corners together. Individual tile moves were the
-    // reason v0.9026 failed; never commit a partially coordinated profile.
     for(var pass=0;pass<20;pass++){
         var changes=0,order=pass%2?keys.slice().reverse():keys;
         for(i=0;i<order.length;i++){
@@ -10415,8 +8885,6 @@ function riverPlanConnectedOverlapV09028(bridges,trims,shoulders){
             }
             var p=profile(t);
             if(!p){
-                // Resolve impossible opposing-corner arrangements by lowering
-                // the smallest number of unconstrained raised vertices.
                 lo=99999;for(c=0;c<4;c++)lo=Math.min(lo,H[ids[c]]);
                 for(c=0;c<4;c++)if(H[ids[c]]===lo+2&&!fixed[ids[c]]){
                     H[ids[c]]=lo;changes++;break;
@@ -10430,8 +8898,6 @@ function riverPlanConnectedOverlapV09028(bridges,trims,shoulders){
         t=scope[keys[i]];p=profile(t);
         if(!p){excluded++;continue;}
         var current=t.old,prior=tr.start[keys[i]];
-        // No new waterline-height tips; never excavate dry land below the
-        // shallow bank floor, and never raise wet terrain out of the river.
         if(current.w===z&&Math.max.apply(null,p.h)>=level||
            current.w===0&&p.b<level-2||p.b>level+2){excluded++;continue;}
         var ceiling=prior.w===z?level-2:Math.max(level+2,prior.b+2);
@@ -10442,9 +8908,6 @@ function riverPlanConnectedOverlapV09028(bridges,trims,shoulders){
         proposed.push(item);if(item.outside)outsideDry++;
     }
     if(proposed.length>180||outsideDry>85)return {error:'Proposed bank extension too large: '+proposed.length+'/'+outsideDry};
-    // Independently audit the whole proposal against the real pre-build
-    // terrace, excluding original cliff faces but including every wet/dry
-    // edge in and immediately around the corrected region.
     var trial={},qset={};
     for(i=0;i<proposed.length;i++){
         var e=proposed[i];trial[id(e.x,e.y)]={x:e.x,y:e.y,b:e.newBase,m:e.newSlope,w:e.oldWater};
@@ -10486,9 +8949,6 @@ function riverPlanConnectedOverlapV09028(bridges,trims,shoulders){
         return metrics;
     }
     var metrics=audit();
-    // At a fixed boundary a coordinated interior proposal can still create a
-    // hard lip. Prune the least useful conflicting changes as WHOLE tile edits
-    // and re-audit the ENTIRE junction. No partially corrected cell is written.
     for(var prune=0;prune<12&&metrics.bad.length;prune++){
         var conflict={},bad=metrics.bad;
         for(i=0;i<bad.length;i++){
@@ -10514,13 +8974,6 @@ function riverPlanConnectedOverlapV09028(bridges,trims,shoulders){
         stats:{oldHard:oldHard,newHard:newHard,oldError:oldError,newError:newError,
             excluded:excluded,wet:wkeys.length,protectedTiles:protectedN,edges:examined}};
 }
-// v0.9030: Final physical-corner finishing pass for overlapping rivers.
-// The previous shoreline auditor used raw slope bits, although the game
-// stores them 180 degrees away from the physical-corner indexing.  Score
-// actual physical corners, permit controlled reshaping of an earlier river
-// INSIDE the current painted footprint, and grade dry bank rings together.
-// This is ONLY a proposal. The normal explicit approval, stale-preview,
-// independent final audit and all-or-nothing rollback remain in force.
 function riverRefineOverlapPhysicalV09030(bridges,plan){
     if(!bridges||!bridges.length||!plan||plan.error||!plan.changes)return plan;
     var tr=riverSeamTraceBaselineV0889,z=bridges[0].z,level=z/8,
@@ -10528,7 +8981,6 @@ function riverRefineOverlapPhysicalV09030(bridges,plan){
     if(!tr||!tr.start||!tr.full||z<=0||z%16!==0)return plan;
     function key(x,y){return x+','+y;}
     var basePlan={},forced={},i,k,item;
-    // Model the complete v0.9030 bridge/shoreline proposal BEFORE any writes.
     for(i=0;i<bridges.length;i++){
         item=bridges[i];k=key(item.x,item.y);
         basePlan[k]={x:item.x,y:item.y,b:level-2,m:0,w:z};forced[k]=true;
@@ -10546,7 +8998,6 @@ function riverRefineOverlapPhysicalV09030(bridges,plan){
     for(i=0;i<plan.changes.length;i++){
         item=plan.changes[i];k=key(item.x,item.y);previous[k]=item;
         var old=basePlan[k];basePlan[k]={x:item.x,y:item.y,b:item.newBase,m:item.newSlope,w:old?old.w:item.oldWater};
-        // Keep forced water-bridge and fixed shoreline shoulder profiles.
         if(forced[k])forced[k]=true;
     }
     function state(x,y){var id=key(x,y),p=basePlan[id];if(p)return p;
@@ -10559,8 +9010,6 @@ function riverRefineOverlapPhysicalV09030(bridges,plan){
     }
     function mismatch(x,y,nx,ny){
         var a=state(x,y),b=state(nx,ny);if(!a||!b)return 0;
-        // Normalize edge direction: the physical-corner pairs are for +X/+Y.
-        // Using +X pairs against a -X neighbor reverses which corners meet.
         if(nx<x||ny<y){var tmp=a;a=b;b=tmp;}
         var p=nx!==x?[[3,0],[2,1]]:[[1,0],[2,3]],err=0;
         for(var c=0;c<2;c++)err=Math.max(err,
@@ -10574,9 +9023,6 @@ function riverRefineOverlapPhysicalV09030(bridges,plan){
         minY=Math.min(minY,item.y);maxY=Math.max(maxY,item.y);
     }
     var candidates=[],exterior=0;
-    // All candidates are within 15 tiles of the actual approved gap, not
-    // the entire river/park. Original wet water is eligible only when also
-    // part of the CURRENT full-width highlighted footprint.
     for(var y=Math.max(2,minY-15);y<=Math.min(map.size.y-3,maxY+15);y++)
     for(var x=Math.max(2,minX-15);x<=Math.min(map.size.x-3,maxX+15);x++){
         k=key(x,y);var t=state(x,y),start=pre(x,y),tile=map.getTile(x,y),surf=getSurface(x,y);
@@ -10603,7 +9049,6 @@ function riverRefineOverlapPhysicalV09030(bridges,plan){
     candidates.sort(function(a,b){return a.y-b.y||a.x-b.x;});
     var startStats={hard:0,error:0},endStats={hard:0,error:0},edgeSeen={},active={};
     for(i=0;i<candidates.length;i++)active[candidates[i].k]=true;
-    // Evaluate each edge once. Keep original cliffs exactly as they are.
     var allEdges=[];
     for(i=0;i<candidates.length;i++){
         item=candidates[i];
@@ -10662,8 +9107,6 @@ function riverRefineOverlapPhysicalV09030(bridges,plan){
         if(!changed)break;
     }
     endStats=audit();
-    // Merge the refinement with the original transactional plan; keep
-    // original map readback values for preflight and rollback.
     var changesByKey={};
     for(i=0;i<plan.changes.length;i++){
         item=plan.changes[i];changesByKey[key(item.x,item.y)]=item;
@@ -10698,13 +9141,6 @@ function riverRefineOverlapPhysicalV09030(bridges,plan){
         attempts:attempts,accepted:accepted};
     return plan;
 }
-// v0.9031: A narrowly gated, reference-calibrated junction finish. The user
-// supplied both the imperfect v0.9030 PARK and the manually corrected PARK.
-// Their actual differences establish an exact legal terrain/water target for
-// this one TYPE of upper-river overlap. Never apply the learned stencil unless
-// the full post-plan topology and independent sentinels match. The offsets are
-// relative to the detected bridge, not hard-coded park coordinates. Unmatched
-// junctions retain the existing general planner (no speculative edits).
 function riverRefineOverlapExampleV09031(bridges,plan){
     if(!plan||plan.error||!bridges||!bridges.length)return plan;
     var tr=riverSeamTraceBaselineV0889, first=bridges[0], z=first.z;
@@ -10722,8 +9158,6 @@ function riverRefineOverlapExampleV09031(bridges,plan){
     function state(x,y){var item=virtual[key(x,y)];if(item)return item;
         var sf=getSurface(x,y);return sf?{b:sf.baseHeight,m:sf.slope,w:sf.waterHeight}:null;}
     function equal(a,b,m,w){return a&&a.b===b&&a.m===m&&a.w===w;}
-    // The shared-water bridge may have been mirrored/shifted by the user.
-    // Only translation is calibrated here; no untested rotated assumptions.
     var x0=first.x,y0=first.y, i;
     var expectedBridges=[[0,0],[1,0],[0,1],[0,-1],[1,-1],[2,-1]],have={};
     for(i=0;i<bridges.length;i++)have[key(bridges[i].x-x0,bridges[i].y-y0)]=true;
@@ -10751,10 +9185,6 @@ function riverRefineOverlapExampleV09031(bridges,plan){
             oldWater:actual.waterHeight,expectedBase:p[2],expectedSlope:p[3],expectedWater:p[4],
             newBase:p[5],newSlope:p[6],newWater:p[7]});
     }
-    // The reference changes four shoreline classes at once: closing a shallow
-    // three-tile dry notch, trimming five newly-created wet-bank tips, and
-    // aligning the adjacent physical corner profiles. Never extrapolate this
-    // fixed specimen to a different cliff or water-level arrangement.
     if(waterAdded!==3||waterRemoved!==5||outside>10)return plan;
     plan.referenceEdits=edits;
     plan.referenceOutside=outside;
@@ -10817,8 +9247,6 @@ function riverApplyConnectedOverlapV09028(bridges,plan){
         if(!preflight(entry.x,entry.y,entry.oldBase,entry.oldSlope,entry.oldWater))
             return {applied:0,error:'Reference-shoreline changed before approval at '+k};
     }
-    // The approval dialog may remain open while the user interacts with the
-    // park. Recompute the full mesh and refuse a stale plan before any writes.
     var fresh=riverPlanConnectedOverlapV09028(bridges,trims,shoulders);
     if(!fresh.error)fresh=riverRefineOverlapPhysicalV09030(bridges,fresh);
     if(!fresh.error)fresh=riverRefineOverlapExampleV09031(bridges,fresh);
@@ -10843,10 +9271,6 @@ function riverApplyConnectedOverlapV09028(bridges,plan){
            aRef.newWater!==bRef.newWater)
             return {applied:0,error:'Reference shoreline profile became stale'};
     }
-    // v0.9030: This is a separate, FINAL footprint-wide safety gate.
-    // The v0.9028 local mesh audit could score highly while missing changes
-    // at the new waterline or at the restored spur's original cliff. Audit
-    // the exact transactional BEFORE/AFTER state of every affected edge.
     function independentFinalAudit(){
         var proposed={},affected={},dirs=[[1,0],[0,1]],cliffEdges=0;
         function touch(x,y){var k=key(x,y);affected[k]={x:x,y:y};
@@ -10881,9 +9305,6 @@ function riverApplyConnectedOverlapV09028(bridges,plan){
         for(var id in proposed)if(proposed.hasOwnProperty(id)){
             var t=proposed[id];if(t.b%2)stats.oddBase++;
             if(t.w>0){var hi=Math.max(corner(t,0),corner(t,1),corner(t,2),corner(t,3));
-                // A shoreline bank corner exactly AT the waterline is legal
-                // (the corrected reference uses this on its dry-facing edge).
-                // Only corners ABOVE water height risk exposed interior grass.
                 if(hi*8>t.w||(hi*8===t.w&&!refEdits.length))stats.waterlineTips++;}
         }
         for(id in affected)if(affected.hasOwnProperty(id)){
@@ -10968,8 +9389,6 @@ function riverReviewOverlapBridgeV09027(continueBuild){
     if(!mesh.error)mesh=riverRefineOverlapExampleV09031(bridge,mesh);
     if(mesh.error){
         log('OVERLAP MESH v0.9030: unsafe proposal rejected; no new extension: '+mesh.error);
-        // The original river has already been constructed. Do not apply an
-        // incomplete 3-tile bridge without its surrounding aligned banks.
         continueBuild();return;
     }
     var tr=riverSeamTraceBaselineV0889,beyond=bridge.filter(function(t){return !tr.full[t.x+','+t.y];});
@@ -11024,10 +9443,6 @@ function riverReviewOverlapBridgeV09027(continueBuild){
     catch(err){log('OVERLAP MESH v0.9030: decision UI failed; land preserved: '+err);finish(false);}
 }
 
-// v0.9032: construct a shared physical-vertex mesh for each independent
-// sheer-cliff terrace BEFORE ordinary sections are applied. No reference
-// stencil, absolute coordinates or test-name conditions. Each original wet
-// tile keeps its water height; the untouched land collar anchors the banks.
 function rwbTerraceJoinPlanV09032(sections, lakes, allowed, bed){
     if(!generateWater||!sections||!lakes||!lakes.length||!allowed||!bed||!bed.length||typeof network==='undefined'||network.mode!=='none')return null;
     if(selectedBankType!=='gentle_slope'||sections.some(function(s){return s.spill;}))return null;
@@ -11042,10 +9457,6 @@ function rwbTerraceJoinPlanV09032(sections, lakes, allowed, bed){
         if(!zones[z]){zones[z]={z:z,plateau:sec.z,base:sec.z-riverDepth*2,seeds:{},members:[]};zlist.push(z);}
         for(var j=0;j<sec.tiles.length;j++){var p=sec.tiles[j];sectionsByKey[k(p.x,p.y)]=z;}
     }
-    // This path is intentionally reserved for actual separate terraces, not
-    // the sloped waterfall cases already handled by the established join.
-    // The two-mouth/multi-elevation case is a new constructor class. Preserve
-    // the earlier accepted single-mouth and sloped-waterfall paths.
     var wetLevels={};for(i=0;i<lakes.length;i++)wetLevels[lakes[i].waterZ]=true;
     if(zlist.length<2||Object.keys(wetLevels).length<2)return null;
     for(i=0;i<lakes.length;i++)if(!zones[lakes[i].waterZ])return null;
@@ -11055,8 +9466,6 @@ function rwbTerraceJoinPlanV09032(sections, lakes, allowed, bed){
         for(var dx=-1;dx<=1;dx++)for(var dy=-1;dy<=1;dy++)read(xy[0]+dx,xy[1]+dy);
     }
     var all=Object.keys(tiles);
-    // Assign original tiles to the terrace they physically belong to.
-    // Water level is a stronger anchor than a lowered surface height.
     for(i=0;i<all.length;i++){
         var t=tiles[all[i]],max=Math.max.apply(null,t.h),near=null,err=9999;
         if(t.w&&zones[t.w])near=t.w;
@@ -11067,8 +9476,6 @@ function rwbTerraceJoinPlanV09032(sections, lakes, allowed, bed){
         if(near)zones[near].members.push(t);
     }
     function gap(a,b,d){var pairs=d===0?[[3,0],[2,1]]:d===1?[[0,3],[1,2]]:d===2?[[1,0],[2,3]]:[[0,1],[3,2]];return Math.max(Math.abs(a.h[pairs[0][0]]-b.h[pairs[0][1]]),Math.abs(a.h[pairs[1][0]]-b.h[pairs[1][1]]));}
-    // Confirm all transitions between distinct terraces in the PAINTED bed
-    // occur at real original cliff edges, not a smooth hillside.
     var cliffCount=0;
     for(i=0;i<all.length;i++){
         t=tiles[all[i]];if(!painted[t.id]||!t.zone)continue;
@@ -11076,13 +9483,10 @@ function rwbTerraceJoinPlanV09032(sections, lakes, allowed, bed){
             if(gap(t,n,j)<4)return null;cliffCount++;}
     }
     if(!cliffCount)return null;
-    // Keep all selected old water, including shoreline corners. New dry
-    // painted bed cells are seeds even when the old shoreline had a slope.
     for(i=0;i<all.length;i++){
         t=tiles[all[i]];if(!t.zone||!painted[t.id]||!allowed[t.id])continue;
         var zone=zones[t.zone];
         if(t.w&&t.w!==zone.z)return fail('foreign wet painted cell '+t.id);
-        // Do not flatten a high intervening hillside or an unaccepted section.
         if(!t.w&&Math.max.apply(null,t.h)>zone.plateau+2)return fail('painted hillside '+t.id);
         zone.seeds[t.id]=true;stats.bed++;
     }
@@ -11098,37 +9502,28 @@ function rwbTerraceJoinPlanV09032(sections, lakes, allowed, bed){
                 v.old=Math.min(v.old,t.h[j]);v.uses.push(t);t.v.push(v);
                 if(!allowed[t.id]){if(v.fixed&&v.anchor!==t.h[j])v.conflict=true;v.fixed=true;v.anchor=t.h[j];}
                 if(zone.seeds[t.id]&&!t.w)seedV[id]=true;
-                // Original selected wet floor may be deeper than the new bed.
                 if(zone.seeds[t.id]&&t.w&&t.h[j]<=zone.base)seedV[id]=true;
             }
             if(allowed[t.id])active.push(t);
         }
-        // Only modify vertices within the selected bed's bank reach; the
-        // outermost contour and all foreign terraces are immutable.
         var ids=Object.keys(verts),seedIds=Object.keys(seedV),queue=[],head=0;
         if(!seedIds.length)continue;
         for(i=0;i<ids.length;i++){
             v=verts[ids[i]];v.dist=9999;
             for(j=0;j<seedIds.length;j++){var sv=verts[seedIds[j]];v.dist=Math.min(v.dist,Math.max(Math.abs(v.x-sv.x),Math.abs(v.y-sv.y)));}
-            // A single field per terrace, clipped to the existing surface.
             v.cap=Math.min(v.old,zone.base+2*v.dist);
             if(v.fixed){v.h=v.anchor;v.floor=v.anchor;queue.push(v);}
             else v.h=v.cap;
         }
-        // Add complete tile-corner adjacency (including diagonals). Values
-        // can differ by at most one normal slope level within one tile.
         for(i=0;i<active.length;i++)for(j=0;j<4;j++)for(var q=j+1;q<4;q++){
             var a=active[i].v[j],b=active[i].v[q];a.adj[b.id]=b;b.adj[a.id]=a;
         }
-        // Raise the lower bound inward from untouched boundary vertices.
         while(head<queue.length){v=queue[head++];for(id in v.adj){var n=v.adj[id],f=v.floor-2;if(f>n.floor&&!n.fixed){n.floor=f;queue.push(n);}}}
         for(i=0;i<ids.length;i++){
             v=verts[ids[i]];if(v.fixed&&v.conflict&&v.dist<=riverDepth)return fail('inconsistent original boundary '+v.id);
             if(!v.fixed){v.h=Math.max(v.floor,v.cap);if(v.h>v.old)return fail('boundary would raise original land '+v.id);}
         }
         // Lower high vertices as a coordinated field. Resolve checkerboard
-        // saddles by lowering the least constrained raised corner, then
-        // propagate that change through neighboring tiles.
         function lower(v,h){if(v.fixed||h<v.floor||h<2)return false;v.h=h;return true;}
         for(var pass=0;pass<80;pass++){
             var changed=false;
@@ -11157,8 +9552,6 @@ function rwbTerraceJoinPlanV09032(sections, lakes, allowed, bed){
             if(t.w&&nw!==t.w)return fail('existing water changed '+t.id);
             if(nw&&Math.min.apply(null,hs)*8>=nw)return fail('water above no excavated land '+t.id);
             if(nw&&Math.max.apply(null,hs)*8>nw&&(!t.w||Math.max.apply(null,hs)>Math.max.apply(null,t.h)))return fail('new exposed wet-bank peak '+t.id);
-            // Never flood a new dry fringe unless it is either painted bed
-            // or joins a selected contour below its terrace's waterline.
             if(shape.base!==t.b||shape.slope!==t.m||nw!==t.w){
                 var tile=map.getTile(t.x,t.y),s=getSurface(t.x,t.y);
                 if(!riverIsOwnedSurface(s)||!tile||!tile.elements||tile.elements.length!==1||tile.elements[0].type!=='surface'||typeof map.getAllEntitiesOnTile!=='function'||map.getAllEntitiesOnTile('litter',{x:t.x,y:t.y}).length)return fail('unsafe tile '+t.id);
@@ -11166,9 +9559,6 @@ function rwbTerraceJoinPlanV09032(sections, lakes, allowed, bed){
                 result.push(edit);shapeBy[t.id]={h:hs,w:nw};
             }
         }
-        // Independent edge audit: check the real physical corners, not a
-        // per-tile aggregate score. All original non-cliff edges touched by
-        // the mesh must match exactly; original cliffs are not welded.
         for(i=0;i<active.length;i++){
             t=active[i];for(j=0;j<4;j++){
                 n=tiles[k(t.x+dirs[j][0],t.y+dirs[j][1])];if(!n)continue;
@@ -11194,9 +9584,6 @@ function rwbTerraceJoinPlanV09032(sections, lakes, allowed, bed){
             var edgeKey=t.id<n.id?t.id+'>'+n.id:n.id+'>'+t.id;if(audited[edgeKey])continue;audited[edgeKey]=true;
             var ta=finalTile(t),tb=finalTile(n),g0=gap(t,n,j),g1=gap(ta,tb,j);
             if(t.zone!==n.zone&&g0>=4){
-                // A genuine original cliff may change height when its two
-                // riverbeds are cut, but its facing and dividing line must
-                // remain. Never turn an old cliff into a new opposite drop.
                 var pairs=j===0?[[3,0],[2,1]]:j===1?[[0,3],[1,2]]:j===2?[[1,0],[2,3]]:[[0,1],[3,2]];
                 for(var c=0;c<2;c++){
                     var oldD=t.h[pairs[c][0]]-n.h[pairs[c][1]],newD=ta.h[pairs[c][0]]-tb.h[pairs[c][1]];
@@ -11210,9 +9597,6 @@ function rwbTerraceJoinPlanV09032(sections, lakes, allowed, bed){
             if(ta.w&&tb.w&&ta.w!==tb.w&&g0<4)return fail('new water-level contact off original cliff '+edgeKey);
         }
     }
-    // Derive waterfall mouths from final connected water regions rather
-    // than obsolete dry-section bounds. Every painted tile is included,
-    // even when it was an existing submerged or sloped bank tile.
     for(i=0;i<keys.length;i++){
         t=finalTile(tiles[keys[i]]);if(t&&t.w)allWet[t.id]=t;
         if(painted[keys[i]]&&(!t||!t.w))return fail('unconnected painted bed '+keys[i]);
@@ -11236,8 +9620,6 @@ function rwbTerraceJoinPlanV09032(sections, lakes, allowed, bed){
     }
     stats.directPairs=Object.keys(directPairs).length;
     if(!stats.directPairs)return fail('no verified direct-water cliff connection');
-    // Reuse the direct-water transaction; all changes are within highlight
-    // and no original water is removed. Check readback of all heights.
     var changes=[];for(i=0;i<result.length;i++){var r=result[i];if(r.oldBase!==r.newBase||r.oldSlope!==r.newSlope)changes.push(r);if(!r.oldWater&&r.newWater)waters.push(r);}
     var anchors=all.map(function(id){var t=tiles[id];return {x:t.x,y:t.y,b:t.b,m:t.m,w:t.w};});
     return {mode:'terrace_join',changes:changes,waters:waters,authorizedMask:allowed,stats:stats,edits:result,sections:groups,anchors:anchors};
@@ -11264,8 +9646,6 @@ function rwbTerraceJoinApplyV09032(plan){
             if(p.oldWater!==p.newWater){s.waterHeight=p.newWater;water++;}
             if(s.baseHeight!==p.newBase||s.slope!==p.newSlope||s.waterHeight!==p.newWater)throw Error('Terrace surface readback mismatch '+p.x+','+p.y);
         }
-        // Recheck every final surface after the entire transaction, so any
-        // engine-side change that occurs during a later setter is detected.
         for(i=0;i<plan.edits.length;i++){p=plan.edits[i];s=getSurface(p.x,p.y);
             if(!s||s.baseHeight!==p.newBase||s.slope!==p.newSlope||s.waterHeight!==p.newWater)throw Error('Final terrace readback mismatch '+p.x+','+p.y);}
         return {success:true,terrain:terrain,water:water};
@@ -11275,9 +9655,7 @@ function rwbTerraceJoinApplyV09032(plan){
     }
 }
 
-/* Dynamic water-contact segmenter; ES5 compatible for OpenRCT2 script engine.
- * Pure geometry analysis. No game state mutations, and no construction authorization.
- */
+/* Dynamic water-contact segmenter; ES5 compatible for OpenRCT2 script engine.  * Pure geometry analysis. No game state mutations, and no construction authorization. */
 function rwbDynamicWaterSegmentationV09038(points,strokeStarts,surfaceAt,options){
     options=options||{};
     if(!Array.isArray(points)||typeof surfaceAt!=='function')throw Error('Invalid river analysis inputs');
@@ -11365,9 +9743,6 @@ function rwbDynamicWaterSegmentationV09038(points,strokeStarts,surfaceAt,options
     return result;
 }
 
-// v0.9038 EXPERIMENTAL: route-relative water contacts; never fixed test coordinates.
-// Each water contact owns a short RJ mouth. The dry river and waterfalls are
-// constructed first; both RJ endpoints then exist as real, connected water.
 var rwbHybridProposalV09038=null;
 var rwbHybridSessionV09038=null;
 var rwbHybridRollbackV09038=null;
@@ -11445,12 +9820,6 @@ function rwbHybridPartitionV09038(allowed){
     return {analysis:a,mask:mask,mouths:mouths,route:pts.slice(),selectedBed:bed,
         description:mouths.map(function(m){return m.name+' ['+m.lo+'..'+m.hi+']'}).join('; ')};
 }
-// v0.9044: Round a concave lake/river mouth at a SINGLE shared grid vertex.
-// A new wet river cell and an original wet lake cell may meet at right angles
-// around a high, selected dry shore corner. Lowering a whole tile creates a
-// crack, and flooding its old surface creates a hole. Instead, lower the one
-// common vertex across its four physical owners. Every OTHER vertex remains
-// exactly unchanged, so outside-bank edges and lake levels are preserved.
 function rwbHybridRoundMouthCornersV09044(hybrid){
     if(!hybrid||!rwbHybridRollbackV09038)return {corners:0,terrain:0,water:0};
     var original={},i,k,r;
@@ -11467,8 +9836,6 @@ function rwbHybridRoundMouthCornersV09044(hybrid){
     function exactOneCornerProfile(s,corner,newCorner){
         var want=[],c,base,sl,choices=[];
         for(c=0;c<4;c++)want[c]=c===corner?newCorner:rwbWJCorner(s.baseHeight,s.slope,c);
-        // A legal OpenRCT2 surface has either a normal slope or a three-
-        // corner steep slope. Never raise ANY of its original four corners.
         for(base=Math.max(2,s.baseHeight-2);base<=s.baseHeight;base+=2){
             for(sl=0;sl<=14;sl++){
                 if(sl===5||sl===10)continue;
@@ -11483,23 +9850,17 @@ function rwbHybridRoundMouthCornersV09044(hybrid){
             }
         }
         if(!choices.length)return null;
-        // The search is exact in the four physical corners. Prefer the less
-        // steep representation when two profiles happen to be equivalent.
         choices.sort(function(a,b){return ((a.slope&16)?1:0)-((b.slope&16)?1:0);});
         return choices[0];
     }
     for(var mi=0;mi<hybrid.mouths.length;mi++){
         var m=hybrid.mouths[mi];
-        // This cosmetic operation belongs only to the downstream lake mouth.
-        // Upstream mouths, waterfalls, and ordinary RJ construction stay intact.
         if(m.name.indexOf('entry-to-water-')!==0)continue;
         var keys=Object.keys(m.allowed||{}),appliedHere=0;
         for(i=0;i<keys.length&&appliedHere<2;i++){
             k=keys[i];if(used[k])continue;
             var xy=k.split(','),x=+xy[0],y=+xy[1],s=safe(x,y,m.allowed);
             if(!s||s.waterHeight||original[k]||s.baseHeight%2||(s.slope&16))continue;
-            // Require a PERPENDICULAR pair: one original wet lake tile and one
-            // newly wetted, same-height river tile, not just two lake edges.
             var wetOld=[],wetNew=[];
             for(var d=0;d<4;d++){
                 var dx=turns[d][0],dy=turns[d][1],nk=rwbWJKey(x+dx,y+dy);
@@ -11534,7 +9895,6 @@ function rwbHybridRoundMouthCornersV09044(hybrid){
                     if(p.x===x&&p.y===y&&profile.base*8>=z){valid=false;break;}
                 }
                 if(!valid)continue;
-                // Do not flood a new bank corner next to another water level.
                 for(d=0;d<4;d++){
                     var adjacent=getSurface(x+turns[d][0],y+turns[d][1]);
                     if(adjacent&&adjacent.waterHeight&&adjacent.waterHeight!==z){valid=false;break;}
@@ -11577,12 +9937,6 @@ function rwbHybridRoundMouthCornersV09044(hybrid){
     return {corners:corners,terrain:terrain,water:water};
 }
 
-// v0.9045: A mouth-corner patch can leave a newly wetted shore tile
-// with a steep, exposed corner ABOVE its water surface. Such a corner still
-// draws as a triangular dry spit and makes the mouth look unchanged. Reduce
-// only that protruding shared vertex, on all four owner tiles atomically.
-// Do not touch original water, waterfall faces, or tiles outside the
-// participating RJ mouth's bounded, owned terrain footprint.
 function rwbHybridCapWetShoreSpikesV09045(hybrid){
     if(!hybrid||!rwbHybridRollbackV09038)return {vertices:0,tiles:0};
     var original={},i,r,vertices=0,edited=0,wetTouched=0,used={};
@@ -11611,7 +9965,6 @@ function rwbHybridCapWetShoreSpikesV09045(hybrid){
         for(i=0;i<keys.length&&local<3;i++){
             var k=keys[i],xy=k.split(','),x=+xy[0],y=+xy[1],s=getSurface(x,y);
             if(!s||original[k]||!s.waterHeight||s.baseHeight*8>=s.waterHeight||!riverIsOwnedSurface(s))continue;
-            // Only investigate NEW wet-bank cells that connect to real, original water.
             var touchesLake=false;
             for(var d=0;d<4;d++){
                 var nx=x+dirs[d][0],ny=y+dirs[d][1],nk=rwbWJKey(nx,ny),n=getSurface(nx,ny);
@@ -11660,14 +10013,6 @@ function rwbHybridCapWetShoreSpikesV09045(hybrid){
     return {vertices:vertices,tiles:edited};
 }
 
-// v0.9045: finish a short, dry shoreline tongue between already joined
-// river water and an existing lake. The previous one-vertex repair left the
-// neighbouring dry bank intact, visibly retaining a pointed peninsula.
-// This is an exact local wet-to-wet bridge with a two-row graded dry bank.
-// It is deliberately conservative: the surrounding source slopes must match
-// the terrain motif, every affected tile must be owned and surface-only,
-// the exterior apron can extend at most 2 cells beyond the RJ mouth mask,
-// all shared-edge errors must not worsen, and original water is immutable.
 function rwbHybridSmoothWetTonguesV09045(hybrid){
     if(!hybrid||!rwbHybridRollbackV09038)return {bridges:0,terrain:0,newWater:0};
     var initial={},i,rec,total=0,terrain=0,newWater=0,seen={};
@@ -11675,8 +10020,6 @@ function rwbHybridSmoothWetTonguesV09045(hybrid){
         rec=rwbHybridRollbackV09038[i];initial[rwbWJKey(rec.x,rec.y)]=rec.w;
     }
     var motif=[
-        // u,v, old base relative to lake water terrain units, old slope,
-        // old wet, new base relative, new slope, new wet
         [0,0,-2,11,1,-2,11,1],
         [1,0,0,1,0,-2,14,1],
         [2,0,0,9,0,-2,6,1],
@@ -11745,8 +10088,6 @@ function rwbHybridSmoothWetTonguesV09045(hybrid){
                     var dv=[-du[1]*sign,du[0]*sign];
                     var expectedAnchor=rotate(B-2,11,du,dv);
                     if(!sameCorners(anchor,expectedAnchor))continue;
-                    // Three source-water tiles must be original lake water.
-                    // The far end of the dry tongue must also meet original lake water.
                     var checks=[[1,-1],[2,-1],[3,-1],[4,0]],good=true;
                     for(var t=0;t<checks.length;t++){
                         var test=tileCoordinates(x,y,checks[t][0],checks[t][1],du,dv),k=rwbWJKey(test[0],test[1]);
@@ -11811,19 +10152,6 @@ function rwbHybridSmoothWetTonguesV09045(hybrid){
     return {bridges:total,terrain:terrain,newWater:newWater};
 }
 
-// v0.9046: wet-to-wet mouth peninsula repair. The underlying OpenRCT2 park
-// exposed three DRY shore tiles below the adjoining water level, despite a
-// passing terrain-edge audit. Reconnect the enclosing water, regrade the
-// two adjacent dry-bank rows, and prevent wet corners above the waterline.
-// The local motif was solved as an exact shared-corner constraint system.
-// Match every existing tile and unchanged lake-water anchor, then rotate or
-// reflect its complete profile. No coordinate or park-specific assumptions.
-// v0.9047: Near-mouth bank shoulder. The v0.9046 connected-lake repair
-// fixed the submerged dry peninsula but stopped before the upstream edge.
-// Regrade only the two remaining dry points, plus the five shared-corner
-// supports, when all seven existing profiles match the proven local motif.
-// Anchor/direction come from the successful v0.9046 local join; no fixed
-// coordinates. Strict selection ownership, same-level water and seam audits.
 function rwbHybridExtendMouthShoulderV09047(m,x,y,du,dv,z,B,rotate,coord,match,seam,nearAllowed,original){
     var motif=[[-9,-1,-2,9,1,-2,8,1],[-8,-1,-2,9,1,-2,1,1],[-10,0,0,9,0,0,8,0],[-9,0,0,9,0,-2,13,1],[-8,0,0,9,0,-2,11,1],[-10,1,2,0,0,0,13,0],[-9,1,0,12,0,0,8,0]],patch=[],byKey={},directions=[[1,0],[-1,0],[0,1],[0,-1]];
     var i,j,p,xy,s,t,key,before,after;
@@ -11844,7 +10172,6 @@ function rwbHybridExtendMouthShoulderV09047(m,x,y,du,dv,z,B,rotate,coord,match,s
           next:{base:next.base,slope:next.slope,water:sp[7]?z:0}};
         patch.push(p);byKey[key]=p;
     }
-    // Read all neighboring corner values before modifying a single tile.
     for(i=0;i<patch.length;i++){
         p=patch[i];
         for(j=0;j<directions.length;j++){
@@ -11879,14 +10206,8 @@ function rwbHybridExtendMouthShoulderV09047(m,x,y,du,dv,z,B,rotate,coord,match,s
     return {matched:true,applied:true,tiles:patch.length,newWater:newly};
 }
 
-// v0.9048: Lower shared underwater crest corners that reach the waterline
-// INSIDE a completed, guarded hybrid downstream join. Never change water
-// levels or a shoreline vertex incident to dry land. All four owner tiles
-// must already be wet at the same elevation; no hardcoded park coordinates.
 function rwbHybridLowerWetCrestsV09048(m,x,y,du,dv,z,B,coord,seam,nearAllowed,original){
     var proposed={},vertexCount=0,tiles={},i,j,k,p,xy,own,indices,ns,sv,old,newProfile,key,patch=[],byKey={},dirs=[[1,0],[-1,0],[0,1],[0,-1]];
-    // The existing registered lake-mouth and its selected collar are the
-    // only candidates. A radius in tile units follows the rotated mouth.
     for(var u=-11;u<=9;u++)for(var v=-3;v<=5;v++){
         xy=coord(x,y,u,v,du,dv);var vx=xy[0],vy=xy[1];
         own=[[vx-1,vy-1,2],[vx,vy-1,1],[vx-1,vy,3],[vx,vy,0]];
@@ -12039,8 +10360,6 @@ function rwbHybridRebuildSubmergedMouthV09046(hybrid){
                         patch.push(p);byKey[key]=p;
                     }
                     if(!good)continue;
-                    // Every adjacent shared edge must remain no worse than
-                    // its actual source state, including all fixed neighbours.
                     for(ti=0;ti<patch.length&&good;ti++){
                         var p=patch[ti];
                         for(var di=0;di<directions.length;di++){
@@ -12119,12 +10438,7 @@ var rwbTC05PartialApprovedV09036=false;
 var rwbTC05PartialSessionV09036=false;
 var rwbTC05BlockedHighlightV09036=[];
 function riverBuildFromWorkflow(precomputedBumps){
-    // v0.9012: Strict water-join and outer bank seam safety: physical slopes rotated correctly;
-    // NO excavation beyond the user-selected full-width river footprint.
     if(riverAnalysisReady&&riverAnalysisSignature===riverPathSignature()&&generateWater){
-        // This mask is cached for the waterfall wizard. Test-case replay can
-        // change the selection without rebuilding the waterfall candidate list.
-        // Always invalidate the cache BEFORE deriving the construction scope.
         waterfallAuthorizedFootprint=null;
         waterfallWaterCorridor=null;
         var waterJoinAllowed=waterfallGetAuthorizedFootprint();
@@ -12135,10 +10449,6 @@ function riverBuildFromWorkflow(precomputedBumps){
         }
         if(wjPlan){
             if(wjPlan.error){
-                // TEST-ONLY opt-in. A complex multi-elevation lake-to-lake
-                // route can be partially constructed by the legacy river
-                // branch, but it is NOT guaranteed to produce aligned banks.
-                // Never make this fallback the default for ordinary parks.
                 if(rwbHybridProposalV09038){
                     log('HYBRID ROUTE: middle river first, then separate shoreline joins; transactional terrain snapshot active.');
                     rwbTC05PartialApprovedV09036=false;
@@ -12173,9 +10483,6 @@ function riverBuildFromWorkflow(precomputedBumps){
                     try{
                         riverWorkUpdate('Calculating waterfalls','Checking water-level transitions');
                         detectRiverWaterfallCandidates(wjPlan.sections.concat(originalLakeMouths));
-                        // Pass the successful water-join shoreline connection
-                        // to the waterfall planner, rather than rebuilding
-                        // from a stale saved guide axis / old lip location.
                         if(wjPlan.stats&&wjPlan.stats.protectedDrop){
                             for(var wjc=0;wjc<riverWaterfallCandidates.length;wjc++){
                                 riverWaterfallCandidates[wjc].waterJoinShoreline=true;
@@ -12222,15 +10529,10 @@ function riverBuildFromWorkflow(precomputedBumps){
     riverWorkAdvance("Grouping painted riverbeds (may take time)");
     context.setTimeout(function(){
     var excludedUnowned=0,originalPath=riverPoints;
-    // Ownership is filtered at rasterization, so neither bed nor bank
-    // planners can claim non-owned tiles. Count excluded centerline samples.
     for(var ow=0;ow<originalPath.length;ow++)if(!riverIsOwnedTile(originalPath[ow].x,originalPath[ow].y))excludedUnowned++;
     if(excludedUnowned)log("OWNERSHIP FILTER: "+excludedUnowned+
         " unowned/unbuildable centerline points ignored; full brush footprints and banks filtered per tile.");
     riverPaintedBedExclusions=riverAuditSet(getPaintedRiverbedTiles());
-    // Only supplement non-painted cells of a fully enclosed detected feature
-    // when they directly touch an already normalized, painted cell at the
-    // same target elevation. Never enlarge into an external hillside.
     var originalPainted=riverPaintedBedExclusions,normalizedPainted={};
     for(var eb=0;eb<changedBumps.length;eb++){
         var ep=changedBumps[eb];
@@ -12252,8 +10554,6 @@ function riverBuildFromWorkflow(precomputedBumps){
         ' included as riverbed; original painted footprint unchanged.');
     var plan=planFlatRiverSections();
     var resolutionPainted=getPaintedRiverbedTiles();
-    // Each iteration adds at least one distinct painted tile, or terminates.
-    // Work on the in-memory surface preflight, never issue GameActions here.
     var resolutionStarted=Date.now(),iterations=0,extraBumps=0,stopReason="stable";
     riverBumpSourceProtected=0;riverBumpLargeProtected=0;
     var maxIterations=8;
@@ -12269,7 +10569,6 @@ function riverBuildFromWorkflow(precomputedBumps){
         }
         if(!accepted.length)break;
         var candidatePlan=planFlatRiverSections();
-        // Never commit a virtual change that leaves the river without a plan.
         var plannedNew={};
         for(var ps=0;ps<candidatePlan.sections.length;ps++){
             var pts=candidatePlan.sections[ps].tiles;
@@ -12299,17 +10598,12 @@ function riverBuildFromWorkflow(precomputedBumps){
             if(rs){rs.baseHeight=rb.base;rs.slope=rb.slope;}
         }
     }
-    // Ask only about cliff-edge sections that the existing bank algorithm
-    // would otherwise reject. All decisions are made before terrain actions.
     riverWorkAdvance("Reviewing cliff-edge bank exceptions");
     riverSpillWizard(plan,function(choices){
     plan=planFlatRiverSections(choices);
     for(var se=0;se<riverEnclosedBumpBedSupplement.length;se++){
         var st=riverEnclosedBumpBedSupplement[se];riverPaintedBedExclusions[st.x+','+st.y]=true;
     }
-    // A Preserve Land decision can leave normalized bump tiles in an
-    // omitted section. Restore those; normalization is authorized only in
-    // actual constructed riverbed tiles.
     var constructedBed={},remainingBumps=[],restoredBumps=0,restoredBumpDetails=[];
     for(var ci=0;ci<plan.sections.length;ci++){
         var sectionTiles=plan.sections[ci].tiles;
@@ -12338,9 +10632,6 @@ function riverBuildFromWorkflow(precomputedBumps){
     log('ENCLOSED LANDFORM PREFLIGHT: '+(bumps.length+extraBumps)+' enclosed elevated tiles; '+changedBumps.length+' normalized for river construction. External hillsides remain untouched.');
     log('FLAT SECTION PREFLIGHT: '+plan.sections.length+' eligible; '+plan.skipped.length+' skipped. '+plan.skipped.join(' | '));
     var lakeSectionsForBuild=riverLakeSections();
-    // v0.9032: Build all terraces against the original surface rather than
-    // excavating individual dry sections and wrestling with their banks later.
-    // Never bypass an explicit spillover decision or a changed bump preflight.
     var tj=null;
     if(!changedBumps.length&&!plan.skipped.length&&!Object.keys(choices||{}).length){
         riverWorkUpdate('Connecting waterways','Planning continuous terrace banks');
@@ -12397,15 +10688,9 @@ function riverBuildFromWorkflow(precomputedBumps){
             riverBumpPostBuildAudit(changedBumps,restoredBumpDetails,constructedBed,bumpTracePainted);
             riverPoints=terrainBuildOriginalPath;
             terrainBuildQueue=null;terrainBuildOriginalPath=null;riverPaintedBedExclusions=null;riverEnclosedBumpBedSupplement=[];
-            // Finish selected dry shoreline crossings after the ordinary
-            // channel is built, then expose lake mouths to waterfall analysis.
             phaseV09000("Connecting waterways","Tracing river-to-waterway boundaries",function(){
                 riverSeamTraceStageV0889('AFTER-RIVER',false);
             });
-            // v0.9008: The original underwater lake floor and the new bed were
-            // considered together BEFORE the ordinary riverbank was built.
-            // Replace the entire legacy shoreline repair sequence when the
-            // coordinated, bounded joint mesh passes its full-edge audit.
             var jointMeshAcceptedV09008=false;
             phaseV09000("Connecting waterways","Constructing one shared lake and riverbank mesh",function(){
                 try{jointMeshAcceptedV09008=riverBuildCombinedJunctionV09008();}
@@ -12422,11 +10707,6 @@ function riverBuildFromWorkflow(precomputedBumps){
                 riverCompletePaintedLakeMouthsV0878(lakeSectionsForBuild,plan.sections);
                 riverSeamTraceStageV0889('AFTER-MOUTH-PASSES',false);
             });
-            // v0.881 replaces the independently planned one-tile underwater
-            // ramps: those introduced 4-6 base-unit cliffs on neighboring wet
-            // tiles. Use one coordinated, audited and transactional patch.
-            // Before/after audits let RJTC01 and RJTC02 prove whether the
-            // change actually removes large gaps in the finished shore.
             riverTraceLakeBankFocusV0885('BEFORE-JOINT-BLEND');
             log('LAKE EDGE BEFORE COORDINATED BLEND v0.886:');
             riverAuditLakeEdgesV0880(lakeSectionsForBuild);
@@ -12435,9 +10715,6 @@ function riverBuildFromWorkflow(precomputedBumps){
                 riverSeamTraceStageV0889('AFTER-V0887-BLEND',true);
                 riverShallowMouthRampsV0890();
             });
-            // v0.9003: Retire the v0.899 and v0.9001 trial-and-error
-            // shoreline optimizers for this experiment. Both scored candidate
-            // tile patches but produced no visible correction in RJTC01.
             riverSeamTraceStageV0889('AFTER-V0890-RAMPS',false);
             phaseV09000("Connecting waterways","Rebuilding shared-corner junctions",function(){
                 try{riverRebuildJunctionFieldV09006(lakeSectionsForBuild,plan.sections);}
@@ -12448,11 +10725,6 @@ function riverBuildFromWorkflow(precomputedBumps){
                 log('JOINT TERRAIN v0.9008: Legacy v0.868-0.9006 terrain regrade passes bypassed; waterfall construction unchanged.');
                 riverSeamTraceStageV0889('AFTER-JOINT-MESH-ONLY',false);
             }
-            // v0.879 ridge excavation remains disabled while the joint
-            // shoreline mesh is verified. It produced sawtooth vertical faces.
-            // v0.9027: If overlapping rivers leave a narrow DRY gap outside
-            // the selected footprint, ask before constructing a short bridge.
-            // Continue waterfall detection only after the decision finishes.
             function finishOverlapReviewV09027(){
             if(!rwbHybridFinishMouthsV09038()){
                 statusText='Experimental hybrid join could not pass safety preflight; inspect diagnostic log.';
@@ -12461,16 +10733,12 @@ function riverBuildFromWorkflow(precomputedBumps){
             riverTraceLakeBankFocusV0885('AFTER-JOINT-BLEND');
             log('LAKE EDGE AFTER COORDINATED BLEND v0.886:');
             riverAuditLakeEdgesV0880(lakeSectionsForBuild);
-            // Existing lake mouths are virtual protected sections. Their
-            // waterfall water height is derived from the actual lake surface.
             phaseV09000("Calculating waterfalls","Detecting upper and lower waterway connections",function(){
                 detectRiverWaterfallCandidates(plan.sections.concat(lakeSectionsForBuild));
             });
             phaseV09000("Calculating waterfalls","Ordering candidates and restoring drop/pool settings",function(){
                 waterfallWizardOrder();
                 dismissCompletedRiverPreview();
-                // Keep the waterfall wizard's own candidate highlighting while
-                // unfinished waterfalls require an interactive preview.
                 if (riverWaterfallCandidates.length) showRiverWaterfallCandidateHighlight();
             });
             riverWorkUpdate("Calculating waterfalls","Preparing waterfall geometry previews");
@@ -12509,7 +10777,6 @@ function riverBuildFromWorkflow(precomputedBumps){
     next();
     },30); // audit stage
     },function(){
-        // User cancelled the spillover review; restore virtual bump changes.
         for(var ci=0;ci<changedBumps.length;ci++){
             var c=changedBumps[ci],surface=getSurface(c.x,c.y);
             if(surface){surface.baseHeight=c.base;surface.slope=c.slope;}
@@ -12523,7 +10790,6 @@ function riverBuildFromWorkflow(precomputedBumps){
 }
 function refreshWindow() {
     var win = ui.getWindow(WINDOW_CLASS);
-    // A refresh must never reopen a window the user deliberately closed.
     if (!win) return;
 
     var statusLabel = win.findWidget("statusLabel");
@@ -12597,7 +10863,6 @@ function captureOriginalTileSelection() {
 }
 
 // Cache completed strokes individually. Drawing never destroys previous bank previews.
-// Only the newly finished stroke needs the expensive centreline rasterization.
 function ensureRiverHighlightCache() {
     var signature=riverWidth+"/"+riverDepth;
     if(riverHighlightWidthSignature!==signature || !riverHighlightCache || riverHighlightCachedStrokes>riverStrokeStarts.length){
@@ -12633,8 +10898,6 @@ function applyPathHighlight() {
         ensureRiverHighlightCache();
         var previewTiles=riverHighlightCache.slice();
         if(dragActive){
-            // Only the active stroke is sampled on mouse movement. Completed
-            // riverbed and bank tiles remain visible from the cache.
             var seen={},half=Math.ceil(riverWidth/2);
             for(var k=riverStrokeActiveStart;k<riverPoints.length;k++){
                 var p=riverPoints[k];
@@ -12667,22 +10930,16 @@ function restoreOriginalTileSelection() {
     savedTileSelection = null;
 }
 
-// v0.9024: A successful river build retires its preview, including any
-// still-active drawing tool. Keep route coordinates and saved test settings
-// intact, so a test case can be saved/reloaded independently of highlighting.
 function dismissCompletedRiverPreview() {
     riverPreviewDismissedAfterBuild = true;
     cancelDrawingTool();
     if (savedTileSelection !== null) restoreOriginalTileSelection();
     else {
-        // Some builds start without a saved prior selection (for example a
-        // programmatically loaded test case). Clear only that leftover preview.
         try { ui.tileSelection.range = null; ui.tileSelection.tiles = []; }
         catch (err) { log('Could not clear completed river preview: ' + err); }
     }
 }
 function refreshPathPreview() {
-    // An explicit edit, drawing gesture or test-case load re-enables preview.
     riverPreviewDismissedAfterBuild = false;
     applyPathHighlight();
 }
@@ -12781,13 +11038,11 @@ function startDrawingTool() {
             riverStrokeActiveStart = riverPoints.length;
             lastValidDragMapCoords = null;
             rememberValidMapCoords(e.mapCoords);
-            // Keep points from earlier drags. Each new gesture extends the same route.
             addMapPosition(e.mapCoords);
             refreshPathPreview();
         },
         onMove: function (e) {
             if (!isDrawing || !dragActive || !e.isDown || !isValidMapCoords(e.mapCoords)) return;
-            // Ignore off-map/invalid coordinates, but retain the last valid point.
             var previousCoords = lastValidDragMapCoords;
             var changed = false;
             if (previousCoords) changed = sampleBetweenMapPositions(previousCoords, e.mapCoords);
@@ -12804,15 +11059,12 @@ function startDrawingTool() {
                 if (lastValidDragMapCoords) sampleBetweenMapPositions(lastValidDragMapCoords, e.mapCoords);
                 addMapPosition(e.mapCoords);
             } else if (lastValidDragMapCoords) {
-                // Mouse-up happened outside the map: finish at the last valid location.
                 addMapPosition(lastValidDragMapCoords);
             }
             dragActive = false;
             if (riverPoints.length > riverStrokeActiveStart) riverStrokeStarts.push(riverStrokeActiveStart);
             riverStrokeActiveStart = -1;
             lastValidDragMapCoords = null;
-            // Leave drawing enabled so the next mouse drag appends another section.
-            // The user ends drawing by clicking Generate River.
             statusText = "Route now has " + riverPoints.length + " points. Drag again to extend it, or click Generate River.";
             riverRefreshSelectionWithFeedback();
         },
@@ -12820,8 +11072,6 @@ function startDrawingTool() {
             isDrawing = false;
             dragActive = false;
             lastValidDragMapCoords = null;
-            // Cancelling the drawing tool after a successful build must not
-            // re-create the highlighted path from this delayed finish event.
             if (riverPreviewDismissedAfterBuild) return;
             if (riverPoints.length > 0) {
                 statusText = "Path captured: " + riverPoints.length + " points. The highlighted map tiles show the route preview.";
@@ -12974,7 +11224,6 @@ function startWaterfallSelectionTool() {
 }
 
 
-// Read-only singular waterfall plan. Detect adjacent water edges, not nearest-water tiles.
 var waterfallPlanReport = "No diagnostic plan generated yet.";
 var waterfallBuildPlan = null;
 var waterfallBuildBusy = false;
@@ -12990,11 +11239,6 @@ function waterfallPlanSurface(x, y) {
     } catch (err) {}
     return null;
 }
-// OpenRCT2 corner bits: NW=2, NE=4, SE=8, SW=1.
-// Evaluate the shared edge on BOTH river tiles, without modifying terrain.
-// The opposite pair must be submerged if either facing corner reaches the
-// waterline; this rejects triangular shoreline intrusions anywhere along
-// the boundary, not merely at its ends.
 function waterfallBoundaryEdgeIssue(surface, facingEdge, expectedWater, side){
     if(!surface || surface.type!=="surface")return side+": missing surface";
     if(surface.waterHeight!==expectedWater)return side+": water level changed";
@@ -13070,8 +11314,6 @@ function waterfallPlan() {
     var upper=levels[0],lower=levels[levels.length-1];
     out.push("Upper water height: "+upper+"; lower water height: "+lower);
     out.push("Total drop: "+(upper-lower)+" internal Z units");
-    // Each pair is two edge-adjacent water tiles at different elevations.
-    // The wall is proposed on the high-side tile, facing the low-side tile.
     var dirs=[{dx:0,dy:-1,name:"north"},{dx:1,dy:0,name:"east"},
               {dx:0,dy:1,name:"south"},{dx:-1,dy:0,name:"west"}];
     var pairs=[];
@@ -13100,8 +11342,6 @@ function waterfallPlan() {
             q.b.x+","+q.b.y+"), facing "+q.edge);
     }
     if(pairs.length===0)out.push("WARNING: No directly adjacent upper/lower water tiles detected.");
-    // Join water-boundary edges by their geometric tile-corner endpoints.
-    // Unlike v0.63, turning a corner does not break a connected waterfall.
     function boundaryEndpoints(q) {
         var x=q.a.x,y=q.a.y;
         if(q.edge==="north")return [x+","+y,(x+1)+","+y];
@@ -13175,17 +11415,13 @@ function waterfallPlan() {
     refreshWindow();
 }
 
-// v0.65: read-only, terrain-independent stepped-waterfall geometry survey.
-// No map actions. Existing v0.64 direct-edge placement remains unchanged.
 
-// v0.73: analysis diagnostics. These functions do not alter park data.
 function waterfallAnalysisCheckpoint(message) {
     try { log("WATERFALL ANALYZE: " + message); }
     catch (loggingError) {
         try { console.log("[RWB] WATERFALL ANALYZE: " + message); } catch (ignored) {}
     }
 }
-// v0.76 workflow: null=pending, true=passed, false=failed.
 var waterfallSelectionResult = null;
 var waterfallValidationResult = null;
 var waterfallConstructionResult = null;
@@ -13205,7 +11441,6 @@ function waterfallBuildWindow(){
     waterfallConfigureStepped();
 }
 function waterfallAnalyzeWithDiagnostics() {
-    // Update status before invoking the planner so silent failures are visible.
     statusText = "Analyzing waterfall...";
     waterfallAnalysisCheckpoint("Button handler entered; guide points=" + waterfallLinePoints.length);
     try { refreshWindow(); }
@@ -13272,10 +11507,6 @@ function waterfallSteppedPlan(){
         out.push("STATUS: Need two different river water elevations near the guide endpoints.");
         waterfallPlanReport=out.join("\n");statusText="Not enough water elevations.";refreshWindow();return;
     }
-    // Do not assume the two river levels are the highest/lowest in the survey.
-    // Determine connected water bodies first, then select distinct bodies nearest
-    // opposite guide endpoints (either drawing direction is accepted).
-    // Flood-fill distinct connected bodies, independently at each elevation.
     var seen={},components=[];
     for(var wkey in water){
         if(seen[wkey])continue;
@@ -13311,10 +11542,6 @@ function waterfallSteppedPlan(){
         var d1=endpointDistance(first,startPoint),d2=endpointDistance(second,endPoint);
         candidates.push({first:first,second:second,d1:d1,d2:d2,score:d1+d2});
     }
-    // Guides mark an approximate construction corridor, not necessarily the
-    // water tiles themselves. Score pairs by proximity to BOTH guide ends and
-    // the entire guide, without imposing the old arbitrary 6-tile cutoff.
-    // A pair must still contain two distinct water levels.
     waterfallAnalysisCheckpoint("Endpoint pairs: "+candidates.length);
     candidates.sort(function(x,y){
         return x.score-y.score || Math.max(x.d1,x.d2)-Math.max(y.d1,y.d2);
@@ -13339,7 +11566,6 @@ function waterfallSteppedPlan(){
     out.push("Upper candidate: "+a.tiles.length+" water tiles");
     out.push("Lower candidate: "+b.tiles.length+" water tiles");
     // Flow direction is derived from the two river mouths near opposite
-    // ends of the user guide, NOT from the shortest gap in the cliffs.
     function nearestWater(comp,pt){
         var best=null,dist=Infinity;
         for(var i=0;i<comp.tiles.length;i++){
@@ -13362,8 +11588,6 @@ function waterfallSteppedPlan(){
     out.push("Flow: upper mouth ("+upperMouth.x+","+upperMouth.y+") -> lower mouth ("+lowerMouth.x+","+lowerMouth.y+")");
     out.push("Flow vector: ("+ux.toFixed(2)+", "+uy.toFixed(2)+") world-map tile axes");
     out.push("Lateral river-mouth offset: dx="+flowX+", dy="+flowY);
-    // Centerline interpolates between the two mouths; do not let an arbitrary
-    // raised ridge or closest-pair crossing choose the waterfall's orientation.
     var route=[],routeSeen={};
     var steps=Math.max(1,Math.ceil(flowLength*3));
     for(var n=0;n<=steps;n++){
@@ -13373,16 +11597,11 @@ function waterfallSteppedPlan(){
     var dryRoute=[];
     for(var i=0;i<route.length;i++)if(!water[key(route[i].x,route[i].y)])dryRoute.push(route[i]);
     if(!dryRoute.length){
-        // Direct-adjacent rivers are valid: offer a one-drop connection.
         out.push("Direct water-to-water boundary: no dry corridor required for a single drop.");
     }
     route=dryRoute;
     out.push("Flow-axis intervening dry tiles: "+route.length);
     out.push("Flow-axis route: "+route.map(function(t){return "("+t.x+","+t.y+")";}).join(" -> "));
-    // v0.71: candidate-based connected-region planner.  All waterfall designs
-    // share one model: N drops and N-1 pools (including N=1).
-    // A drop is a FACE between water regions; its wall tile can be part of
-    // the downstream pool. This is intentional, not a conflicting footprint.
     var horizontal=Math.abs(flowX)>=Math.abs(flowY);
     var direction=horizontal?(flowX>=0?1:-1):(flowY>=0?1:-1);
     function longitudinal(p){return horizontal?p.x:p.y;}
@@ -13390,14 +11609,7 @@ function waterfallSteppedPlan(){
     function at(long,trans){return horizontal?{x:long,y:trans}:{x:trans,y:long};}
     var upperLong=longitudinal(upperMouth),lowerLong=longitudinal(lowerMouth);
     var span=Math.abs(lowerLong-upperLong);
-    // The longitudinal mouth separation, not dry-centerline length, is the
-    // available sequence of drop faces. A one-tile pool may share its first
-    // tile with its upstream waterfall face.
     var maxDrops=dryRoute.length===0?1:Math.max(1,Math.min(8,span));
-    // Directly abutting water bodies: verify each facing edge against both
-    // connected water-body sets, then build on the LOWER tile, as validated
-    // by the v0.63-v0.64 four-direction scenery tests. Do not use the guide
-    // endpoints to infer wall orientation.
     if(dryRoute.length===0){
         var upperSet={}, lowerSet={},boundaryPairs=[];
         for(var bi=0;bi<a.tiles.length;bi++)upperSet[key(a.tiles[bi].x,a.tiles[bi].y)]=true;
@@ -13409,7 +11621,6 @@ function waterfallSteppedPlan(){
             for(var di=0;di<edgeDirs.length;di++){
                 var d=edgeDirs[di],hx=lowTile.x-d.dx,hy=lowTile.y-d.dy;
                 if(!upperSet[key(hx,hy)])continue;
-                // Require actual surveyed water on both sides at the expected heights.
                 var highWater=water[key(hx,hy)],lowWater=water[key(lowTile.x,lowTile.y)];
                 if(!highWater||!lowWater||highWater.h!==upper||lowWater.h!==lower)continue;
                 boundaryPairs.push({a:{x:hx,y:hy},b:{x:lowTile.x,y:lowTile.y},edge:d.name});
@@ -13420,7 +11631,6 @@ function waterfallSteppedPlan(){
             waterfallPlanReport=out.join("\n");statusText="No constructible shared boundary.";refreshWindow();return;
         }
         // A boundary is a connected chain of tile-corner edges. Reject
-        // disjoint/branching edges instead of building an unrelated cliff.
         function ends(q){
             var x=q.b.x,y=q.b.y;
             if(q.edge==="north")return [x+","+y,(x+1)+","+y];
@@ -13458,7 +11668,6 @@ function waterfallSteppedPlan(){
             waterfallPlanReport=out.join("\n");statusText="Shared boundary is not a simple edge chain.";refreshWindow();return;
         }
         // If several distinct boundaries exist, choose only the chain closest
-        // to the guide, not a distant region of the same two rivers.
         function chainDistance(group){
             var best=Infinity;
             for(var i=0;i<group.length;i++){
@@ -13469,7 +11678,6 @@ function waterfallSteppedPlan(){
         }
         groups.sort(function(x,y){return chainDistance(x)-chainDistance(y)||y.length-x.length;});
         chosenBoundary=groups[0];
-        // Validate the selected chain too (the closest group may differ).
         degrees={};for(var bi=0;bi<chosenBoundary.length;bi++){
             var ep=ends(chosenBoundary[bi]);degrees[ep[0]]=(degrees[ep[0]]||0)+1;
             degrees[ep[1]]=(degrees[ep[1]]||0)+1;
@@ -13480,8 +11688,6 @@ function waterfallSteppedPlan(){
             waterfallPlanReport=out.join("\n");statusText="Boundary edge verification failed.";refreshWindow();return;
         }
         out.push("Verified shared boundary: "+chosenBoundary.length+" facing edges; "+groups.length+" chain(s) detected.");
-        // Check both sides of every shared edge, including interior gaps.
-        // Exclude obstructed edges; never terraform the existing riverbanks.
         var eligibleEdges=[],blockedEdges=[];
         for(var ri=0;ri<chosenBoundary.length;ri++){
             var candidate=chosenBoundary[ri];
@@ -13501,8 +11707,6 @@ function waterfallSteppedPlan(){
             out.push("VALIDATION FAILED: All shared boundary edges are obstructed by land.");
             waterfallPlanReport=out.join("\n");statusText="No unobstructed receiving water edges.";refreshWindow();return;
         }
-        // The remaining eligible edges need not be contiguous; a sloped bank
-        // may interrupt an otherwise valid zigzag waterfall boundary.
         var directFace={number:1,upper:upper,lower:lower,width:eligibleEdges.length};
         var directCandidate={name:"Abutting rivers - 1 drop",drops:1,pools:0,
             faces:[directFace],poolRegions:[],sections:[],levels:[upper,lower],
@@ -13518,9 +11722,6 @@ function waterfallSteppedPlan(){
         statusText="Selection valid: abutting-river waterfall. Choose Build Waterfall.";
         refreshWindow();return;
     }
-    // Width of the contiguous water cross-section at the detected mouth.
-    // This helper was accidentally omitted from v0.71-v0.73, causing the
-    // planner to throw immediately after finding candidate endpoint pairs.
     function mouthWidth(component, mouth) {
         var longPos=longitudinal(mouth), across=transverse(mouth);
         var occupied={};
@@ -13552,14 +11753,12 @@ function waterfallSteppedPlan(){
         for(var j=0;j<count;j++){
             var units=each+(j<rem?1:0);
             if(style==="Varied"&&count>1){
-                // Bias the final drop taller, preserving the total height.
                 var shift=Math.min(Math.floor(each/4),Math.max(0,units-1));
                 if(j===0){units-=shift;}
                 if(j===count-1){units+=shift;}
             }
             heights.push(units*unit);levels.push(levels[j]-units*unit);
         }
-        // Correct any rounding drift (or a deliberately uneven allocation).
         levels[count]=lower;
         var faces=[],pools=[],sections=[],dropTiles={},poolTiles={};
         var previous=upperLong;
@@ -13567,7 +11766,6 @@ function waterfallSteppedPlan(){
             var frac=(i+1)/count;
             var offset=Math.max(1,Math.round(frac*span));
             var faceLong=upperLong+direction*offset;
-            // Strictly increasing positions whenever longitudinal space allows.
             if(i>0 && direction*(faceLong-previous)<1)faceLong=previous+direction;
             if(i===count-1)faceLong=lowerLong;
             var midTrans=upperCenter+(lowerCenter-upperCenter)*frac;
@@ -13615,8 +11813,6 @@ function waterfallSteppedPlan(){
         return candidate;
     }
     var candidatesPlan=[];
-    // Offer single drop as a universal alternative, plus other arrangements
-    // where there is sufficient longitudinal separation for pool regions.
     candidatesPlan.push(makeCandidate(1,"Single drop"));
     if(maxDrops>=2)candidatesPlan.push(makeCandidate(2,"Larger pools"));
     if(maxDrops>=3)candidatesPlan.push(makeCandidate(Math.min(3,maxDrops),"Varied"));
@@ -13658,7 +11854,6 @@ function waterfallSteppedPlan(){
     refreshWindow();
 }
 // Keep each intermediate pool under the full width of BOTH adjoining drops.
-// Comparing widths alone is insufficient when consecutive drops are offset.
 function waterfallAlignPools(candidate){
     if(!candidate || !candidate.poolRegions)return;
     for(var i=0;i<candidate.poolRegions.length;i++){
@@ -13668,8 +11863,6 @@ function waterfallAlignPools(candidate){
         var right=Math.max(first(incoming)+incoming.width-1,first(outgoing)+outgoing.width-1);
         var needed=right-left+1;
         pool.width=Math.max(pool.width,needed);
-        // Position the entire pool cross-section to contain both faces.
-        // Extra width is distributed around their combined footprint.
         var start=left-Math.floor((pool.width-needed)/2);
         pool.center=start+(pool.width-1)/2;
         for(var j=0;j<candidate.sections.length;j++){
@@ -13730,7 +11923,6 @@ function waterfallConfigureStepped(){
                     }
                     if(sec.face)sec.face.width=sec.width;
                     if(sec.pool)sec.pool.width=sec.width;
-                    // A receiving pool must contain the complete upstream drop.
                     var widened=false;
                     for(var pi=0;pi<c.poolRegions.length;pi++){
                         var pool=c.poolRegions[pi],feeding=c.faces[pi],outgoing=c.faces[pi+1];
@@ -13740,7 +11932,6 @@ function waterfallConfigureStepped(){
                             if(c.sections[si].pool===pool)c.sections[si].width=pool.width;
                     }
                     waterfallUpdateCandidate();
-                    // Recreate only when the selected width has been corrected.
                     if(widened || sec.width!==selected+minimum || sec.face)show();
                 }});
         })(i);
@@ -13757,8 +11948,6 @@ function waterfallConfigureStepped(){
     show();
 }
 
-// v0.75 first construction experiment. Strict preflight before touching the park.
-// This intentionally requires a saved test park and a single-player session.
 function waterfallBuildSelected(){
     if(waterfallTerrainFaultLocked){statusText='Waterfall construction locked after a terrain fault. Reload original park.';refreshWindow();return;}
     if(waterfallBuildBusy || generationInProgress){statusText="Another generation operation is in progress.";refreshWindow();return;}
@@ -13766,8 +11955,6 @@ function waterfallBuildSelected(){
     if(typeof network!=="undefined" && network.mode!=="none"){
         statusText="Waterfall building is single-player only.";refreshWindow();return;
     }
-    // Verified OpenRCT2 scripting API: cheats.disableClearanceChecks.
-    // Never change the user's cheat setting automatically.
     if(typeof cheats==="undefined" || cheats.disableClearanceChecks!==true){
         waterfallConstructionResult=false;
         statusText="Enable Disable Clearance Checks in OpenRCT2 Cheats before building.";
@@ -13790,7 +11977,6 @@ function waterfallBuildSelected(){
             errors.push("Pool "+(pi+1)+" width must be at least both Drop "+(pi+1)+" and Drop "+(pi+2)+" widths.");
     }
     if(object.error)errors.push(object.error);
-    // Recheck BOTH banks before any construction changes. No shoreline edits.
     if(c.directEdges){
         for(var ei=0;ei<c.directEdges.length;ei++){
             var ed=c.directEdges[ei];
@@ -13800,8 +11986,6 @@ function waterfallBuildSelected(){
         }
     }
 
-    // Pools are the only tiles terraformed in this initial construction pass.
-    // Existing river water is never changed. Conflicting pool elevations abort.
     for(var i=0;i<c.poolRegions.length;i++){
         var pool=c.poolRegions[i];
         var first=Math.round(pool.center-(pool.width-1)/2);
@@ -13827,8 +12011,6 @@ function waterfallBuildSelected(){
             slope:surf.slope,waterHeight:surf.waterHeight,
             targetBase:worldZToBaseHeight(ch.water-WATER_SURFACE_STEP_Z),targetWater:ch.water});
     }
-    // A drop is placed on the downstream side of its tile. The wall is
-    // vertically stacked with the final piece allowed to overlap the others.
     var edge=horizontal?(dir>0?0:2):(dir>0?3:1);
     for(var fi=0;fi<c.faces.length;fi++){
         var face=c.faces[fi],begin=c.directEdges?0:Math.round(face.center-(face.width-1)/2);
@@ -13839,14 +12021,6 @@ function waterfallBuildSelected(){
             var jobEdge=boundary?({north:1,east:0,south:3,west:2})[boundary.edge]:edge;
             if(typeof jobEdge!=="number"){errors.push("Unknown shared boundary edge");continue;}
             if(!isInsideMap(point.x,point.y)){errors.push("Drop outside map");continue;}
-            // Build complete visible coverage from the receiving waterline to
-            // the feeding waterline. A wall sprite is 32 world-Z high.
-            // Place full-height pieces upward, then overlap the final piece
-            // at (upper - 32) only when the drop height is not a multiple
-            // of 32. Crucially, do NOT lower the topmost piece blindly:
-            // doing so leaves a 16-Z gap for exact 32-Z multiples (64-Z
-            // drops), as seen in v0.81. The 80-Z first drop already had
-            // the correct effective levels [lower, lower+32, upper-32].
             var wallLevels=[];
             for(var z=face.lower;z+WATERFALL_SCENERY_HEIGHT<=face.upper;z+=WATERFALL_SCENERY_HEIGHT)
                 wallLevels.push(z);
@@ -13867,8 +12041,6 @@ function waterfallBuildSelected(){
             "; bottom wall Z="+f.lower+
             "; top wall Z="+(f.upper-WATERFALL_SCENERY_HEIGHT)+"; width="+f.width,false);
     }
-    // Wall placement on tiles with existing upper-level water may require
-    // a different boundary orientation; do not risk modifying existing rivers.
     if(errors.length){
         waterfallConstructionResult=false;
         statusText="Construction preflight failed; see Diagnostic Report.";
@@ -13879,8 +12051,6 @@ function waterfallBuildSelected(){
     waterfallBuildReport="v"+PLUGIN_VERSION+" waterfall construction; "+c.name+
         "; pool tiles="+snapshots.length+"; excluded shoreline terrain edits=0"+
         "; wall jobs="+jobs.length;
-    // Terrain/water changes are applied only after the entire preflight succeeds.
-    // Roll back the pool edits if any direct setter fails.
     waterfallBuildBusy=true;
     var changed=[];
     try{
@@ -13894,8 +12064,6 @@ function waterfallBuildSelected(){
                 throw new Error("Surface write did not persist at "+ss.x+","+ss.y);
         }
     }catch(e){
-        // No unverified rollback: v0.837 showed that a failed setter may
-        // corrupt a second tile when reused during restoration.
         waterfallTerrainFaultLocked=true;
         waterfallBuildBusy=false;waterfallConstructionResult=false;
         statusText="Terrain/water construction failed; build locked. Reload original park.";
@@ -14006,8 +12174,6 @@ function waterfallPlaceTest() {
         waterfallBuildReport="RIVER & WATERFALL BUILDER v" + PLUGIN_VERSION + "\nOBJECT RESOLUTION FAILED\n"+selected.error;
         statusText="Waterfall object not found; see placement log.";refreshWindow();return;
     }
-    // Four in-game validated direction mappings from v0.63.
-    // Each segment is oriented independently, including corner turns.
     var edgeByDirection={north:1,east:0,south:3,west:2};
     var levels=[plan.lower,plan.lower+32],jobs=[];
     for(var l=0;l<levels.length;l++)for(var i=0;i<plan.pairs.length;i++){
@@ -14092,8 +12258,6 @@ function switchTab(tab) {
     if (tab === activeTab) return;
     var win = ui.getWindow(WINDOW_CLASS);
     if (win) {
-        // Recreate the window to rebuild its page widgets, but keep the user's
-        // chosen screen position instead of snapping back to the default.
         pendingWindowPosition = { x: win.x, y: win.y };
     }
     if (ui.tool && ui.tool.id === TOOL_ID) cancelDrawingTool();
@@ -14104,8 +12268,6 @@ function switchTab(tab) {
     restoreOriginalTileSelection();
     activeTab = tab;
     if (win) win.close();
-    // Reopen on the next tick; the close monitor runs much less frequently.
-    // This keeps tab changes from being treated as a user closing the window.
     context.setTimeout(function () {
         openMainWindow();
         if (activeTab === "river" && riverPoints.length > 0) applyPathHighlight();
@@ -14139,17 +12301,13 @@ function clearPath() {
     refreshWindow();
 }
 
-// v0.833: Persistent, pre-construction selection fixture (one reusable slot).
-// This intentionally saves route input, not generated terrain or highlight output.
 var RIVER_SELECTION_STORAGE_KEY="OpenAI.RiverWaterfallBuilder.TestSelection.v1";
-// Named fixtures live in shared storage, independent of terrain and park save files.
 var RIVER_NAMED_TESTS_KEY="OpenAI.RiverWaterfallBuilder.NamedTestData.v1";
 var riverActiveTestName="";
 var riverTestDataWindowClass="rwb-test-data-load";
 function getNamedRiverTestData(){
     var data=context.sharedStorage.get(RIVER_NAMED_TESTS_KEY);
     if(!data||!Array.isArray(data.names)||!data.cases)data={names:[],cases:{}};
-    // Preserve the original one-slot fixture without requiring the user to back up anything.
     var legacy=context.sharedStorage.get(RIVER_SELECTION_STORAGE_KEY);
     if(legacy&&legacy.format===1&&!data.names.length){
         var legacyName="Original Test Case";
@@ -14168,8 +12326,6 @@ function captureRiverTestFixture(){
             generateWater:generateWater,selectedBankType:selectedBankType,
             landscapingOptions:JSON.parse(JSON.stringify(landscapingOptions)),
             waterfallSettings:waterfallCaptureTestSettings()};
-        // If the waterfall wizard is no longer active, retain the current
-        // test-run settings from the last detected candidates.
         if(!fixture.waterfallSettings.length&&waterfallTestCaseActive)
             fixture.waterfallSettings=JSON.parse(JSON.stringify(waterfallTestCaseProfile));
         return fixture;
@@ -14194,14 +12350,12 @@ function saveRiverTestSelection(){
     if(generationInProgress||waterfallWizardBusy){statusText='Wait until construction finishes before saving.';refreshWindow();return;}
     if(dragActive||riverStrokeActiveStart>=0){statusText='Finish the current drag before saving.';refreshWindow();return;}
     if(!riverPoints.length||!riverStrokeStarts.length){statusText='Draw a river selection before saving.';refreshWindow();return;}
-    // Ensure the legacy selection is imported before any new case is created.
     var data=getNamedRiverTestData();
     if(typeof ui.showTextInput==='function'){
         ui.showTextInput({title:'Save Test Data',description:'Enter a name (existing names are overwritten):',
             initialValue:riverActiveTestName||'New Test Case',maxLength:64,
             callback:function(value){if(value!==null&&value!==undefined)saveNamedRiverTestData(value);}});
     }else{
-        // Older OpenRCT2 builds: a standard text input dialog is unavailable.
         statusText='This OpenRCT2 build does not support the text entry dialog.';refreshWindow();
     }
 }
@@ -14218,8 +12372,6 @@ function showLoadRiverTestData(){
         {type:'dropdown',name:'savedTestCaseDropdown',x:115,y:40,width:220,height:24,items:names,selectedIndex:selected,onChange:function(i){selected=i;}},
         {type:'button',x:32,y:101,width:135,height:24,text:'Load Selected',onClick:function(){
             var w=ui.getWindow(riverTestDataWindowClass);
-            // Read the live widget value rather than relying solely on its
-            // onChange event; OpenRCT2 versions can differ in event timing.
             if(w){
                 var picker=w.findWidget('savedTestCaseDropdown');
                 if(picker&&typeof picker.selectedIndex==='number'&&
@@ -14288,8 +12440,6 @@ function loadRiverTestSelection(fixture,loadedName){
         restoreOriginalTileSelection();
         captureOriginalTileSelection();
         refreshPathPreview();
-        // Both storage and route input can be valid even if the rendered
-        // footprint contains no owned tiles. Report that situation explicitly.
         var highlighted=riverHighlightCache?riverHighlightCache.length:0;
         var ownedPathCount=0;
         for(var ownedIdx=0;ownedIdx<points.length;ownedIdx++)
@@ -14361,9 +12511,6 @@ function buildWorkingCentreline(widthOverride) {
     var effectiveWidth = widthOverride === undefined ? riverWidth : widthOverride;
     if (line.length < 2 || effectiveWidth % 2 !== 0) return line;
 
-    // An even number of tile rows cannot be centred on a line through tile centres.
-    // Shift the working centreline half a tile to the left of its direction so the
-    // requested even width occupies exactly that many rows on straight sections.
     var shifted = [];
     for (var i = 0; i < line.length; i++) {
         var before = line[i > 0 ? i - 1 : i];
@@ -14378,10 +12525,6 @@ function buildWorkingCentreline(widthOverride) {
     return shifted;
 }
 
-// Only tiles near each segment can satisfy the original distance predicate.
-// The geometry mask contains no map state; ownership/slope are read live in
-// the original row-major order. A conservative extra tile beyond the radius
-// keeps floating-point boundary cases inside the exact legacy predicate.
 function rwbRasterGeometryV09033(line,width){
     var size=getMapSize(),radius=width/2,minX=size.x,minY=size.y,maxX=0,maxY=0;
     for(var i=0;i<line.length;i++){
@@ -14436,10 +12579,6 @@ function executeAction(name, args, callback) {
     });
 }
 
-// Apply water to the selected cross-section in one synchronous map pass where
-// direct map mutation is permitted. The SurfaceElement setter invalidates its
-// tile. Tiles with other elements/litter use the original GameAction so its
-// clearance, track, ownership, and cleanup behavior is retained.
 function applyWaterBatch(op, callback) {
     var directCount = 0;
     var fallbackTiles = [];
@@ -14459,8 +12598,6 @@ function applyWaterBatch(op, callback) {
                 surface = tile.elements[0];
             }
 
-            // Litter is an entity rather than a tile element. Preserve the
-            // WaterSetHeightAction cleanup path on tiles containing litter.
             if (safeForDirect) {
                 if (typeof map.getAllEntitiesOnTile !== "function") {
                     safeForDirect = false;
@@ -14475,8 +12612,6 @@ function applyWaterBatch(op, callback) {
                 safeForDirect = false;
             }
             if (safeForDirect && surface) {
-                // Match WaterSetHeightAction::Execute units and semantics:
-                // action height is in 8-unit steps; the element stores world Z.
                 surface.waterHeight = op.waterHeight > surface.baseHeight
                     ? riverWaterActionHeightToWorldZ(op.waterHeight) : 0;
                 directCount++;
@@ -14484,8 +12619,6 @@ function applyWaterBatch(op, callback) {
                 fallbackTiles.push(point);
             }
         } catch (err) {
-            // If the direct setter is unavailable on this tile, use the
-            // validated GameAction path instead.
             fallbackTiles.push(point);
         }
     }
@@ -14552,8 +12685,6 @@ function getNearestLineInfo(px, py, line) {
             best = {
                 distance: dist, tangentX: dx, tangentY: dy, offsetX: ex, offsetY: ey,
                 side: dx * ey - dy * ex,
-                // At the open ends, the outward direction is along the river
-                // rather than sideways across it. This gives the end caps slopes too.
                 endX: (rawT < 0 || rawT > 1) ? ex : 0,
                 endY: (rawT < 0 || rawT > 1) ? ey : 0
             };
@@ -14563,10 +12694,6 @@ function getNearestLineInfo(px, py, line) {
 }
 
 function getSlopeEdgeFromInwardVector(nx, ny) {
-    // nx/ny point from the bank tile toward the river centreline.
-    // This is the edge-index mapping used by v0.15 and confirmed by the
-    // in-game diagnostic: edge 0 lowers Left+Top, 1 Top+Right,
-    // 2 Right+Bottom, and 3 Bottom+Left in the user's isometric view.
     if (Math.abs(ny) >= Math.abs(nx)) {
         return ny < 0 ? 1 : 3;
     }
@@ -14574,15 +12701,10 @@ function getSlopeEdgeFromInwardVector(nx, ny) {
 }
 
 function getSlopeActionFromInwardVector(nx, ny) {
-    // A direction near a map diagonal points toward one tile corner. Use a
-    // single-corner action there instead of forcing a two-corner edge slope.
-    // Directions nearer a map axis continue to use the tested edge actions.
     var ax = Math.abs(nx);
     var ay = Math.abs(ny);
     var largest = Math.max(ax, ay) || 1;
     if (Math.min(ax, ay) / largest >= 0.70) {
-        // Map corner selection: 0=N, 1=E, 2=S, 3=W. In the tested
-        // isometric view these appear as Left, Top, Right, Bottom respectively.
         var corner;
         if (nx < 0 && ny < 0) corner = 0;
         else if (nx > 0 && ny < 0) corner = 1;
@@ -14594,10 +12716,6 @@ function getSlopeActionFromInwardVector(nx, ny) {
 }
 
 function getInwardDirectionFromCentreline(info) {
-    // getNearestLineInfo stores the vector from the closest point on the
-    // continuous centreline to this tile as the difference (ex, ey).
-    // Negating it points back toward the river centreline. This avoids snapping
-    // the bank direction to whichever sampled path tile happens to be nearest.
     var nx = -(info.offsetX || 0);
     var ny = -(info.offsetY || 0);
     var length = Math.sqrt(nx * nx + ny * ny);
@@ -14612,8 +12730,6 @@ function getInwardDirectionFromCentreline(info) {
 }
 
 function getBankRaiseActionFromOriginalPath(tile) {
-    // Use the original tiles captured during mouse dragging as the reference.
-    // Do not use the smoothed centreline or newly-created bank tiles here.
     var nearest = null;
     var nearestDistance = 999999;
     for (var i = 0; i < riverPoints.length; i++) {
@@ -14631,8 +12747,6 @@ function getBankRaiseActionFromOriginalPath(tile) {
     var dx = nearest.dx;
     var dy = nearest.dy;
 
-    // If a captured path point falls in this tile, fall back to the nearest
-    // continuous centreline direction so the bank still has an outward side.
     if (dx === 0 && dy === 0) {
         var info = getNearestLineInfo(tile.x + 0.5, tile.y + 0.5, buildWorkingCentreline());
         dx = -(info.offsetX || 0);
@@ -14640,7 +12754,6 @@ function getBankRaiseActionFromOriginalPath(tile) {
     }
 
     if (dx !== 0 && dy !== 0) {
-        // Diagonal relationship: raise only the one corner furthest from the path.
         var corner;
         if (dx > 0 && dy > 0) corner = 0;       // path southeast -> raise northwest
         else if (dx < 0 && dy > 0) corner = 1;  // path southwest -> raise northeast
@@ -14649,8 +12762,6 @@ function getBankRaiseActionFromOriginalPath(tile) {
         return { selectionType: corner, kind: "corner" };
     }
 
-    // Horizontal/vertical relationship: raise the two corners on the far edge.
-    // Edge mapping is based on the user's in-game diagnostic results.
     if (Math.abs(dx) >= Math.abs(dy)) {
         return { selectionType: dx > 0 ? 14 : 12, kind: "edge" };
     }
@@ -14681,8 +12792,6 @@ function buildRiverTerrainPlan(tiles, paintedBedExclusions, options) {
             var key = bx + "," + by;
             if (riverLookup[key] || bankLookup[key] || (rwbThreeWayEndMask&&rwbThreeWayEndMask[key]) || (paintedBedExclusions && paintedBedExclusions[key])) continue;
             var bankSurface = getSurface(bx, by);
-            // Sloped terrain marks the edge of this river's construction area.
-            // Do not modify it and do not use it as a route into terrain beyond it.
             if (!riverIsOwnedSurface(bankSurface) || bankSurface.waterHeight>0 || bankSurface.slope !== 0 ||
                 (paintedBedExclusions && bankSurface.baseHeight !== requiredBase)) continue;
             bankLookup[key] = true;
@@ -14710,16 +12819,10 @@ function buildRiverTerrainPlan(tiles, paintedBedExclusions, options) {
         return { error: "The selected River Depth would lower the bottom below the game's minimum land height. Choose a shallower river or a higher starting area." };
     }
 
-    // River Bed Width describes only the flat lowered channel. Keep every
-    // selected bed tile flat and create the complete slope outside it.
     var slopeBands = 0;
     var radius = riverWidth / 2;
     var extraBankRings = riverDepth;
 
-    // Add one outward bank ring per depth level. The first ring is adjacent
-    // to the bed; later rings continue the slope until it reaches original
-    // ground. Bank starting elevations are calculated from their final corner
-    // targets later, then lowered in grouped batches before corner shaping.
     if (extraBankRings > 0) {
         var frontier = banks.slice();
         var allBanks = [];
@@ -14742,8 +12845,6 @@ function buildRiverTerrainPlan(tiles, paintedBedExclusions, options) {
                         (rwbThreeWayEndMask&&rwbThreeWayEndMask[nkey]) || (paintedBedExclusions && paintedBedExclusions[nkey])) continue;
                     var outerSurface = getSurface(nx, ny);
                     if (!riverIsOwnedSurface(outerSurface) || outerSurface.waterHeight>0) continue;
-                    // Stop this bank branch at a slope. Never cross a slope
-                    // to reach a separate flat terrace beyond it.
                     if (outerSurface.slope !== 0) continue;
                     if (paintedBedExclusions && outerSurface.baseHeight !== referenceHeight) continue;
                     if (outerSurface.baseHeight !== referenceHeight) {
@@ -14783,9 +12884,6 @@ function buildRiverTerrainPlan(tiles, paintedBedExclusions, options) {
             plan.push({ x: tile.x, y: tile.y, kind: "bottom", band: 0 });
         }
     }
-    // Tiles outside the selected bed width form the complete bank slope.
-    // Their exact lowering depth is calculated after shared corner targets
-    // have been propagated through the bank rings.
     for (var eb = 0; eb < banks.length; eb++) {
         plan.push({ x: banks[eb].x, y: banks[eb].y, kind: "slope", band: slopeBands + 1 });
     }
@@ -14835,11 +12933,6 @@ function buildRectGroups(items, groupKey) {
                     active[intervalKey].y2 = y;
                     nextActive[intervalKey] = active[intervalKey];
                 } else {
-                    // A matching X interval can reappear after a missing row.
-                    // It is NOT contiguous with the old rectangle: finalize
-                    // the earlier rectangle before reusing the same key.
-                    // Otherwise nextActive[intervalKey] silently replaces
-                    // active[intervalKey], dropping its earlier corner actions.
                     if (active[intervalKey]) completed.push(active[intervalKey]);
                     nextActive[intervalKey] = { x1: intervals[ii][0], x2: intervals[ii][1], y1: y, y2: y };
                 }
@@ -14861,11 +12954,6 @@ function buildRectGroups(items, groupKey) {
 }
 
 function getTileCornerVertexKey(tile, corner) {
-    // OpenRCT2 corner actions are ordered North, East, South, West.
-    // Map tile coordinates project isometrically: the four physical vertices
-    // are N=(x,y), E=(x,y+1), S=(x+1,y+1), W=(x+1,y).
-    // This makes N/E share the x- edge, E/S share y+, S/W share x+,
-    // and W/N share y-. Keep each physical vertex under one shared key.
     if (corner === 0) return tile.x + "," + tile.y;
     if (corner === 1) return tile.x + "," + (tile.y + 1);
     if (corner === 2) return (tile.x + 1) + "," + (tile.y + 1);
@@ -14880,10 +12968,6 @@ function hasProcessedNeighbour(tile, processed, directions) {
     return false;
 }
 
-// v0.9023: A fast, transactional counterpart to the legacy GameAction
-// sequence. The old bank-ring algorithm still owns ALL geometry decisions.
-// We only encode its final shared vertex heights as legal RCT2 surfaces.
-// No approximate slopes, extrapolation, or changes to water/lake tiles.
 function rwbRiverFastProfileFromCornersV09023(heights){
     var lo=Math.min.apply(null,heights),hi=Math.max.apply(null,heights);
     if(!isFinite(lo)||lo<2||lo%2||hi-lo>4)return null;
@@ -14926,9 +13010,6 @@ function rwbRiverFastPrepareV09023(terrain,operations){
         if(!mapTile||!mapTile.elements||mapTile.elements.length!==1||mapTile.elements[0].type!=='surface'){
             return {reason:'occupied/complex tile at '+k};
         }
-        // Entity litter is not a map element; changing the terrain directly
-        // would bypass the GameAction's normal litter handling. Match the
-        // safety preflight used by the existing direct-water batch.
         if(typeof map.getAllEntitiesOnTile!=='function')return {reason:'entity inspection unavailable'};
         var litter;
         try{litter=map.getAllEntitiesOnTile('litter',{x:t.x,y:t.y});}
@@ -14954,7 +13035,6 @@ function rwbRiverFastPrepareV09023(terrain,operations){
     return {profiles:profiles,originalBase:terrain.referenceHeight,avoidedActions:operations.length};
 }
 // Apply in UI-friendly slices. Full rollback on failed write/readback, then
-// the calling generator can run the untouched legacy GameAction plan.
 function rwbRiverFastApplyV09023(plan,done){
     var edited=[],index=0,chunk=128,finished=false;
     function rollback(err){
@@ -14997,13 +13077,8 @@ function buildTerrainOperations(terrain) {
     var plan = terrain.plan;
     var operations = [];
 
-    // First calculate the final bank corner targets. Lowering is assembled
-    // afterward so each bank tile starts at its own final minimum corner height.
     var bankLowerItems = [];
 
-    // Grow the bank outward from all flat-bottom tiles. A map vertex
-    // is stored only once, so every tile that touches it inherits the same
-    // height automatically. This is the key to avoiding cracks at bends.
     var processed = {};
     var remaining = [];
     var vertexHeights = {};
@@ -15041,10 +13116,6 @@ function buildTerrainOperations(terrain) {
                 }
             }
 
-            // Give each outward ring a consistent target elevation rather
-            // than allowing tile processing order to make a straight bank
-            // climb progressively. Each ring rises one terrain increment,
-            // capped at the original surrounding-ground height.
             var ringTargetHeight = Math.min(terrain.referenceHeight, terrain.bottomBaseHeight + (ringNumber * 2));
             var cornerTargets = [null, null, null, null];
             for (var knownIndex = 0; knownIndex < 4; knownIndex++) {
@@ -15068,10 +13139,6 @@ function buildTerrainOperations(terrain) {
                 if (minTarget === null || targetHeight < minTarget) minTarget = targetHeight;
             }
 
-            // OpenRCT2 does not treat repeated corner raises as independent.
-            // A second raise of one corner creates a steep shape and raises
-            // its two adjacent corners automatically. Build that known shape
-            // explicitly instead of issuing repeated raises to all corners.
             var offsets = [];
             for (var oi = 0; oi < 4; oi++) {
                 var offsetUnits = Math.round((targetHeights[oi] - minTarget) / 2);
@@ -15089,9 +13156,6 @@ function buildTerrainOperations(terrain) {
                 offsets.push(offsetUnits);
             }
 
-            // The bank tile will be lowered directly to minTarget before any
-            // corner shaping. This replaces the old full-depth lowering plus
-            // per-tile uniform raises with grouped, target-specific lowering.
             var lowerSteps = Math.round((terrain.referenceHeight - minTarget) / 2);
             if (lowerSteps < 0 || Math.abs((terrain.referenceHeight - minTarget) - lowerSteps * 2) > 0.01) {
                 operations.error = "Invalid bank base-height target at tile " + tile.x + "," + tile.y +
@@ -15108,8 +13172,6 @@ function buildTerrainOperations(terrain) {
                     if (offsets[nr] === 1) {
                         tileOperations.push({
                             group: { x1: tile.x, y1: tile.y, x2: tile.x, y2: tile.y },
-                            // The v0.28 test showed the resulting slope 180 degrees
-                            // opposite the target. Apply the opposite corner action.
                             selectionType: (nr + 2) % 4,
                             action: "landraise",
                             label: "Shaping reversed normal bank slope"
@@ -15134,9 +13196,6 @@ function buildTerrainOperations(terrain) {
                     if (offsets[vc] !== expected) validSteep = false;
                 }
                 if (validSteep) {
-                    // This is the exact steep pattern confirmed in-game:
-                    // raise the high corner twice; OpenRCT2 raises its two
-                    // adjacent corners automatically on the second action.
                     tileOperations.push({
                         group: { x1: tile.x, y1: tile.y, x2: tile.x, y2: tile.y },
                         selectionType: (highCorner + 2) % 4,
@@ -15150,13 +13209,6 @@ function buildTerrainOperations(terrain) {
                         label: "Shaping reversed steep bank slope"
                     });
                 } else {
-                    // Some shared-corner combinations are not the single
-                    // canonical steep pattern above. Do not reject the entire
-                    // river before it starts. Apply the required corner raises
-                    // in descending target-height order and let OpenRCT2
-                    // normalize each intermediate shape. This is deliberately
-                    // an experimental fallback: in-game results will tell us
-                    // which additional transition patterns need explicit rules.
                     var cornerOrder = [0, 1, 2, 3];
                     cornerOrder.sort(function (a, b) {
                         return offsets[b] - offsets[a];
@@ -15176,9 +13228,6 @@ function buildTerrainOperations(terrain) {
             }
             processed[tile.x + "," + tile.y] = true;
             for (var tagged = 0; tagged < tileOperations.length; tagged++) {
-                // buildRectGroups() consumes item.x/item.y. Keep those
-                // canonical grouping coordinates alongside tileX/tileY,
-                // which are retained for diagnostics and coverage reporting.
                 tileOperations[tagged].x = tile.x;
                 tileOperations[tagged].y = tile.y;
                 tileOperations[tagged].ring = ringNumber;
@@ -15195,15 +13244,9 @@ function buildTerrainOperations(terrain) {
             }
         }
 
-        // Group only within one ring and one adjacency pass. The action-step
-        // key preserves each tile's own sequence (step 0 before step 1, etc.).
-        // Rectangles contain only tiles requesting the same action at the same
-        // step; no target-height or corner-selection calculations are changed.
         var groupedCornerRects = buildRectGroups(passCornerOperations, function (op) {
             return [op.actionStep, op.selectionType, op.action, op.category, op.label].join("|");
         });
-        // All tiles must complete step N before any tile advances to step N+1.
-        // This is essential for tiles whose shape requires repeated raises.
         groupedCornerRects.sort(function (a, b) {
             return a.meta.actionStep - b.meta.actionStep;
         });
@@ -15224,9 +13267,6 @@ function buildTerrainOperations(terrain) {
         }
     }
 
-    // Each outward ring has two passes. First process tiles sharing an edge
-    // with the already-built area. Then process diagonal-only tiles, allowing
-    // them to inherit heights from the edge tiles completed in the first pass.
     var ringNumber = 1;
     while (remaining.length > 0) {
         var edgeTiles = [];
@@ -15245,12 +13285,6 @@ function buildTerrainOperations(terrain) {
         }
 
         if (edgeTiles.length === 0 && diagonalTiles.length === 0) {
-            // A drawn river does not have to be a closed loop or a single
-            // perfectly connected tile component. If the selected footprint
-            // contains a separate component (for example around a tight bend
-            // or an imperfectly joined path segment), seed its first tile at
-            // the flat-bed height and continue growing that component outward.
-            // This avoids rejecting open-ended and multi-segment rivers.
             var seed = nextRemaining.shift();
             for (var sc = 0; sc < 4; sc++) {
                 var seedKey = getTileCornerVertexKey(seed, sc);
@@ -15266,18 +13300,10 @@ function buildTerrainOperations(terrain) {
         processRingTiles(diagonalTiles, ringNumber, "diagonal-only");
         if (operations.error) return operations;
 
-        // Continue until every planned bank tile has been assigned a ring.
         remaining = nextRemaining;
         ringNumber++;
     }
 
-    // Lower every tile by the exact number of increments it needs, but group
-    // by pass threshold instead of exact final depth. On pass 1, include every
-    // tile needing at least one lowering step; on pass 2, include every tile
-    // needing at least two, and so on. This lets adjacent bed/bank tiles with
-    // different total depths share the same rectangular GameAction while
-    // still receiving precisely their required number of lowering actions.
-    // All lowering passes finish before any corner shaping begins.
     var initialOperations = [];
     var lowerItems = [];
     var bedTiles = plan.filter(function (item) { return item.kind === "bottom"; });
@@ -15410,8 +13436,6 @@ function generateRiver(overrideTiles, completedCallback, constructionOptions) {
     var waterCompletedAt = null;
     var bankTiles = terrain.banks || [];
     if (generateWater) {
-        // Keep the complete river cross-section together as one batch. Direct
-        // SurfaceElement mutation avoids one GameAction per ordinary tile.
         var waterTiles = tiles.concat(bankTiles);
         waterTileCount = waterTiles.length;
         operations.push({
@@ -15480,9 +13504,6 @@ function generateRiver(overrideTiles, completedCallback, constructionOptions) {
     function runNextAction() {
         if (index >= operations.length) {
             generationInProgress = false;
-            // A flat/ordinary river has finished: discard its map overlay.
-            // In multi-section construction wait until the LAST section,
-            // since the waterfall-candidate workflow needs its route data.
             if (!terrainBuildQueue) dismissCompletedRiverPreview();
             statusText = generateWater
                 ? "River, banks, and water generated successfully. Water Level: " + waterLevel + ". Total River Width: " + totalWidth + " tiles."
@@ -15535,7 +13556,6 @@ function generateRiver(overrideTiles, completedCallback, constructionOptions) {
             statusText = "Lowering riverbed: action " + (index + 1) + " of " + operations.length + ".";
         }
         if(index===0||index%10===0)riverWorkUpdate("Building river","Terrain actions: "+index+" / "+operations.length);
-        // Redraw the window periodically, not on every tile transition.
         if (index === 0 || index % 10 === 0) refreshWindow();
 
         var completed = false;
@@ -15596,9 +13616,6 @@ function generateRiver(overrideTiles, completedCallback, constructionOptions) {
         }
     }
 
-    // The original operations and fallback remain intact until every surface
-    // write has been committed and read back. Never mix partial direct writes
-    // with GameActions if an error occurs.
     if(fastRiverCandidate&&fastRiverCandidate.profiles&&fastRiverCandidate.profiles.length){
         riverWorkUpdate('Building river','Applying accelerated shared-corner terrain profiles');
         rwbRiverFastApplyV09023(fastRiverCandidate,function(ok,changed,error,rollbackIncomplete){
@@ -15645,11 +13662,8 @@ function openMainWindow() {
         title: PLUGIN_NAME,
         width: 390,
         height: activeTab === "waterfall" ? 575 : (activeTab === "info" ? 314 : 791),
-        // Palette 7 is the classic blue used by Scenery Manager.
         colours: [7, 7, 7],
         widgets: [
-            // Draw the content frame first so the tab buttons sit visually on top
-            // of its upper border, like tabs attached to a conventional tab panel.
             { type: "groupbox", x: 10, y: 52, width: 370,
                 height: activeTab === "river" ? 672 : (activeTab === "waterfall" ? 470 : 201), text: "" },
             { type: "button", x: 18, y: 28, width: 114, height: 24,
@@ -15813,8 +13827,6 @@ function monitorWindowClose() {
     if (!windowWasOpen) return;
     if (ui.getWindow(WINDOW_CLASS)) return;
 
-    // The native window API does not expose a close callback in this plugin
-    // interface, so detect closure and clean up on the next short interval.
     windowWasOpen = false;
     riverPoints = [];
     waterfallLinePoints = [];
@@ -15831,10 +13843,6 @@ function monitorWindowClose() {
     isSelectingWaterfall = false;
     waterfallDragActive = false;
     restoreOriginalTileSelection();
-    // v0.9040: Experimental skipped-waterfall previews were deliberately left
-    // on screen after construction for inspection. Once the main window is
-    // closed they belong to the plugin, not to the user's map selection.
-    // Remove ONLY the matching preview, never an unrelated user selection.
     if(rwbTC05PartialSessionV09036){
         try{
             var currentTiles=ui.tileSelection.tiles||[],previewSet={},same=true;
