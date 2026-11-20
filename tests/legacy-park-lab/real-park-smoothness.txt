@@ -1,0 +1,73 @@
+RIVER & WATERFALL BUILDER — OFFLINE REAL-PARK REGRESSION
+
+Map: 150 x 150
+Changed tiles outside all known test areas: 0
+Overall: FAIL
+
+[RJTC01] (Test Case RJ 01) — FAIL
+  Changed tiles: 262 (base: 256, slope: 207)
+  Shared edges with severe gaps: 0 -> 28
+  Full-zone misaligned vertices: 0.420% -> 6.408% (61 / 952)
+  Affected-area misaligned vertices: 0.322% -> 18.650% (58 / 311)
+  Vertex gap RMS: 0.13 -> 0.756; maximum gap 4; newly misaligned 57
+  NEW severe gaps: 28; worsened edges (any size): 83
+  Original wet-water level changes: 0; newly exposed flooded tiles: 0
+  Water level 18: components 2 -> 1, expected 1; PASS
+  PASS originalWaterLevelsPreserved
+  FAIL noNewMisalignedSharedVertices
+  FAIL noNewSevereSharedEdgeGaps
+  FAIL noExistingSharedEdgeGapWorsened
+  PASS noNewWaterExposedByBaseHeight
+  PASS requiredWaterConnectivity
+  Worst new severe edges:
+     (48, 90) -> (49, 90): gap 0 -> 4
+     (49, 85) -> (49, 86): gap 0 -> 4
+     (49, 87) -> (49, 88): gap 0 -> 4
+     (49, 88) -> (50, 88): gap 0 -> 4
+     (49, 90) -> (49, 91): gap 0 -> 4
+     (49, 91) -> (49, 92): gap 0 -> 4
+
+[RJTC02] (Test Case RJ 02) — FAIL
+  Changed tiles: 138 (base: 138, slope: 109)
+  Shared edges with severe gaps: 0 -> 35
+  Full-zone misaligned vertices: 2.273% -> 14.318% (63 / 440)
+  Affected-area misaligned vertices: 0.592% -> 31.953% (54 / 169)
+  Vertex gap RMS: 0.302 -> 1.348; maximum gap 8; newly misaligned 53
+  NEW severe gaps: 35; worsened edges (any size): 71
+  Original wet-water level changes: 0; newly exposed flooded tiles: 0
+  Water level 17: components 1 -> 1, expected 1; PASS
+  Water level 18: components 1 -> 1, expected 1; PASS
+  PASS originalWaterLevelsPreserved
+  FAIL noNewMisalignedSharedVertices
+  FAIL noNewSevereSharedEdgeGaps
+  FAIL noExistingSharedEdgeGapWorsened
+  PASS noNewWaterExposedByBaseHeight
+  PASS requiredWaterConnectivity
+  Worst new severe edges:
+     (56, 62) -> (57, 62): gap 0 -> 8
+     (57, 61) -> (57, 62): gap 0 -> 8
+     (56, 63) -> (57, 63): gap 0 -> 6
+     (59, 69) -> (60, 69): gap 0 -> 6
+     (59, 69) -> (59, 70): gap 0 -> 6
+     (60, 68) -> (61, 68): gap 0 -> 6
+
+[RJTC03] (RJTC03) — PASS
+  Changed tiles: 346 (base: 346, slope: 240)
+  Shared edges with severe gaps: 0 -> 0
+  Full-zone misaligned vertices: 0.000% -> 0.000% (0 / 484)
+  Affected-area misaligned vertices: 0.000% -> 0.000% (0 / 385)
+  Vertex gap RMS: 0.0 -> 0.0; maximum gap 0; newly misaligned 0
+  NEW severe gaps: 0; worsened edges (any size): 0
+  Original wet-water level changes: 0; newly exposed flooded tiles: 0
+  Water level 17: components 0 -> 1, expected 1; PASS
+  PASS originalWaterLevelsPreserved
+  PASS noNewMisalignedSharedVertices
+  PASS noNewSevereSharedEdgeGaps
+  PASS noExistingSharedEdgeGapWorsened
+  PASS noNewWaterExposedByBaseHeight
+  PASS requiredWaterConnectivity
+
+NOTES:
+ - Offline byte-level terrain audit; not an OpenRCT2 engine simulation
+ - A deliberate waterfall cliff needs an explicit edge exception rather than an implicit global exemption
+ - Analysis zones are calibrated to the supplied test park; rerun after editing them for different parks
