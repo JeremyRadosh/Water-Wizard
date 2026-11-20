@@ -1,0 +1,580 @@
+{
+  "baselineMap": [
+    150,
+    150
+  ],
+  "analysisCases": [
+    "RJTC01",
+    "RJTC02",
+    "RJTC03"
+  ],
+  "results": {
+    "RJTC01": {
+      "name": "RJTC01",
+      "savedName": "Test Case RJ 01",
+      "zone": [
+        43,
+        78,
+        77,
+        106
+      ],
+      "changedTiles": 262,
+      "changedBaseHeight": 256,
+      "changedSlope": 207,
+      "originalWetWaterLevelChanges": 0,
+      "newlyExposedWetTiles": 0,
+      "severeSharedEdgesBefore": 0,
+      "severeSharedEdgesAfter": 28,
+      "newSevereSharedEdges": 28,
+      "allWorsenedSharedEdges": 83,
+      "worstSharedEdgeGap": 4,
+      "smoothness": {
+        "fullRegion": {
+          "before": {
+            "vertices": 952,
+            "misaligned": 4,
+            "misalignedPct": 0.42,
+            "alignedPct": 99.58,
+            "severeGapOver2": 0,
+            "maximumGap": 2,
+            "rmsGap": 0.13
+          },
+          "after": {
+            "vertices": 952,
+            "misaligned": 61,
+            "misalignedPct": 6.408,
+            "alignedPct": 93.592,
+            "severeGapOver2": 25,
+            "maximumGap": 4,
+            "rmsGap": 0.756
+          }
+        },
+        "affectedVertices": {
+          "before": {
+            "vertices": 311,
+            "misaligned": 1,
+            "misalignedPct": 0.322,
+            "alignedPct": 99.678,
+            "severeGapOver2": 0,
+            "maximumGap": 2,
+            "rmsGap": 0.113
+          },
+          "after": {
+            "vertices": 311,
+            "misaligned": 58,
+            "misalignedPct": 18.65,
+            "alignedPct": 81.35,
+            "severeGapOver2": 25,
+            "maximumGap": 4,
+            "rmsGap": 1.308
+          }
+        },
+        "newlyMisaligned": 57,
+        "worsened": 57,
+        "newSevere": 25,
+        "gapUnits": "OpenRCT2 surface baseHeight units; 2 equals one ordinary slope step"
+      },
+      "waterConnectivity": {
+        "18": {
+          "before": [
+            120,
+            109
+          ],
+          "candidate": [
+            427
+          ],
+          "expectedComponents": 1,
+          "ok": true
+        }
+      },
+      "checks": {
+        "originalWaterLevelsPreserved": true,
+        "noNewMisalignedSharedVertices": false,
+        "noNewSevereSharedEdgeGaps": false,
+        "noExistingSharedEdgeGapWorsened": false,
+        "noNewWaterExposedByBaseHeight": true,
+        "requiredWaterConnectivity": true
+      },
+      "worstNewSevereEdges": [
+        {
+          "from": [
+            48,
+            90
+          ],
+          "to": [
+            49,
+            90
+          ],
+          "old": 0,
+          "new": 4
+        },
+        {
+          "from": [
+            49,
+            85
+          ],
+          "to": [
+            49,
+            86
+          ],
+          "old": 0,
+          "new": 4
+        },
+        {
+          "from": [
+            49,
+            87
+          ],
+          "to": [
+            49,
+            88
+          ],
+          "old": 0,
+          "new": 4
+        },
+        {
+          "from": [
+            49,
+            88
+          ],
+          "to": [
+            50,
+            88
+          ],
+          "old": 0,
+          "new": 4
+        },
+        {
+          "from": [
+            49,
+            90
+          ],
+          "to": [
+            49,
+            91
+          ],
+          "old": 0,
+          "new": 4
+        },
+        {
+          "from": [
+            49,
+            91
+          ],
+          "to": [
+            49,
+            92
+          ],
+          "old": 0,
+          "new": 4
+        },
+        {
+          "from": [
+            50,
+            82
+          ],
+          "to": [
+            50,
+            83
+          ],
+          "old": 0,
+          "new": 4
+        },
+        {
+          "from": [
+            50,
+            83
+          ],
+          "to": [
+            51,
+            83
+          ],
+          "old": 0,
+          "new": 4
+        },
+        {
+          "from": [
+            50,
+            85
+          ],
+          "to": [
+            51,
+            85
+          ],
+          "old": 0,
+          "new": 4
+        },
+        {
+          "from": [
+            51,
+            83
+          ],
+          "to": [
+            51,
+            84
+          ],
+          "old": 0,
+          "new": 4
+        },
+        {
+          "from": [
+            54,
+            84
+          ],
+          "to": [
+            54,
+            85
+          ],
+          "old": 0,
+          "new": 4
+        },
+        {
+          "from": [
+            54,
+            85
+          ],
+          "to": [
+            55,
+            85
+          ],
+          "old": 0,
+          "new": 4
+        }
+      ]
+    },
+    "RJTC02": {
+      "name": "RJTC02",
+      "savedName": "Test Case RJ 02",
+      "zone": [
+        42,
+        59,
+        64,
+        79
+      ],
+      "changedTiles": 138,
+      "changedBaseHeight": 138,
+      "changedSlope": 109,
+      "originalWetWaterLevelChanges": 0,
+      "newlyExposedWetTiles": 0,
+      "severeSharedEdgesBefore": 0,
+      "severeSharedEdgesAfter": 35,
+      "newSevereSharedEdges": 35,
+      "allWorsenedSharedEdges": 71,
+      "worstSharedEdgeGap": 8,
+      "smoothness": {
+        "fullRegion": {
+          "before": {
+            "vertices": 440,
+            "misaligned": 10,
+            "misalignedPct": 2.273,
+            "alignedPct": 97.727,
+            "severeGapOver2": 0,
+            "maximumGap": 2,
+            "rmsGap": 0.302
+          },
+          "after": {
+            "vertices": 440,
+            "misaligned": 63,
+            "misalignedPct": 14.318,
+            "alignedPct": 85.682,
+            "severeGapOver2": 31,
+            "maximumGap": 8,
+            "rmsGap": 1.348
+          }
+        },
+        "affectedVertices": {
+          "before": {
+            "vertices": 169,
+            "misaligned": 1,
+            "misalignedPct": 0.592,
+            "alignedPct": 99.408,
+            "severeGapOver2": 0,
+            "maximumGap": 2,
+            "rmsGap": 0.154
+          },
+          "after": {
+            "vertices": 169,
+            "misaligned": 54,
+            "misalignedPct": 31.953,
+            "alignedPct": 68.047,
+            "severeGapOver2": 31,
+            "maximumGap": 8,
+            "rmsGap": 2.126
+          }
+        },
+        "newlyMisaligned": 53,
+        "worsened": 54,
+        "newSevere": 31,
+        "gapUnits": "OpenRCT2 surface baseHeight units; 2 equals one ordinary slope step"
+      },
+      "waterConnectivity": {
+        "17": {
+          "before": [
+            58
+          ],
+          "candidate": [
+            66
+          ],
+          "expectedComponents": 1,
+          "ok": true
+        },
+        "18": {
+          "before": [
+            79
+          ],
+          "candidate": [
+            181
+          ],
+          "expectedComponents": 1,
+          "ok": true
+        }
+      },
+      "checks": {
+        "originalWaterLevelsPreserved": true,
+        "noNewMisalignedSharedVertices": false,
+        "noNewSevereSharedEdgeGaps": false,
+        "noExistingSharedEdgeGapWorsened": false,
+        "noNewWaterExposedByBaseHeight": true,
+        "requiredWaterConnectivity": true
+      },
+      "worstNewSevereEdges": [
+        {
+          "from": [
+            56,
+            62
+          ],
+          "to": [
+            57,
+            62
+          ],
+          "old": 0,
+          "new": 8
+        },
+        {
+          "from": [
+            57,
+            61
+          ],
+          "to": [
+            57,
+            62
+          ],
+          "old": 0,
+          "new": 8
+        },
+        {
+          "from": [
+            56,
+            63
+          ],
+          "to": [
+            57,
+            63
+          ],
+          "old": 0,
+          "new": 6
+        },
+        {
+          "from": [
+            59,
+            69
+          ],
+          "to": [
+            60,
+            69
+          ],
+          "old": 0,
+          "new": 6
+        },
+        {
+          "from": [
+            59,
+            69
+          ],
+          "to": [
+            59,
+            70
+          ],
+          "old": 0,
+          "new": 6
+        },
+        {
+          "from": [
+            60,
+            68
+          ],
+          "to": [
+            61,
+            68
+          ],
+          "old": 0,
+          "new": 6
+        },
+        {
+          "from": [
+            60,
+            68
+          ],
+          "to": [
+            60,
+            69
+          ],
+          "old": 0,
+          "new": 6
+        },
+        {
+          "from": [
+            45,
+            66
+          ],
+          "to": [
+            45,
+            67
+          ],
+          "old": 0,
+          "new": 4
+        },
+        {
+          "from": [
+            45,
+            68
+          ],
+          "to": [
+            46,
+            68
+          ],
+          "old": 0,
+          "new": 4
+        },
+        {
+          "from": [
+            45,
+            69
+          ],
+          "to": [
+            46,
+            69
+          ],
+          "old": 0,
+          "new": 4
+        },
+        {
+          "from": [
+            45,
+            69
+          ],
+          "to": [
+            45,
+            70
+          ],
+          "old": 0,
+          "new": 4
+        },
+        {
+          "from": [
+            46,
+            67
+          ],
+          "to": [
+            46,
+            68
+          ],
+          "old": 0,
+          "new": 4
+        }
+      ]
+    },
+    "RJTC03": {
+      "name": "RJTC03",
+      "savedName": "RJTC03",
+      "zone": [
+        16,
+        9,
+        38,
+        31
+      ],
+      "changedTiles": 346,
+      "changedBaseHeight": 346,
+      "changedSlope": 240,
+      "originalWetWaterLevelChanges": 0,
+      "newlyExposedWetTiles": 0,
+      "severeSharedEdgesBefore": 0,
+      "severeSharedEdgesAfter": 0,
+      "newSevereSharedEdges": 0,
+      "allWorsenedSharedEdges": 0,
+      "worstSharedEdgeGap": 0,
+      "smoothness": {
+        "fullRegion": {
+          "before": {
+            "vertices": 484,
+            "misaligned": 0,
+            "misalignedPct": 0.0,
+            "alignedPct": 100.0,
+            "severeGapOver2": 0,
+            "maximumGap": 0,
+            "rmsGap": 0.0
+          },
+          "after": {
+            "vertices": 484,
+            "misaligned": 0,
+            "misalignedPct": 0.0,
+            "alignedPct": 100.0,
+            "severeGapOver2": 0,
+            "maximumGap": 0,
+            "rmsGap": 0.0
+          }
+        },
+        "affectedVertices": {
+          "before": {
+            "vertices": 385,
+            "misaligned": 0,
+            "misalignedPct": 0.0,
+            "alignedPct": 100.0,
+            "severeGapOver2": 0,
+            "maximumGap": 0,
+            "rmsGap": 0.0
+          },
+          "after": {
+            "vertices": 385,
+            "misaligned": 0,
+            "misalignedPct": 0.0,
+            "alignedPct": 100.0,
+            "severeGapOver2": 0,
+            "maximumGap": 0,
+            "rmsGap": 0.0
+          }
+        },
+        "newlyMisaligned": 0,
+        "worsened": 0,
+        "newSevere": 0,
+        "gapUnits": "OpenRCT2 surface baseHeight units; 2 equals one ordinary slope step"
+      },
+      "waterConnectivity": {
+        "17": {
+          "before": [],
+          "candidate": [
+            274
+          ],
+          "expectedComponents": 1,
+          "ok": true
+        }
+      },
+      "checks": {
+        "originalWaterLevelsPreserved": true,
+        "noNewMisalignedSharedVertices": true,
+        "noNewSevereSharedEdgeGaps": true,
+        "noExistingSharedEdgeGapWorsened": true,
+        "noNewWaterExposedByBaseHeight": true,
+        "requiredWaterConnectivity": true
+      },
+      "worstNewSevereEdges": []
+    }
+  },
+  "allChecksPass": false,
+  "changesOutsideKnownCaseZones": 0,
+  "notes": [
+    "Offline byte-level terrain audit; not an OpenRCT2 engine simulation",
+    "A deliberate waterfall cliff needs an explicit edge exception rather than an implicit global exemption",
+    "Analysis zones are calibrated to the supplied test park; rerun after editing them for different parks"
+  ]
+}
