@@ -1,0 +1,18 @@
+<PARSED TEXT FOR SHEET: 1 / 1 TABS
+TAB NAME: rwb-regression-matrix.csv>
+index,test_case,selected_points,stored_waterfall_settings,status,required_variations
+0,Original Test Case,192,"waterLevel,generateWater,waterfallSettings",NOT RUN,"Every feasible drop count, from clean baseline"
+1,Test Case 01,192,"waterLevel,generateWater,waterfallSettings",NOT RUN,"Every feasible drop count, from clean baseline"
+2,Test Case 02,255,"waterLevel,generateWater,waterfallSettings",NOT RUN,"Every feasible drop count, from clean baseline"
+3,Test Case 03,65,"waterLevel,generateWater,waterfallSettings",NOT RUN,"Every feasible drop count, from clean baseline"
+4,Test Case 04,286,"waterLevel,generateWater,waterfallSettings",NOT RUN,"Every feasible drop count, from clean baseline"
+5,Test Case RJ 01,55,"waterLevel,generateWater,waterfallSettings",NOT RUN,"Every feasible drop count, from clean baseline"
+6,Test Case RJ 02,38,"waterLevel,generateWater,waterfallSettings",NOT RUN,"Every feasible drop count, from clean baseline"
+7,RJTC03,7,"waterLevel,generateWater,waterfallSettings",NOT RUN,"Every feasible drop count, from clean baseline"
+8,RJTC04,50,"waterLevel,generateWater,waterfallSettings",NOT RUN,"Every feasible drop count, from clean baseline"
+9,RJTC05,36,"waterLevel,generateWater,waterfallSettings",NOT RUN,"Every feasible drop count, from clean baseline"
+10,CLIFFTC02,37,"waterLevel,generateWater,waterfallSettings",NOT RUN,"Every feasible drop count, from clean baseline"
+11,CLIFFTC01,25,"waterLevel,generateWater,waterfallSettings",NOT RUN,"Every feasible drop count, from clean baseline"
+12,CLIFFTC03,75,"waterLevel,generateWater,waterfallSettings",NOT RUN,"Every feasible drop count, from clean baseline"
+13,Test Case 05,207,"waterLevel,generateWater,waterfallSettings",NOT RUN,"Every feasible drop count, from clean baseline"
+14,Test Case 06,205,"waterLevel,generateWater,waterfallSettings",NOT RUN,"Every feasible drop count, from clean baseline"
