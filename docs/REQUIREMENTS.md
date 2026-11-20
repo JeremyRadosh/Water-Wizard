@@ -1,75 +1,205 @@
 # Water Wizard — Product Requirements
 
-This document defines the **desired behavior of the Water Wizard product**. It is not a task list, implementation inventory, or status report. GitHub Issues and the Water Wizard Development Project track the work needed to satisfy these requirements. A single requirement may be addressed by multiple Issues.
+## 1. Product Vision
 
-## 1. Product vision
+Water Wizard is an integrated OpenRCT2 landscape-construction plugin that enables users to create realistic rivers, waterfalls, and associated natural scenery, and to connect these features to existing bodies of water.
 
-Water Wizard is one integrated OpenRCT2 plugin for creating realistic rivers, waterfalls, lakes, and surrounding natural landscapes through automated terrain shaping, water management, and optional scenery placement. It should make complex landscape construction practical while preserving the user's intended geography.
+The plugin automates complex terrain sculpting, water placement, and optional scenery construction while respecting the user's chosen geography, construction settings, and existing landscape.
 
-## 2. River construction
+Water Wizard should produce natural-looking results across varied terrain configurations without requiring users to perform extensive manual terraforming.
 
-**RIV-01 — Flexible river layout.** Users can paint river paths using multiple strokes, including curves, bends, branching channels, and varying widths. Selections remain visible and can be adjusted or cleared before generation.
+**Guiding principle:** Water Wizard should adapt its construction to the landscape, rather than unnecessarily forcing the landscape to conform to a predefined design.
 
-**RIV-02 — River dimensions.** Users can configure riverbed width, depth, water level, and whether water is generated. The tool calculates and displays the full affected width, including the banks. Invalid combinations, including water level exceeding depth, are prevented.
+## 2. Glossary of Terms
 
-**RIV-03 — Natural river cross-sections.** Riverbeds are lowered to the requested depth and banks transition smoothly back to surrounding ground. Corner geometry and slopes remain coherent around straight sections, bends, diagonals, and intersections. Unrelated terrain is preserved.
+| Term | Definition |
+|---|---|
+| Riverbed | Terrain forming the bottom of a constructed river or channel. |
+| Riverbank | Terrain transitioning between the riverbed and surrounding landscape. |
+| Construction footprint | Complete highlighted area proposed for construction, including riverbed and banks. |
+| Protected tile | A tile explicitly erased from the selection and excluded from construction processing. |
+| Bed width | Configured width of the riverbed in tiles. |
+| Depth | Vertical distance between the original surrounding terrain and the riverbed. |
+| Water level | Height of water relative to the riverbed. A value of zero produces no water. |
+| Total river width | Combined width of the riverbed and banks. |
+| Spillover | Construction choice that brings water to the edge of a hill or ledge where a natural bank cannot form. |
+| Preserve Land | Construction choice that retains the terrain boundary and contains water within it. |
+| Waterfall drop | A descending section of a waterfall. |
+| Intermediate pool | A relatively level water area between waterfall drops. |
+| Waterfall churn | Visual turbulence or foaming associated with a waterfall drop. |
+| Landscape style | A predefined appearance achieved using available terrain, objects, and visual effects. |
 
-**RIV-04 — Water continuity.** Generated water follows the intended channel and bank geometry without unwanted dry gaps, ridges, or inconsistent water levels.
+## 3. River & Waterfall Requirements (RWR)
 
-**RIV-05 — Boundary handling.** Rivers can approach slopes and map edges without unnecessary rejection of otherwise valid paths. Map-edge riverbeds continue appropriately to the boundary.
+### RWR-01 — Layout and Selection
 
-**RIV-06 — Varied terrain.** River construction accommodates elevation changes and nonuniform surrounding terrain without flattening unrelated land.
+- **RWR-01a:** Users must be able to paint river paths through multiple selection strokes, including straight sections, bends, diagonals, branches, and varying widths.
+- **RWR-01b:** Users must be able to add to an existing selection.
+- **RWR-01c:** Users must be able to erase selected tiles using configurable brush sizes:
+  - ◦ 1 × 1 tiles.
+  - ◦ 2 × 2 tiles.
+  - ◦ 3 × 3 tiles.
+- **RWR-01d:** Erased tiles, whether riverbed or bank tiles, must be excluded from all construction processing, including terrain sculpting, water generation, and scenery placement. This protection takes precedence over terrain smoothing and must persist when river settings change.
+- **RWR-01e:** The highlighted selection must show the complete construction footprint, including riverbed and banks, and update automatically when geometry settings change without requiring users to redraw paths.
+- **RWR-01f:** Users must be able to undo the last selection stroke or clear the entire selection before construction.
 
-**RIV-07 — Bank treatments.** Users can select suitable bank designs, including gentle natural slopes, riverwalks, cliffs, and beaches, with geometry and scenery appropriate to each design.
+### RWR-02 — Construction Settings
 
-## 3. Waterfall construction
+- **RWR-02a:** Users must be able to configure **Bed Width**, with a minimum of one tile.
+- **RWR-02b:** Users must be able to configure **Depth**, the vertical distance from original surrounding terrain to riverbed.
+- **RWR-02c:** Users must be able to configure **Water Level**, ranging from zero to the selected depth.
+  - ◦ A Water Level of zero must generate no water, allowing dry riverbeds or channels.
+- **RWR-02d:** Water Wizard must calculate and display **Total River Width**, including the riverbed and banks needed to transition to surrounding terrain.
+- **RWR-02e:** Users must be able to review and adjust construction settings until construction begins.
+- **RWR-02f:** Water Wizard should retain the user's most recently selected settings for subsequent construction operations.
 
-**WFL-01 — Integrated workflow.** Users can create waterfalls in the same plugin, selecting a region that joins watercourses at different elevations.
+### RWR-03 — Terrain Construction
 
-**WFL-02 — Waterfall forms.** Support both singular and stepped waterfalls, adapting the number and height of drops and the spacing of intermediate pools to the available vertical and horizontal distance. Constrained footprints should not be rejected merely because they require taller drops.
+- **RWR-03a:** Riverbeds must be lowered to the configured depth and banks must transition naturally to surrounding terrain.
+- **RWR-03b:** Water Wizard must produce natural-looking slopes and waterfalls appropriate to the selected terrain style, including straight sections, bends, diagonals, and branches.
+- **RWR-03c:** Construction must preserve surrounding terrain outside the intended construction area.
+- **RWR-03d:** Water Wizard must automatically remove isolated bumps, ridges, and similar terrain features entirely enclosed within the highlighted construction area, subject to protected-tile safeguards.
+- **RWR-03e:** When a river is constructed on a hill or ledge where a natural bank cannot form, Water Wizard must prompt the user to select:
+  - ◦ **Spillover:** Bring water to the edge of the hill or ledge, potentially creating an infinity-pool or waterfall effect.
+  - ◦ **Preserve Land:** Preserve the existing terrain boundary and contain the water within it.
 
-**WFL-03 — Respect existing geography.** Preserve the positions, relative lateral offsets, and intended widths of the upper and lower river mouths. The connection adapts to the rivers rather than moving them to force alignment.
+### RWR-04 — Water Continuity and Connections
 
-**WFL-04 — Configurable appearance.** Support intermediate pools and cascading arrangements, with control over drop counts and pool dimensions. Arrangement strategies may favor more drops, larger pools, or natural variation.
+- **RWR-04a:** Water Wizard must generate continuous watercourses within each selected waterway, maintaining the selected water level and avoiding unintended gaps or interruptions.
+- **RWR-04b:** Water Wizard must support constructing multiple disconnected waterways in a single operation. Each disconnected selected area must be treated as an independent waterway; unselected terrain between them must not be automatically modified to connect them.
+- **RWR-04c:** Water Wizard must accommodate varying terrain elevations and existing landscape features, adapting construction to the surrounding landscape while producing natural-looking results.
+- **RWR-04d:** When connecting to any existing body of water, Water Wizard must preserve its water level and produce natural-looking transitions between riverbed, banks, and shoreline without unintended barriers, gaps, or abrupt terrain irregularities.
+- **RWR-04e:** Water Wizard must permit reshaping submerged terrain as necessary to create natural-looking waterway connections while preserving existing water levels.
+- **RWR-04f:** Where a water-level change requires a waterfall, Water Wizard must offer to construct one to create a natural-looking transition.
+- **RWR-04g:** Connections must accommodate varied shoreline shapes, approach angles, bends, diagonals, and widths.
 
-**WFL-05 — Continuous terrain and water.** Sculpt the land between elevations, establish appropriate water surfaces, and create a visually continuous connection from the upper watercourse to the lower one.
+### RWR-05 — Construction Boundaries and Safeguards
 
-**WFL-06 — Falling-water visuals.** Use waterfall scenery objects at appropriate heights, including stacked or partially embedded placements, to match the generated geometry.
+- **RWR-05a:** Water Wizard must support construction up to map edges and alongside existing slopes and cliffs.
+- **RWR-05b:** All highlighted land within the proposed construction footprint must be owned by the park. Construction must be prevented if any highlighted tile is not owned, and the user must be informed of the affected area.
+- **RWR-05c:** Water Wizard must detect existing objects in the construction footprint and warn users of possible adverse effects before construction begins.
+  - ◦ Warnings must identify affected objects and potential consequences, such as removal, burial, or interference with operation.
+  - ◦ Users must be able to cancel or proceed where construction is permitted.
+- **RWR-05d:** Construction must respect the selected area and protect terrain outside the intended footprint from unintended modification.
 
-**WFL-07 — Optional effects.** Users may add waterfall churn using suitable River Rapids trackitecture and mist using suitable visual effects. Decorative effects must not compromise the underlying terrain and water.
+### RWR-06 — Construction Execution and Reliability
 
-## 4. Lake and shoreline connections
+- **RWR-06a:** Water Wizard must construct the selected river and waterfall geometry according to user selections and settings.
+- **RWR-06b:** Before construction, Water Wizard must validate the proposed operation and identify conditions that could prevent successful completion.
+- **RWR-06c:** If construction fails or cannot be completed, Water Wizard must clearly report the problem and avoid leaving the landscape in an inconsistent state.
 
-**LAK-01 — Same-elevation joins.** A river entering a lake at the same water level forms a smooth, open channel and shoreline without an intervening dry bank or underwater ridge.
+### RWR-07 — Undo Construction
 
-**LAK-02 — Different-elevation joins.** A river joining a lake at a different elevation uses suitable drops or waterfalls while preserving the existing geography.
+- **RWR-07a:** Water Wizard must allow users to undo a completed construction operation, restoring affected terrain and water to their previous state.
+- **RWR-07b:** Undo should also restore affected scenery and other objects, returning the landscape as closely as possible to its original condition.
+- **RWR-07c:** Undo of completed construction must be distinct from undoing a pre-construction selection stroke.
 
-**LAK-03 — Preserve existing water.** Existing lake water elevations remain intact unless the user expressly chooses otherwise. The underlying submerged terrain can be reshaped where necessary to make a proper connection.
+### RWR-08 — Construction Progress and Feedback
 
-**LAK-04 — Generalized transitions.** Connections work across varying shoreline shapes, river angles, diagonals, bends, and widths; they must not depend on particular map coordinates or predefined layouts.
+- **RWR-08a:** Water Wizard must provide clear feedback while construction is underway so users can understand progress.
+- **RWR-08b:** Water Wizard must indicate whether construction completed successfully or encountered problems.
+- **RWR-08c:** Warnings and errors must help users understand what happened.
 
-## 5. Landscaping and scenery
+### RWR-09 — Construction Performance
 
-**SCN-01 — Optional natural decoration.** Provide suitable vegetation, rocks, sandy shores, pathways, walls, and cliff treatments around generated water features. Users can choose whether decorative scenery is included.
+- **RWR-09a:** Water Wizard must perform construction efficiently, including large and complex selections.
+- **RWR-09b:** Construction should minimize unnecessary processing and maintain reasonable execution times as size and complexity increase.
+- **RWR-09c:** During lengthy operations, Water Wizard should periodically yield processing time so other game operations can continue wherever technically feasible.
+- **RWR-09d:** Before an operation expected to take significant time, Water Wizard must warn that construction may take a while.
 
-**SCN-02 — Object fidelity.** Preserve the identity, orientation, colors, elevation, and recoloring capabilities of scenery objects. Do not substitute a nonrecolorable object when the intended design requires a recolorable variant.
+### RWR-10 — Riverbank Styles
 
-**SCN-03 — Reliable placement.** Respect OpenRCT2 object-placement constraints and use supported game settings or APIs where necessary. Failures must be visible and understandable.
+- **RWR-10a:** Water Wizard must support selectable riverbank styles, including:
+  - ◦ **Gentle Slope:** Gradually sloping natural riverbanks.
+  - ◦ **Cliffs:** Steep or vertical banks for dramatic terrain.
+  - ◦ **Riverwalk:** Banks suitable for developed waterfronts.
+  - ◦ **Beach:** Gently transitioning sandy shorelines.
+- **RWR-10b:** Riverbank construction must adapt to the selected style and transition naturally to surrounding terrain.
 
-**SCN-04 — Example-based designs.** Support applying scenery arrangements inspired by user-built example landscapes while adapting their placement to the generated terrain.
+### RWR-11 — Waterfall Workflow
 
-## 6. User experience
+- **RWR-11a:** Water Wizard must identify potential waterfalls during river construction and present each individually in a waterfall configuration pop-up.
+- **RWR-11b:** The pop-up must display the proposed waterfall layout and the number of waterfalls identified.
+- **RWR-11c:** Users must be able to adjust proposed waterfall steps using:
+  - ◦ **Fewer:** Reduce the number of steps.
+  - ◦ **More:** Increase the number of steps.
+  - ◦ **Auto:** Restore the automatically calculated arrangement.
+- **RWR-11d:** The pop-up must provide waterfall construction and navigation controls:
+  - ◦ **Build:** Construct the current waterfall.
+  - ◦ **Undo:** Undo construction of a waterfall.
+  - ◦ **Previous:** Navigate to the preceding waterfall, when available.
+  - ◦ **Next:** Navigate to the following waterfall, when available.
+  - ◦ **Build All:** Construct the remaining waterfalls using their configured settings.
+- **RWR-11e:** Users must be able to leave an individual waterfall unbuilt without preventing other waterfalls from being constructed.
+- **RWR-11f:** Waterfall construction must provide progress feedback and prevent conflicting actions while underway.
 
-**UI-01 — Unified interface.** Present River, Waterfall, and Info areas in one consistent window. Switching sections does not unexpectedly move the window.
+### RWR-12 — Waterfall Options
 
-**UI-02 — Selection control.** Support adding, clearing, undoing selection strokes, and erasing selected tiles using configurable brush sizes so the user can protect terrain from modification.
+- **RWR-12a:** Users must be able to configure each waterfall independently.
+- **RWR-12b:** Users must be able to select the number of waterfall steps, from one to the maximum permitted by the terrain elevation difference.
+- **RWR-12c:** Users must be able to configure the width of intermediate pools between drops.
+- **RWR-12d:** Users must be able to enable or disable **Naturalize Waterfall**, producing irregular, natural-looking waterfall edges instead of uniformly straight drops.
+- **RWR-12e:** Waterfall arrangements must adapt to available terrain while preserving the positions and horizontal offsets of connected waterways and accommodating different widths.
+- **RWR-12f:** **Add Waterfall Churn** must be available as a setting on the main River page and enabled by default.
+- **RWR-12g:** When churn is enabled, taller waterfall drops must receive more churn than shorter drops.
 
-**UI-03 — Safe editing.** Provide a way to reverse completed terrain and water generation, distinct from editing the pre-generation selection.
+### RWR-13 — Visual Effects and Landscaping
 
-**UI-04 — Reproducibility.** Users can save and reload construction selections and relevant settings, and override loaded settings before generation.
+- **RWR-13a:** Water Wizard must offer visual effects and optional landscaping that create natural-looking waterfall environments.
+- **RWR-13b:** Supported waterfall visual effects should include:
+  - ◦ **Falling Water:** Visible water descending between waterfall elevations.
+  - ◦ **Waterfall Churn:** Turbulent, foaming water at waterfall drops.
+  - ◦ **Waterfall Mist:** Spray or mist generated by falling water.
+- **RWR-13c:** Supported waterfall landscaping options should include:
+  - ◦ **Rocks and Boulders:** Natural-looking formations around drops and pools.
+  - ◦ **Vegetation:** Trees, shrubs, and other suitable plants.
+  - ◦ **Rocky Cliffs:** Decorative features enhancing steep terrain and waterfall edges.
+- **RWR-13d:** Supported river landscaping options should include:
+  - ◦ **Lush Vegetation:** Trees, shrubs, and plants appropriate to river environments.
+  - ◦ **Rocky Shore:** Rocks and boulders along shorelines.
+  - ◦ **Pathways and Walls:** Constructed waterfront features, including riverwalks.
+  - ◦ **Sandy Shore:** Sand and beach-like decoration at the water's edge.
+  - ◦ **Cliffs:** Rocky scenery and decoration for steep riverbanks.
+- **RWR-13e:** Visual effects must adapt to the waterfall's dimensions and configuration.
+- **RWR-13f:** Users must be able to control optional effects and enable or disable landscaping independently of terrain and water construction.
+- **RWR-13g:** Landscaping must respect the selected construction area and existing landscape features.
 
-**UI-05 — Diagnostics.** Provide accessible, nonintrusive operational feedback and useful performance summaries without overwhelming the user with routine tile-by-tile logging.
+### RWR-14 — Landscape Styles and Object Selection
 
-## 7. Relationship to development work
+- **RWR-14a:** Water Wizard must provide predefined landscape styles selectable for river and waterfall construction.
+- **RWR-14b:** Water Wizard must use available OpenRCT2 construction and decoration capabilities to achieve the selected landscape style, including:
+  - ◦ Scenery objects.
+  - ◦ Ride track pieces.
+  - ◦ Terrain surfaces and tile colors.
+  - ◦ Other suitable objects and visual effects.
+- **RWR-14c:** Water Wizard will use Fidwell/DKSO objects when available.
+- **RWR-14d:** When preferred objects are unavailable, Water Wizard must select the best available alternatives.
+- **RWR-14e:** Water Wizard requires OpenRCT2's `disableSupportLimits` setting to be enabled and must automatically enable it if not already set.
+- **RWR-14f:** Users must be able to enable or disable optional landscaping independently of terrain and water construction.
 
-These IDs describe product outcomes, not work items. GitHub Issues should reference applicable IDs and contain implementation details, acceptance criteria, test evidence, and workflow status. Updating a Kanban card does not require changing this document.
+### RWR-15 — Scenery Placement and Reliability
+
+- **RWR-15a:** Water Wizard must place scenery and decorative objects in accordance with the selected landscape style.
+- **RWR-15b:** If an object cannot be placed successfully, Water Wizard must:
+  - ◦ Attempt to use a suitable alternative when available.
+  - ◦ Inform the user of any placement failures.
+  - ◦ Allow the user to undo the construction operation.
+- **RWR-15c:** Scenery placement must not compromise underlying terrain or water construction.
+
+### RWR-16 — Unified User Interface
+
+- **RWR-16a:** Water Wizard must provide a consistent, integrated interface for river and waterfall construction.
+- **RWR-16b:** The main interface must provide access to:
+  - ◦ River selection and construction settings.
+  - ◦ Waterfall settings.
+  - ◦ Construction controls and progress information.
+  - ◦ **About Water Wizard**, including version, release date, GitHub repository, author, and other relevant product information.
+- **RWR-16c:** Individual waterfalls must be configurable through their own pop-up windows, as specified in RWR-11.
+- **RWR-16d:** Moving between interface views must preserve selections, settings, and window positions.
+
+## 4. Documentation and Development Boundaries
+
+- These requirements describe desired product behavior, not implementation status or development tasks.
+- GitHub Issues and the project board will track implementation and status after approval.
+- Developer diagnostics, detailed performance measurements, Save/Load Test Case, and related test tools belong in `TESTING_REQUIREMENTS.md`, not this product document.
+- Requirement identifiers should remain stable after publication; retired identifiers should not be reused for unrelated requirements.
