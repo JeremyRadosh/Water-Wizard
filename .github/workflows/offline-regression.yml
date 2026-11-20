@@ -1,0 +1,31 @@
+name: Offline regression checks
+on:
+  push:
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - '.github/workflows/offline-regression.yml'
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - '.github/workflows/offline-regression.yml'
+  workflow_dispatch:
+jobs:
+  offline-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: JavaScript syntax
+        run: node --check src/river-waterfall-builder.js
+      - name: Geometry regression
+        run: node tests/harness/rwb_geometry_tests.js src/river-waterfall-builder.js
+      - name: Straight waterfall planner regression
+        run: node tests/harness/rwb_waterfall_tests.js src/river-waterfall-builder.js
+      - name: Routed waterfall planner regression
+        run: node tests/harness/rwb_routed_tests.js src/river-waterfall-builder.js
+      - name: Full-mouth topology regression
+        run: node tests/harness/rwb_topology_tests.js src/river-waterfall-builder.js
