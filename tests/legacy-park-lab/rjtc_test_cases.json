@@ -1,0 +1,521 @@
+{
+  "format": 1,
+  "cases": {
+    "RJTC01": {
+      "savedName": "Test Case RJ 01",
+      "zone": [
+        43,
+        78,
+        77,
+        106
+      ],
+      "targetWaterComponents": {
+        "18": 1
+      },
+      "case": {
+        "format": 1,
+        "mapWidth": 150,
+        "mapHeight": 150,
+        "points": [
+          [
+            33,
+            80
+          ],
+          [
+            34,
+            80
+          ],
+          [
+            35,
+            80
+          ],
+          [
+            36,
+            80
+          ],
+          [
+            37,
+            80
+          ],
+          [
+            38,
+            80
+          ],
+          [
+            38,
+            81
+          ],
+          [
+            39,
+            80
+          ],
+          [
+            40,
+            81
+          ],
+          [
+            41,
+            81
+          ],
+          [
+            42,
+            81
+          ],
+          [
+            43,
+            82
+          ],
+          [
+            44,
+            82
+          ],
+          [
+            45,
+            83
+          ],
+          [
+            46,
+            83
+          ],
+          [
+            47,
+            84
+          ],
+          [
+            48,
+            85
+          ],
+          [
+            49,
+            86
+          ],
+          [
+            50,
+            86
+          ],
+          [
+            51,
+            87
+          ],
+          [
+            51,
+            88
+          ],
+          [
+            52,
+            88
+          ],
+          [
+            53,
+            88
+          ],
+          [
+            53,
+            89
+          ],
+          [
+            54,
+            89
+          ],
+          [
+            54,
+            90
+          ],
+          [
+            55,
+            90
+          ],
+          [
+            56,
+            91
+          ],
+          [
+            57,
+            91
+          ],
+          [
+            57,
+            92
+          ],
+          [
+            58,
+            92
+          ],
+          [
+            58,
+            93
+          ],
+          [
+            59,
+            93
+          ],
+          [
+            59,
+            94
+          ],
+          [
+            60,
+            94
+          ],
+          [
+            61,
+            94
+          ],
+          [
+            61,
+            95
+          ],
+          [
+            62,
+            95
+          ],
+          [
+            63,
+            95
+          ],
+          [
+            64,
+            96
+          ],
+          [
+            65,
+            96
+          ],
+          [
+            66,
+            96
+          ],
+          [
+            67,
+            97
+          ],
+          [
+            68,
+            97
+          ],
+          [
+            69,
+            98
+          ],
+          [
+            70,
+            98
+          ],
+          [
+            71,
+            98
+          ],
+          [
+            72,
+            98
+          ],
+          [
+            73,
+            98
+          ],
+          [
+            74,
+            98
+          ],
+          [
+            75,
+            98
+          ],
+          [
+            76,
+            98
+          ],
+          [
+            76,
+            99
+          ],
+          [
+            77,
+            99
+          ],
+          [
+            78,
+            99
+          ]
+        ],
+        "strokeStarts": [
+          0
+        ],
+        "riverWidth": 2,
+        "riverDepth": 3,
+        "waterLevel": 2,
+        "generateWater": true,
+        "selectedBankType": "gentle_slope",
+        "landscapingOptions": {
+          "lushVegetation": false,
+          "rockyShore": false,
+          "pathwaysWalls": false,
+          "sandyShore": false,
+          "cliffs": false
+        },
+        "waterfallSettings": []
+      }
+    },
+    "RJTC02": {
+      "savedName": "Test Case RJ 02",
+      "zone": [
+        42,
+        59,
+        64,
+        79
+      ],
+      "targetWaterComponents": {
+        "17": 1,
+        "18": 1
+      },
+      "case": {
+        "format": 1,
+        "mapWidth": 150,
+        "mapHeight": 150,
+        "points": [
+          [
+            38,
+            73
+          ],
+          [
+            39,
+            73
+          ],
+          [
+            39,
+            72
+          ],
+          [
+            40,
+            72
+          ],
+          [
+            41,
+            72
+          ],
+          [
+            41,
+            71
+          ],
+          [
+            42,
+            71
+          ],
+          [
+            43,
+            71
+          ],
+          [
+            44,
+            71
+          ],
+          [
+            44,
+            70
+          ],
+          [
+            45,
+            70
+          ],
+          [
+            46,
+            70
+          ],
+          [
+            47,
+            70
+          ],
+          [
+            47,
+            69
+          ],
+          [
+            48,
+            69
+          ],
+          [
+            48,
+            68
+          ],
+          [
+            49,
+            68
+          ],
+          [
+            49,
+            67
+          ],
+          [
+            50,
+            67
+          ],
+          [
+            51,
+            67
+          ],
+          [
+            52,
+            67
+          ],
+          [
+            53,
+            67
+          ],
+          [
+            53,
+            66
+          ],
+          [
+            54,
+            66
+          ],
+          [
+            55,
+            66
+          ],
+          [
+            56,
+            66
+          ],
+          [
+            57,
+            66
+          ],
+          [
+            57,
+            65
+          ],
+          [
+            58,
+            65
+          ],
+          [
+            58,
+            64
+          ],
+          [
+            59,
+            64
+          ],
+          [
+            60,
+            64
+          ],
+          [
+            60,
+            63
+          ],
+          [
+            61,
+            63
+          ],
+          [
+            62,
+            63
+          ],
+          [
+            63,
+            63
+          ],
+          [
+            63,
+            62
+          ],
+          [
+            64,
+            62
+          ]
+        ],
+        "strokeStarts": [
+          0
+        ],
+        "riverWidth": 2,
+        "riverDepth": 3,
+        "waterLevel": 2,
+        "generateWater": true,
+        "selectedBankType": "gentle_slope",
+        "landscapingOptions": {
+          "lushVegetation": false,
+          "rockyShore": false,
+          "pathwaysWalls": false,
+          "sandyShore": false,
+          "cliffs": false
+        },
+        "waterfallSettings": [
+          {
+            "id": "304|288|x|56|63|73|60|63|65",
+            "upperZ": 304,
+            "lowerZ": 288,
+            "steps": 0,
+            "poolExtra": 0,
+            "state": "built"
+          }
+        ]
+      }
+    },
+    "RJTC03": {
+      "savedName": "RJTC03",
+      "zone": [
+        16,
+        9,
+        38,
+        31
+      ],
+      "targetWaterComponents": {
+        "17": 1
+      },
+      "case": {
+        "format": 1,
+        "mapWidth": 150,
+        "mapHeight": 150,
+        "points": [
+          [
+            26,
+            19
+          ],
+          [
+            27,
+            19
+          ],
+          [
+            28,
+            19
+          ],
+          [
+            28,
+            20
+          ],
+          [
+            27,
+            20
+          ],
+          [
+            27,
+            21
+          ],
+          [
+            26,
+            21
+          ]
+        ],
+        "strokeStarts": [
+          0
+        ],
+        "riverWidth": 10,
+        "riverDepth": 4,
+        "waterLevel": 3,
+        "generateWater": true,
+        "selectedBankType": "gentle_slope",
+        "landscapingOptions": {
+          "lushVegetation": false,
+          "rockyShore": false,
+          "pathwaysWalls": false,
+          "sandyShore": false,
+          "cliffs": false
+        },
+        "waterfallSettings": []
+      }
+    }
+  },
+  "notes": "zones bound observed construction areas for the supplied baseline/results parks; adjust if later plans expand outside them"
+}
