@@ -7116,7 +7116,14 @@ function waterfallChurnSubmergeTile(x,y,waterZ){
                 if(score<bestScore){best=profile;bestScore=score;}
             }
         }
-        if(!best)return false;
+        if(!best){
+            // Shoreline correction must not suppress churn on a wet lip tile.
+            // Keep the neighbor intact when no legal local slope exists;
+            // the submerged center still removes the visible half-land tile.
+            log("CHURN NEIGHBOR UNCHANGED "+t.x+","+t.y+
+                " (no safe corner profile)");
+            continue;
+        }
         t.profile=best;
     }
     var changed=[];
@@ -7308,7 +7315,7 @@ function waterfallChurnAtBase(plan,candidate,done){
         var lip=actualLip[ti],cardinalLip=0;
         for(var di=0;di<4;di++)
             if(actualLipKeys[(lip.x+dirs[di][0])+","+(lip.y+dirs[di][1])])cardinalLip++;
-        if(cardinalLip>1)continue;
+        // Include both terminal ends, including diagonally connected corner gaps.
         for(var di=0;di<4;di++){
             var x=lip.x+dirs[di][0],y=lip.y+dirs[di][1],k=x+","+y;
             if(positions[k]||!isInsideMap(x,y))continue;
@@ -7321,7 +7328,9 @@ function waterfallChurnAtBase(plan,candidate,done){
                 var near=getSurface(x+dx,y+dy);
                 if(near&&near.waterHeight>surf.waterHeight)higher=true;
             }
-            if(!diagonalCorner||!higher)continue;
+            if(!higher)continue;
+            // A neighboring lip tile is sufficient; corner-fill adjacency is
+            // a preference, not a prerequisite for an end-cap churn tile.
             var p={x:x,y:y,waterZ:lip.waterZ,
                 votes:lip.votes.slice(),edges:[],dropHeight:lip.dropHeight||0,
                 terminalNotch:true};
@@ -7332,7 +7341,7 @@ function waterfallChurnAtBase(plan,candidate,done){
     terminalCandidates.sort(function(a,b){return a.lip.x-b.lip.x||a.lip.y-b.lip.y||a.p.x-b.p.x||a.p.y-b.p.y;});
     for(var ci=0;ci<terminalCandidates.length;ci++){
         var t=terminalCandidates[ci],lk=t.lip.x+","+t.lip.y;
-        if(terminalUsed[lk]||positions[t.key])continue;
+        if(positions[t.key])continue;
         terminalUsed[lk]=true;
         positions[t.key]=t.p;ordered.push(t.p);terminalAdds++;
         log("CHURN TERMINAL NOTCH candidate "+t.key+" waterZ="+t.p.waterZ);
