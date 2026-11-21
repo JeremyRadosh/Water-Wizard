@@ -2,24 +2,12 @@
 
 var PLUGIN_NAME = "River & Waterfall Builder";
 var PLUGIN_VERSION = "0.9068";
-var WATERFALL_UI = { select:"Select Area", validate:"Validate Selection", build:"Build Waterfall", title:"Build Waterfall" };
 var WATERFALL_SCENERY_HEIGHT = 32;
-var waterfallAnalysisReport = "No waterfall analysis yet.";
 var waterfallConstructionReport = "No waterfall construction attempted yet.";
-var waterfallLogPage = 0;
 var WINDOW_CLASS = "river-waterfall-builder";
 var TOOL_ID = "river-waterfall-builder-draw";
-var WATERFALL_TOOL_ID = "river-waterfall-builder-waterfall-select";
 var activeTab = "river";
 var pendingWindowPosition = null;
-var waterfallLinePoints = [];
-var waterfallBrushSize = 3;
-var steppedConfiguration = null;
-var steppedPreviewMode = "guide";
-var steppedPreviewTiles = {drops:[],pools:[]};
-var isSelectingWaterfall = false;
-var waterfallDragActive = false;
-var lastWaterfallDragCoords = null;
 var TILE_SIZE = 32;
 var TERRAIN_BASE_STEP_Z = 8;
 var WATER_SURFACE_STEP_Z = 16;
@@ -69,7 +57,7 @@ function saveUserSettings(){
     try{
         var prefs={format:1,riverWidth:riverWidth,riverDepth:riverDepth,
             waterLevel:waterLevel,generateWater:true,
-            selectedBankType:selectedBankType,waterfallBrushSize:waterfallBrushSize,
+            selectedBankType:selectedBankType,
             landscapingOptions:JSON.parse(JSON.stringify(landscapingOptions))};
         context.sharedStorage.set(USER_SETTINGS_KEY,prefs);
         statusText="Settings saved. They will load when the plugin starts.";
@@ -87,7 +75,6 @@ function loadUserSettings(){
         else waterLevel=Math.min(waterLevel,riverDepth);
         generateWater=true; // River construction always includes water.
         if(BANK_TYPES.indexOf(p.selectedBankType)>=0)selectedBankType=p.selectedBankType;
-        if(Number.isInteger(p.waterfallBrushSize)&&p.waterfallBrushSize>=1&&p.waterfallBrushSize<=3)waterfallBrushSize=p.waterfallBrushSize;
         if(p.landscapingOptions&&typeof p.landscapingOptions==="object"){
             for(var k in landscapingOptions)if(Object.prototype.hasOwnProperty.call(landscapingOptions,k)&&
                 typeof p.landscapingOptions[k]==="boolean")landscapingOptions[k]=p.landscapingOptions[k];
@@ -159,16 +146,6 @@ function riverSaveLogSnapshot(){
         refreshWindow();
     }
 }
-function waterfallShowLogPage(){
-    var whole=getDiagnosticText(), pageSize=18000;
-    var pages=Math.max(1,Math.ceil(whole.length/pageSize));
-    waterfallLogPage=Math.max(0,Math.min(waterfallLogPage,pages-1));
-    showDiagnosticText("Full Diagnostic Log (part "+(waterfallLogPage+1)+" of "+pages+")",
-        whole.slice(waterfallLogPage*pageSize,(waterfallLogPage+1)*pageSize));
-}
-function waterfallNextLogPage(){waterfallLogPage++;waterfallShowLogPage();}
-function waterfallPreviousLogPage(){waterfallLogPage--;waterfallShowLogPage();}
-function waterfallShowConstructionReport(){showDiagnosticText("Waterfall Construction Report",waterfallConstructionReport);}
 function showDiagnosticText(title, value) {
     if (!value) value = "No error has been recorded yet.";
     ui.showTextInput({
@@ -12627,19 +12604,13 @@ function monitorWindowClose() {
 
     windowWasOpen = false;
     riverPoints = [];
-    waterfallLinePoints = [];
     isDrawing = false;
     dragActive = false;
-    isSelectingWaterfall = false;
-    waterfallDragActive = false;
     lastValidDragMapCoords = null;
-    lastWaterfallDragCoords = null;
 
-    if (ui.tool && (ui.tool.id === TOOL_ID || ui.tool.id === WATERFALL_TOOL_ID)) {
+    if (ui.tool && ui.tool.id === TOOL_ID) {
         try { ui.tool.cancel(); } catch (err) { log("Could not cancel active map tool after window close: " + err); }
     }
-    isSelectingWaterfall = false;
-    waterfallDragActive = false;
     restoreOriginalTileSelection();
     if(rwbTC05PartialSessionV09036){
         try{
