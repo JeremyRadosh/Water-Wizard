@@ -41,6 +41,7 @@ const mask=run('waterfallGetAuthorizedFootprint()');
 assert.equal(painted.length,157,'canonical TC07 painted route changed');
 assert.equal(sections.sections.length,4,'canonical TC07 flat sections changed');
 assert.equal(lakes.length,2,'TC07 should touch exactly two original waterbodies');
+sandbox.__empty=[];
 assert.equal(run('rwbAdaptiveGradientJoinPlanV09071(__empty,__empty,{},[])'),null);
 Object.assign(sandbox,{__empty:[],__sections:sections.sections,__lakes:lakes,
     __mask:mask,__painted:painted});
