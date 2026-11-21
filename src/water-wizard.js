@@ -5824,8 +5824,19 @@ function waterfallPlanCandidate(candidate){
             var stage=plan.stages.filter(function(st){return st.type==='drop'&&st.index===row.stageIndex+1;})[0];
             if(!stage)return;
             var waterZ=stage.fromZ+waterOffsetForEdges;
+            // Use the final authorized cross-section, not the wider pre-clip
+            // footprint. Otherwise a candidate can score well and then lose
+            // bank-edge cells during waterfallClipStraightPlan().
+            var allowed=waterfallGetWaterCorridor(),cross=[];
+            row.tiles.forEach(function(pt){
+                if(allowed[pt.x+','+pt.y]&&riverIsOwnedTile(pt.x,pt.y))
+                    cross.push(axis==='x'?pt.y:pt.x);
+            });
+            if(!cross.length){risk+=1000;return;}
+            var left=Math.min.apply(null,cross),right=Math.max.apply(null,cross);
+            if(cross.length!==right-left+1)risk+=1000;
             for(var side=-1;side<=1;side+=2){
-                var across=side<0?row.left-1:row.right+1;
+                var across=side<0?left-1:right+1;
                 for(var alongOffset=0;alongOffset<=1;alongOffset++){
                     var along=row.along+sign*alongOffset;
                     var x=axis==='x'?along:across,y=axis==='x'?across:along;
