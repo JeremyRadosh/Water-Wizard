@@ -5843,10 +5843,16 @@ function waterfallPlanCandidate(candidate){
                     var surface=getSurface(x,y);
                     if(!surface){risk+=100;continue;}
                     if(surface.waterHeight>=waterZ)continue;
-                    // baseHeight is the lowest corner. A raised corner cannot
-                    // conceal a gap at the shared water/bank edge.
-                    var lowCornerZ=surface.baseHeight*TERRAIN_BASE_STEP_Z;
-                    if(lowCornerZ<waterZ)risk+=1+(waterZ-lowCornerZ)/WATER_SURFACE_STEP_Z;
+                    // Inspect the two corners on the edge facing the water,
+                    // rather than the tile's lowest corner (which may be on
+                    // the far side of a perfectly adequate sloping bank).
+                    var edgeBits=axis==='x'?(side<0?[4,8]:[1,2]):
+                        (side<0?[2,4]:[1,8]);
+                    var slope=surface.slope||0,base=surface.baseHeight*TERRAIN_BASE_STEP_Z;
+                    var a=base+((slope&edgeBits[0])?2*TERRAIN_BASE_STEP_Z:0);
+                    var b=base+((slope&edgeBits[1])?2*TERRAIN_BASE_STEP_Z:0);
+                    var edgeZ=Math.min(a,b);
+                    if(edgeZ<waterZ)risk+=1+(waterZ-edgeZ)/WATER_SURFACE_STEP_Z;
                 }
             }
         });
