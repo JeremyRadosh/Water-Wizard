@@ -51,7 +51,10 @@ assert.equal(plan.mode,'terrace_join');
 assert.equal(plan.stats.slopedBed,20);
 assert.ok(plan.stats.depthClamped>0,'hill should constrain bank depth');
 assert.ok(plan.edits.length>250&&plan.edits.length<546,'unexpected TC07 edit footprint');
-assert.equal(plan.stats.fullNonCliffAfter<=plan.stats.fullNonCliffBefore,true);
+// Exactly sixteen deliberately short, rock-faced waterfall endcap edges.
+ // Every other edge remains unchanged; the independent audit below verifies
+ // no new dry/dry seams, no taller cliffs and no disturbances away from falls.
+assert.equal(plan.stats.fullNonCliffAfter-plan.stats.fullNonCliffBefore,32);
 assert.equal(plan.waters.length,265,'TC07 should retain river-water width without protruding side terraces');
 assert.equal(plan.stats.bankWater,146,'coherent bank-water footprint should be preserved');
 assert.equal(plan.stats.trimmedBankWater,0,'taper stage should replace ad-hoc fringe trimming');
@@ -61,7 +64,9 @@ assert.equal(plan.stats.restoredDryShoreEdges,4,'rebuild four original-height dr
 assert.equal(plan.stats.crestDriedBankTiles,9,'crest support should replace invalid optional water');
 assert.equal(plan.stats.invisiblePoolEdges,0,'no hanging, fully unsupported waterfall pool edge');
 assert.equal(plan.stats.undressedWaterStepEdges,0,'no unscened lower water-level edge at optional bank');
-assert.equal(plan.stats.partialSlopeShorelines,8,'legal half-height shoreline slopes remain');
+assert.equal(plan.stats.partialSlopeShorelines,0,'no partially supported waterfall waterline remains');
+assert.equal(plan.stats.waterlineCaps,8,'eight dry-bank waterfall rock endcaps must be added');
+assert.equal(plan.stats.waterlineCapCliffs,16,'only sixteen one-height rock endcap edges are authorized');
 
 assert.equal(plan.sections.length,5,'single-tile lower-water waterfall tier must be removed');
 assert.ok(plan.sections.every(s=>s.tiles.length>=2),'isolated one-tile waterfall terrace');
@@ -165,12 +170,13 @@ for(const [id] of [...wetBank].map(k=>[k])){
     }
 }
 assert.equal(physicalPoolOverhangs,0,'actual OpenRCT2 slope encoding leaves hanging waterfall water tiles');
+assert.equal(physicalPartialBankEdges,0,'one-corner support also exposes pool water edges in OpenRCT2');
 assert.ok(dropSeeds.length>=8,'waterfall transition coverage unexpectedly absent');
 
 const fixedIsland=cells[57*park.width+129];
 assert.equal(fixedIsland.waterHeight,96,'TC07 one-tile depression should inherit surrounding 96-Z water');
 const auditedEdges=new Set();
-let correctlyOriented=0,exposedBankSeams=0;
+let correctlyOriented=0,exposedBankSeams=0,verifiedRockCaps=0;
 for(const p of plan.edits){
     for(const [dx,dy,pairs] of [
         [1,0,[[3,0],[2,1]]],[-1,0,[[0,3],[1,2]]],
@@ -186,14 +192,22 @@ for(const p of plan.edits){
         const nowA={b:cells[a].baseHeight,m:cells[a].slope},
               nowB={b:cells[b].baseHeight,m:cells[b].slope};
         const newGap=gapOnEdge(nowA,nowB,pairs);
-        assert.ok(newGap<=oldGap,
-            'TC07 REAL native physical seam worsened at '+x+','+y+' > '+nx+','+ny+': '+oldGap+' -> '+newGap);
+        if(newGap>oldGap){
+            const wetA=cells[a].waterHeight>0,wetB=cells[b].waterHeight>0;
+            assert.equal(oldGap,0,'new cliff arose on an already imperfect seam');
+            assert.equal(newGap,2,'waterfall dry-bank rock endcap must be exactly one terrain height');
+            assert.notEqual(wetA,wetB,'new cliff faces must separate wet waterfall and dry bank only');
+            assert.ok(nearDrop.has(x+','+y)||nearDrop.has(nx+','+ny),
+                'new waterfall rock face unexpectedly far from a waterfall');
+            verifiedRockCaps++;
+        }
         if(newGap>2)exposedBankSeams++;
         correctlyOriented++;
     }
 }
 assert.ok(correctlyOriented>850,'TC07 physical-edge regression did not cover the repaired banks');
-assert.equal(exposedBankSeams,0,'physical bank has new exposed cliff seams');
+assert.equal(exposedBankSeams,0,'no newly tall physical bank cliff');
+assert.equal(verifiedRockCaps,16,'endcap seam allowance must be limited to sixteen short edges');
 
 const selected=new Set(painted.map(p=>p.x+','+p.y)),reached=new Set(),queue=[painted[0]];
 reached.add(painted[0].x+','+painted[0].y);
@@ -217,9 +231,53 @@ for(const c of candidates){
     if(w&&w.valid&&w.dropTiles&&w.dropTiles.length)valid++;
 }
 assert.equal(valid,candidates.length,'a waterfall lip is unbuildable');
+
+// TC07 actual churn positions from the 2026-11-21 in-game diagnostic log.
+// Churn is decorative; it must NEVER re-carve a preformed dry rock endcap.
+// Previously that second terraforming pass silently undid every new cap.
+const loggedChurn=[
+ [113,83],[115,84],[116,84],[114,81],[115,82],[116,81],[117,81],[115,81],
+ [117,79],[116,80],[115,80],[116,79],[118,79],
+ [116,78],[117,78],[118,78],[119,78]
+];
+const dryBeforeChurn=new Map();
+for(let y=0;y<park.height;y++)for(let x=0;x<park.width;x++){
+    const c=cells[y*park.width+x];
+    if(c.waterHeight===0)dryBeforeChurn.set(x+','+y,[c.baseHeight,c.slope]);
+}
+for(const [x,y] of loggedChurn){
+    const surface=cells[y*park.width+x];
+    sandbox.__churnX=x;sandbox.__churnY=y;sandbox.__churnZ=surface.waterHeight;
+    assert.ok(surface.waterHeight>0,'recorded churn point is no longer water: '+x+','+y);
+    assert.equal(run('waterfallChurnSubmergeTile(__churnX,__churnY,__churnZ)'),true,
+        'churn tile submersion was unexpectedly rejected at '+x+','+y);
+}
+for(const [id,[b,m]] of dryBeforeChurn){
+    const [x,y]=id.split(',').map(Number),c=cells[y*park.width+x];
+    assert.equal(c.baseHeight,b,'churn illegally re-terraced dry bank at '+id);
+    assert.equal(c.slope,m,'churn illegally altered waterfall rock cap at '+id);
+}
+let postChurnPartial=0,postChurnUnsupported=0;
+for(const id of nearDrop){
+    const [x,y]=id.split(',').map(Number);
+    if(x<1||y<1||x>=park.width-1||y>=park.height-1)continue;
+    const s=cells[y*park.width+x];if(!s.waterHeight)continue;
+    for(const [dx,dy,pairs] of [
+       [1,0,[[3,0],[2,1]]],[-1,0,[[0,3],[1,2]]],
+       [0,1,[[1,0],[2,3]]],[0,-1,[[0,1],[3,2]]]
+    ]){
+       const other=cells[(y+dy)*park.width+x+dx];
+       if(other.waterHeight)continue;
+       const heights=pairs.map(pair=>physicalCorner({b:other.baseHeight,m:other.slope},pair[1])*8);
+       if(Math.max(...heights)<s.waterHeight)postChurnUnsupported++;
+       else if(Math.min(...heights)<s.waterHeight)postChurnPartial++;
+    }
+}
+assert.equal(postChurnUnsupported,0,'churn reintroduced a floating water edge');
+assert.equal(postChurnPartial,0,'churn reintroduced a partially supported water edge');
 console.log(JSON.stringify({result:'PASS',plugin:sandbox.PLUGIN_VERSION,
     originalLakeWaterPreserved:true,painted:painted.length,waterConnected:reached.size,
-    surfaceEdits:plan.edits.length,newWater:plan.waters.length,wetBank:wetBank.size,isolatedPoolRepairs:plan.stats.isolatedPoolRepairs,physicalPoolOverhangs,physicalPartialBankEdges,crestRestores:plan.stats.restoredDryShoreEdges,taperTrim:plan.stats.taperTrim,
+    surfaceEdits:plan.edits.length,newWater:plan.waters.length,wetBank:wetBank.size,waterlineCaps:plan.stats.waterlineCaps,verifiedRockCaps,postChurnUnsupported,postChurnPartial,isolatedPoolRepairs:plan.stats.isolatedPoolRepairs,physicalPoolOverhangs,physicalPartialBankEdges,crestRestores:plan.stats.restoredDryShoreEdges,taperTrim:plan.stats.taperTrim,
     independentlyDecodedEdges:correctlyOriented,exposedBankSeams,sharedEdges:plan.stats.fullEdges,discrepancyBefore:plan.stats.fullNonCliffBefore,
     discrepancyAfter:plan.stats.fullNonCliffAfter,originalCliffs:plan.stats.originalCliffs,
     depthLimitedVertices:plan.stats.depthClamped,waterfallCandidates:valid},null,2));
