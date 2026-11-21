@@ -5804,13 +5804,20 @@ function waterfallPlanCandidate(candidate){
         for(var j=0;j<steps-1;j++){
             pos+=1+base+(j<extra?1:0);positions.push(pos);
         }
-        var variants=[];
-        for(var k=1;k<positions.length;k++)for(var shift=-2;shift<=2;shift++){
-            if(!shift)continue;
-            var copy=positions.slice();copy[k]+=shift;
-            if(copy[k]<=copy[k-1]+1||copy[k]>innerRows||
-                (k+1<copy.length&&copy[k]>=copy[k+1]-1))continue;
-            variants.push(copy);
+        // Every drop, including the first, may need to move downstream.
+        // Evaluate complete sequences rather than freezing the first at row 1.
+        var variants=[],seen={};
+        function add(rows){
+            if(rows[0]<1||rows[rows.length-1]>innerRows)return;
+            for(var k=1;k<rows.length;k++)if(rows[k]<=rows[k-1]+1)return;
+            var key=rows.join(',');if(seen[key])return;
+            seen[key]=true;variants.push(rows);
+        }
+        for(var shift=0;shift<=Math.min(innerRows-positions[positions.length-1],8);shift++)
+            add(positions.map(function(p){return p+shift;}));
+        for(var k=0;k<positions.length;k++)for(var delta=-3;delta<=3;delta++){
+            if(!delta)continue;
+            var copy=positions.slice();copy[k]+=delta;add(copy);
         }
         return variants;
     }
@@ -5878,22 +5885,34 @@ function waterfallPlanCandidate(candidate){
             if(bestDropRisk>0)result.warnings.push('No fully bank-contained singular drop row found (minimum exposure '+bestDropRisk.toFixed(1)+'); waterfall placement requires bank correction.');
         }
         if(result&&n>1){
-            var initialRisk=poolEdgeExposure(result),bestRisk=initialRisk.risk;
+            // Never optimize pools in isolation: a lower pool-edge score can
+            // move the falling face into an exposed bank. Evaluate both.
+            var initialPoolRisk=poolEdgeExposure(result).risk;
+            var initialFaceRisk=dropBankExposure(result);
+            var bestPoolRisk=initialPoolRisk,bestFaceRisk=initialFaceRisk;
             var alternatives=candidateDropRows(n);
             for(var ai=0;ai<alternatives.length;ai++){
                 var alternate=makePlan(n,alternatives[ai]);
                 if(!alternate)continue;
-                var risk=poolEdgeExposure(alternate);
-                var shortCount=alternate.stages.filter(function(st){return st.type==='pool'&&st.rows<2;}).length;
-                var baselineShort=result.stages.filter(function(st){return st.type==='pool'&&st.rows<2;}).length;
-                if(risk.risk+shortCount*0.15<bestRisk+baselineShort*0.15-0.01){
-                    result=alternate;bestRisk=risk.risk;
+                var faceRisk=dropBankExposure(alternate);
+                var poolRisk=poolEdgeExposure(alternate).risk;
+                // Prefer fully bank-contained faces first; then minimize
+                // remaining exposure. Favor downstream placement on ties.
+                var score=faceRisk*100+poolRisk;
+                var bestScore=bestFaceRisk*100+bestPoolRisk;
+                var later=alternate.rows.filter(function(r){return r.type==='drop';})[0].index>
+                    result.rows.filter(function(r){return r.type==='drop';})[0].index;
+                if(score<bestScore-0.01||(Math.abs(score-bestScore)<0.01&&later)){
+                    result=alternate;bestFaceRisk=faceRisk;bestPoolRisk=poolRisk;
                 }
             }
-            if(bestRisk<initialRisk.risk-0.01){
-                result.warnings.push('Pool-edge placement optimization reduced exposed-bank risk from '+initialRisk.risk.toFixed(1)+' to '+bestRisk.toFixed(1)+'; drop positions='+result.rows.filter(function(r){return r.type==='drop';}).map(function(r){return r.index;}).join(','));
+            if(bestFaceRisk<initialFaceRisk-0.01||bestPoolRisk<initialPoolRisk-0.01){
+                result.warnings.push('BANK-CONSTRAINED STEPPED DROPS: face exposure '+initialFaceRisk.toFixed(1)+
+                    ' -> '+bestFaceRisk.toFixed(1)+', pool exposure '+initialPoolRisk.toFixed(1)+' -> '+bestPoolRisk.toFixed(1)+
+                    '; drop positions='+result.rows.filter(function(r){return r.type==='drop';}).map(function(r){return r.index;}).join(','));
             }
-            if(bestRisk>0)result.warnings.push('Some pool banks remain below planned water; inspect terrain edges.');
+            if(bestFaceRisk>0||bestPoolRisk>0)result.warnings.push('Waterfall bank containment incomplete: face risk '+bestFaceRisk.toFixed(1)+
+                ', pool risk '+bestPoolRisk.toFixed(1)+'.');
         }
         if(result){if(n!==requested)result.warnings.push('Reduced from '+requested+' to '+n+' drops to maintain connected, nonempty pools.');break;}
     }
