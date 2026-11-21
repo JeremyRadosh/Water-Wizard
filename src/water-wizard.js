@@ -4968,12 +4968,21 @@ function waterfallPlanTopologicalCandidate(candidate){
         if(dU[id]!==undefined&&dL[id]!==undefined)shortest=Math.min(shortest,dU[id]+dL[id]-1);
     });
     if(!isFinite(shortest))return invalid('No four-neighbour dry corridor connects BOTH river mouths WITHIN the selected river footprint. No expansion permitted.');
-    var slack=Math.max(4,radius+2),channel={},channelCells=[];
+    // The selected footprint is an authorization boundary, not an excavation
+    // request. Only shortest-path cells and their immediate alternatives may
+    // be carved; broad distance slack previously excavated entire hillsides.
+    var slack=1,channel={},channelCells=[];
     cells.forEach(function(pt){var id=key(pt.x,pt.y);
         if(dU[id]===undefined||dL[id]===undefined)return;
         if(dU[id]+dL[id]-1>shortest+slack)return;
         channel[id]=pt;channelCells.push(pt);
     });
+    // A valid waterfall must remain a corridor, not a basin spanning the
+    // selection. Reject broad plans before generating any terrain actions.
+    var corridorWidth=Math.max(3,Math.min(12,g.upperMouth.width,g.lowerMouth.width));
+    var excavationBudget=(shortest+1)*(corridorWidth+2);
+    if(channelCells.length>excavationBudget)return invalid('Crossing corridor would excavate '+
+        channelCells.length+' tiles (limit '+excavationBudget+'). No terrain changed.');
     var mouthsU={},mouthsL={};
     channelCells.forEach(function(pt){var id=key(pt.x,pt.y);
         Object.keys(upperTouch[id]||{}).forEach(function(a){mouthsU[a]=true;});
