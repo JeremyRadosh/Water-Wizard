@@ -25,6 +25,8 @@ jobs:
         run: node tests/harness/waterfall_clipped_bank_tests.js
       - name: Water-facing slope bank regression
         run: node tests/harness/waterfall_facing_edge_tests.js
+      - name: Stepped drop placement regression
+        run: node tests/harness/stepped_drop_placement_tests.js
       - name: Geometry regression
         run: node tests/harness/rwb_geometry_tests.js src/water-wizard.js
       - name: Straight waterfall planner regression
