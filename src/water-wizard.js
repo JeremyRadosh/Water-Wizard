@@ -7054,6 +7054,46 @@ function waterfallWizardSetControlsBusy(busy){
 var waterfallChurnEnabled=true;
 var RWB_CHURN_NAME="_waterfall_churn_river_rapids";
 var RWB_CHURN_RIDE_TYPE=24, RWB_CHURN_TRACK_TYPE=113, RWB_CHURN_INVISIBLE=54;
+
+// Churn is decorative: never leave River Rapids track on exposed shoreline.
+// Only reshape an already-wet tile when doing so does not worsen any shared
+// vertex discontinuity with the eight surrounding tiles.
+function waterfallChurnSubmergeTile(x,y,waterZ){
+    var surface=getSurface(x,y);
+    if(!surface||waterZ<=0||surface.waterHeight!==waterZ)return false;
+    var waterBase=waterZ/8;
+    var before=[0,1,2,3].map(function(c){return rwbWJCorner(surface.baseHeight,surface.slope,c);});
+    if(Math.max.apply(null,before)<waterBase)return true;
+    var targetBase=Math.min(surface.baseHeight,waterBase-2);
+    if(targetBase<2||targetBase%2!==0)return false;
+    var after=[targetBase,targetBase,targetBase,targetBase],neighbors=[];
+    for(var dx=-1;dx<=1;dx++)for(var dy=-1;dy<=1;dy++){
+        if(dx===0&&dy===0)continue;
+        var other=getSurface(x+dx,y+dy);
+        if(!other)return false;
+        for(var c=0;c<4;c++){
+            var key=getTileCornerVertexKey({x:x,y:y},c);
+            for(var oc=0;oc<4;oc++){
+                if(key!==getTileCornerVertexKey({x:x+dx,y:y+dy},oc))continue;
+                var height=rwbWJCorner(other.baseHeight,other.slope,oc);
+                var oldGap=Math.abs(before[c]-height),newGap=Math.abs(after[c]-height);
+                if(newGap>Math.max(2,oldGap))return false;
+            }
+        }
+    }
+    var oldBase=surface.baseHeight,oldSlope=surface.slope;
+    try{
+        surface.baseHeight=targetBase;surface.slope=0;
+        if(surface.baseHeight===targetBase&&surface.slope===0&&
+           surface.waterHeight===waterZ){
+            log("CHURN SUBMERGED "+x+","+y+" base="+oldBase+"/0x"+
+                oldSlope.toString(16)+" -> "+targetBase+"/0x0; waterZ="+waterZ);
+            return true;
+        }
+    }catch(e){log("CHURN SUBMERGE ERROR "+x+","+y+": "+e);}
+    try{surface.baseHeight=oldBase;surface.slope=oldSlope;}catch(ignore){}
+    return false;
+}
 function waterfallChurnAtBase(plan,candidate,done){
     if(!waterfallChurnEnabled){done("disabled");return;}
     var positions={}, ordered=[];
@@ -7343,6 +7383,14 @@ function waterfallChurnAtBase(plan,candidate,done){
                 next();return;
             }
             if(p.z<0||hasTrack(p,id)){skipped++;next();return;}
+            var churnSurface=getSurface(p.x,p.y);
+            if(!churnSurface||churnSurface.waterHeight<=0||
+                !waterfallChurnSubmergeTile(p.x,p.y,churnSurface.waterHeight)){
+                skipped++;
+                log("CHURN SHORELINE SKIPPED "+p.x+","+p.y+
+                    " (cannot safely submerge terrain without worsening adjacent corners)");
+                next();return;
+            }
             var args={x:p.x*32,y:p.y*32,z:p.z,direction:p.direction,ride:id,
                 trackType:RWB_CHURN_TRACK_TYPE,rideType:RWB_CHURN_RIDE_TYPE,
                 brakeSpeed:0,colour:0,seatRotation:0,trackPlaceFlags:0,isFromTrackDesign:false};
