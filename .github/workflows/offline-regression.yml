@@ -86,3 +86,25 @@ jobs:
         run: python -m unittest -v test_rwb_regression.py
       - name: Replay historical plugin planner in offline simulation
         run: python run_replay.py --baseline Flatland_lake_test.park --plugin river-waterfall-builder.js
+      - name: Replay exact TC07 PRE park with coordinated terrain planner
+        run: |
+          python export_park_terrain.py --park ../fixtures/Flatland_terrain_TC07_PRE.park --output replay_outputs/tc07-baseline.json
+          node ../harness/tc07_gradient_replay.js ../../src/water-wizard.js replay_outputs/tc07-baseline.json ../fixtures/tc07_case.json
+
+  test-build:
+    needs: [offline-tests, static-analysis, historical-park-lab]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Package single-file OpenRCT2 test build
+        run: |
+          mkdir -p dist/staging
+          cp src/water-wizard.js dist/staging/water-wizard.js
+          cd dist/staging
+          zip -q ../water-wizard-tc07-test.zip water-wizard.js
+          unzip -l ../water-wizard-tc07-test.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: water-wizard-tc07-test
+          path: dist/water-wizard-tc07-test.zip
+          retention-days: 14
