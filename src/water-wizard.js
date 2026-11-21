@@ -7108,7 +7108,7 @@ function waterfallChurnSubmergeTile(x,y,waterZ){
                 }
                 if(!valid)continue;
                 // Never expose a previously submerged neighboring tile.
-                if(t.water>0&&t.water===waterZ){
+                if(t.water>0&&t.water===waterZ&&Math.max.apply(null,original)<waterBase){
                     for(c=0;c<4;c++)if(rwbWJCorner(candidateBase,mask,c)>=waterBase){valid=false;break;}
                 }
                 if(!valid)continue;
