@@ -10805,16 +10805,6 @@ function refreshWindow() {
     var cliffsOption = win.findWidget("cliffsOption");
 
     if (statusLabel) statusLabel.text = statusText;
-    var waterfallStatusLabel = win.findWidget("waterfallStatusLabel");
-    if (waterfallStatusLabel) waterfallStatusLabel.text = statusText;
-    var validateButton=win.findWidget("wfValidateButton");
-    if(validateButton)validateButton.isDisabled=waterfallLinePoints.length<2;
-    var buildButton=win.findWidget("wfBuildButton");
-    if(buildButton)buildButton.isDisabled=waterfallValidationResult!==true;
-    var m1=win.findWidget("wfStep1"),m2=win.findWidget("wfStep2"),m3=win.findWidget("wfStep3");
-    if(m1)m1.text=waterfallWorkflowMark(waterfallSelectionResult);
-    if(m2)m2.text=waterfallWorkflowMark(waterfallValidationResult);
-    if(m3)m3.text=waterfallWorkflowMark(waterfallConstructionResult);
     var riverAnalyzeButton=win.findWidget("riverAnalyzeButton");
     if(riverAnalyzeButton)riverAnalyzeButton.isDisabled=riverPoints.length<2;
     if(generateButton){
@@ -12254,24 +12244,19 @@ function clearWaterfallSelection() {
 }
 
 function switchTab(tab) {
-    if (tab !== "river" && tab !== "waterfall" && tab !== "info") return;
+    if (tab !== "river" && tab !== "info") return;
     if (tab === activeTab) return;
     var win = ui.getWindow(WINDOW_CLASS);
     if (win) {
         pendingWindowPosition = { x: win.x, y: win.y };
     }
     if (ui.tool && ui.tool.id === TOOL_ID) cancelDrawingTool();
-    if (ui.tool && ui.tool.id === WATERFALL_TOOL_ID) {
-        cancelWaterfallSelectionTool();
-        waterfallLinePoints = []; // Discard an unfinished drag; completed guides remain intact.
-    }
     restoreOriginalTileSelection();
     activeTab = tab;
     if (win) win.close();
     context.setTimeout(function () {
         openMainWindow();
         if (activeTab === "river" && riverPoints.length > 0) applyPathHighlight();
-        if (activeTab === "waterfall" && waterfallLinePoints.length > 0) applyWaterfallHighlight();
     }, 1);
 }
 
@@ -13661,16 +13646,14 @@ function openMainWindow() {
         y: position ? position.y : undefined,
         title: PLUGIN_NAME,
         width: 390,
-        height: activeTab === "waterfall" ? 575 : (activeTab === "info" ? 314 : 791),
+        height: activeTab === "info" ? 314 : 791,
         colours: [7, 7, 7],
         widgets: [
             { type: "groupbox", x: 10, y: 52, width: 370,
-                height: activeTab === "river" ? 672 : (activeTab === "waterfall" ? 470 : 201), text: "" },
+                height: activeTab === "river" ? 672 : 201, text: "" },
             { type: "button", x: 18, y: 28, width: 114, height: 24,
                 text: "River", isPressed: activeTab === "river", onClick: function () { switchTab("river"); } },
             { type: "button", x: 139, y: 28, width: 114, height: 24,
-                text: "Waterfall", isPressed: activeTab === "waterfall", onClick: function () { switchTab("waterfall"); } },
-            { type: "button", x: 260, y: 28, width: 110, height: 24,
                 text: "Info", isPressed: activeTab === "info", onClick: function () { switchTab("info"); } }
         ].concat(activeTab === "river" ? [
             { type:"groupbox",x:16,y:65,width:358,height:120,text:"River/Waterfall Properties" },
@@ -13755,55 +13738,6 @@ function openMainWindow() {
             { type:"button",x:283,y:650,width:82,height:25,text:"Clear Log",onClick:clearDiagnosticLog },
             { type:"button",x:22,y:678,width:168,height:23,text:"Previous Log Page",onClick:riverPreviousLogPage },
             { type:"button",x:197,y:678,width:168,height:23,text:"Next Log Page",onClick:riverNextLogPage }
-            ] : activeTab === "waterfall" ? [
-
-            { type: "groupbox", x: 16, y: 78, width: 358, height: 156, text: "Waterfall" },
-            { type: "label", name: "wfStep1", x: 22, y: 109, width: 20, height: 20,
-                text: waterfallWorkflowMark(waterfallSelectionResult) },
-            { type: "button", x: 46, y: 102, width: 180, height: 28,
-                text: WATERFALL_UI.select, onClick: startWaterfallSelectionTool },
-            { type: "label", x: 232, y: 88, width: 130, height: 15, text: "Selection Grid" },
-            { type: "dropdown", x: 232, y: 106, width: 130, height: 24,
-                items: ["1 x 1", "2 x 2", "3 x 3"],
-                selectedIndex: waterfallBrushSize - 1,
-                onChange: function(index) {
-                    waterfallBrushSize=index+1;
-                    if(waterfallLinePoints.length)applyWaterfallHighlight();
-                    refreshWindow();
-                } },
-            { type: "label", name: "wfStep2", x: 22, y: 154, width: 20, height: 20,
-                text: waterfallWorkflowMark(waterfallValidationResult) },
-            { type: "button", name: "wfValidateButton", x: 46, y: 147, width: 180, height: 28,
-                isDisabled: waterfallLinePoints.length<2, text: WATERFALL_UI.validate, onClick: waterfallValidateSelection },
-            { type: "label", name: "wfStep3", x: 22, y: 199, width: 20, height: 20,
-                text: waterfallWorkflowMark(waterfallConstructionResult) },
-            { type: "button", name: "wfBuildButton", x: 46, y: 192, width: 180, height: 28,
-                isDisabled: waterfallValidationResult!==true, text: WATERFALL_UI.build, onClick: waterfallBuildWindow },
-
-            { type: "groupbox", x: 16, y: 249, width: 358, height: 79, text: "Status" },
-            { type: "label", name: "waterfallStatusLabel", x: 22, y: 270,
-                width: 344, height: 49, text: statusText },
-
-            { type: "groupbox", x: 16, y: 337, width: 358, height: 132, text: "Preview and Diagnostics" },
-            { type: "label", x: 22, y: 361, width: 78, height: 20, text: "Preview:" },
-            { type: "dropdown", x: 101, y: 358, width: 265, height: 23,
-                items: ["Original guide", "Proposed drops", "Proposed pools"],
-                selectedIndex: steppedPreviewMode==="drops"?1:(steppedPreviewMode==="pools"?2:0),
-                onChange: function(index){
-                    steppedPreviewMode=["guide","drops","pools"][index];
-                    applyWaterfallHighlight();refreshWindow();
-                } },
-            { type: "button", x: 22, y: 392, width: 166, height: 26,
-                text: "Analysis Report", onClick: copyWaterfallPlan },
-            { type: "button", x: 198, y: 424, width: 168, height: 26,
-                text: "Construction Report", onClick: waterfallShowConstructionReport },
-            { type: "button", x: 22, y: 428, width: 166, height: 26,
-                text: "Copy Full Log", onClick: function(){waterfallLogPage=0;waterfallShowLogPage();} },
-            { type: "button", x: 198, y: 460, width: 80, height: 26,
-                text: "Prev Page", onClick: waterfallPreviousLogPage },
-            { type: "button", x: 284, y: 460, width: 82, height: 26,
-                text: "Next Page", onClick: waterfallNextLogPage }
-
             ] : [
 
             { type: "groupbox", x: 16, y: 66, width: 358, height: 76, text: "Plugin Information" },
@@ -13815,7 +13749,7 @@ function openMainWindow() {
         
             ]).concat([
                 {type:"button",name:"saveUserSettingsButton",x:123,
-                    y:activeTab==="river"?753:(activeTab==="waterfall"?567:274),
+                    y:activeTab==="river"?753:274,
                     width:144,height:27,text:"Save Settings",onClick:saveUserSettings}
             ]),
 
