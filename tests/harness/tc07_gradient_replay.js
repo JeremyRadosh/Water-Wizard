@@ -79,6 +79,50 @@ for(const p of plan.edits){
     assert.equal(c.waterHeight,p.newWater);
 }
 assert.equal(cells.every((c,i)=>original[i].w===0||c.waterHeight===original[i].w),true,'lake water changed');
+
+// Independently decode actual OpenRCT2 native slope bits, rather than asking
+// the production planner to audit its own (possibly incorrect) orientation.
+// Its earlier unrotated slope encoder produced 1,000+ visibly torn edges
+// while incorrectly reporting a seamless virtual field.
+function physicalCorner(t,c){
+    const native=t.m,physical=(native&16)|((native&3)<<2)|((native&12)>>2);
+    let z=t.b+((physical&(1<<c))?2:0);
+    if(physical&16){
+        let missing=-1;
+        for(let j=0;j<4;j++)if(!(physical&(1<<j))){missing=j;break;}
+        if(missing>=0&&c===(missing+2)%4)z+=2;
+    }
+    return z;
+}
+function gapOnEdge(a,b,pairs){
+    return Math.max(...pairs.map(([c,d])=>Math.abs(physicalCorner(a,c)-physicalCorner(b,d))));
+}
+const auditedEdges=new Set();
+let correctlyOriented=0,exposedBankSeams=0;
+for(const p of plan.edits){
+    for(const [dx,dy,pairs] of [
+        [1,0,[[3,0],[2,1]]],[-1,0,[[0,3],[1,2]]],
+        [0,1,[[1,0],[2,3]]],[0,-1,[[0,1],[3,2]]]
+    ]){
+        const x=p.x,y=p.y,nx=x+dx,ny=y+dy;
+        if(nx<0||ny<0||nx>=park.width||ny>=park.height)continue;
+        const id=[y*park.width+x,ny*park.width+nx].sort((a,b)=>a-b).join(':');
+        if(auditedEdges.has(id))continue;
+        auditedEdges.add(id);
+        const a=y*park.width+x,b=ny*park.width+nx;
+        const oldGap=gapOnEdge(original[a],original[b],pairs);
+        const nowA={b:cells[a].baseHeight,m:cells[a].slope},
+              nowB={b:cells[b].baseHeight,m:cells[b].slope};
+        const newGap=gapOnEdge(nowA,nowB,pairs);
+        assert.ok(newGap<=oldGap,
+            'TC07 REAL native physical seam worsened at '+x+','+y+' > '+nx+','+ny+': '+oldGap+' -> '+newGap);
+        if(newGap>2)exposedBankSeams++;
+        correctlyOriented++;
+    }
+}
+assert.ok(correctlyOriented>850,'TC07 physical-edge regression did not cover the repaired banks');
+assert.equal(exposedBankSeams,0,'physical bank has new exposed cliff seams');
+
 const selected=new Set(painted.map(p=>p.x+','+p.y)),reached=new Set(),queue=[painted[0]];
 reached.add(painted[0].x+','+painted[0].y);
 for(let i=0;i<queue.length;i++){
@@ -104,6 +148,6 @@ assert.equal(valid,candidates.length,'a waterfall lip is unbuildable');
 console.log(JSON.stringify({result:'PASS',plugin:sandbox.PLUGIN_VERSION,
     originalLakeWaterPreserved:true,painted:painted.length,waterConnected:reached.size,
     surfaceEdits:plan.edits.length,newWater:plan.waters.length,
-    sharedEdges:plan.stats.fullEdges,discrepancyBefore:plan.stats.fullNonCliffBefore,
+    independentlyDecodedEdges:correctlyOriented,exposedBankSeams,sharedEdges:plan.stats.fullEdges,discrepancyBefore:plan.stats.fullNonCliffBefore,
     discrepancyAfter:plan.stats.fullNonCliffAfter,originalCliffs:plan.stats.originalCliffs,
     depthLimitedVertices:plan.stats.depthClamped,waterfallCandidates:valid},null,2));
