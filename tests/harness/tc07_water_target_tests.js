@@ -17,3 +17,7 @@ assert(src.includes('WATERFALL SINGLE-DROP CROSSING FALLBACK:'),'connected cross
 assert(src.includes('crossingExposure.max<=bankAllowance && nearLake.topologyEdges>=2'),'crossing fallback must enforce bank support');
 assert(src.includes('return nearLake;'),'validated lower-shore candidate must remain available');
 console.log('TC07 crossing single-drop guard regression passed');
+
+assert(src.includes('var slack=1,channel={},channelCells=[];'),'crossing corridor must use narrow shortest-path slack');
+assert(src.includes('channelCells.length>excavationBudget'),'large hillside excavation must be rejected');
+console.log('TC07 hillside preservation guards passed');
