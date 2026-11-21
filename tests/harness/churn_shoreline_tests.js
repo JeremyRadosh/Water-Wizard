@@ -30,7 +30,8 @@ function test(center,neighbors,expected,description){
   return logs;
 }
 test(tile(10,1,96),()=>tile(10,0,96),true,'one protruding corner should flatten safely');
-test(tile(10,1,96),()=>tile(14,0,96),false,'do not worsen shoreline mismatch');
+test(tile(10,1,96),()=>tile(14,0,96),true,'reconcile adjacent shoreline corners');
+test(tile(10,1,96),()=>tile(18,0,96),false,'reject unsafe steep neighboring terrain');
 test(tile(10,0,96),()=>tile(10,0,96),true,'already submerged stays unchanged');
 test(tile(10,1,0),()=>tile(10,0,0),false,'dry land must not be reshaped');
 console.log('Churn shoreline terrain tests passed');
