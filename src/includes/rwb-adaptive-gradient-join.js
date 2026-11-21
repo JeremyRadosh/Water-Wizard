@@ -158,6 +158,111 @@ function rwbAdaptiveGradientJoinPlanV09071(sections,lakes,allowed,paintedTiles){
         }
         if(nw)countWet++;
     }
+    // v0.9073: The painted centreline is NOT the whole river. Flood shaped
+    // bank slopes at their matching terrace without altering original lakes.
+    var editById={},bankWaterCount=0,isolatedPoolRepairs=0;
+    for(i=0;i<edits.length;i++)editById[key(edits[i].x,edits[i].y)]=edits[i];
+    function adoptWater(k,z){
+        var oldCell=cells[k],now=shape[k];
+        if(!oldCell||!now||!allowed[k]||oldCell.w||!isValidWaterWorldZ(z)||now.b*8>=z)
+            return false;
+        if(now.w===z)return true;
+        if(now.w&&z<now.w)return false;
+        var tile=map.getTile(now.x,now.y),sf=getSurface(now.x,now.y);
+        if(!riverIsOwnedSurface(sf)||!tile||!tile.elements||tile.elements.length!==1||
+           tile.elements[0].type!=='surface'||typeof map.getAllEntitiesOnTile!=='function'||
+           map.getAllEntitiesOnTile('litter',{x:now.x,y:now.y}).length)return false;
+        var change=editById[k];
+        if(!change){
+            change={x:now.x,y:now.y,oldBase:oldCell.b,oldSlope:oldCell.m,
+                oldWater:oldCell.w,newBase:now.b,newSlope:now.m,newWater:z};
+            editById[k]=change;edits.push(change);
+        }else change.newWater=z;
+        now.w=z;
+        return true;
+    }
+    // No isolated one-tile lower pool surrounded by higher wet cells. Such
+    // a pool produced TC07's spurious four-sided waterfall at tile 129,57.
+    for(var ipass=0;ipass<3;ipass++){
+        var promotions=[];
+        for(i=0;i<paintedTiles.length;i++){
+            p=paintedTiles[i];id=key(p.x,p.y);t=shape[id];
+            if(!t||cells[id].w||!t.w)continue;
+            var neighbors=[],allHigher=true;
+            for(j=0;j<4;j++){
+                var nbTile=shape[key(p.x+dirs[j][0],p.y+dirs[j][1])];
+                if(!nbTile||!nbTile.w){allHigher=false;continue;}
+                neighbors.push(nbTile.w);
+                if(nbTile.w<=t.w)allHigher=false;
+            }
+            if(neighbors.length>=3&&allHigher){
+                var level=Math.min.apply(null,neighbors);
+                if(Math.max.apply(null,t.h)*8<=level)promotions.push({id:id,z:level});
+            }
+        }
+        if(!promotions.length)break;
+        for(i=0;i<promotions.length;i++)
+            if(adoptWater(promotions[i].id,promotions[i].z))isolatedPoolRepairs++;
+    }
+    // Bounded multi-source propagation across bank rings. Local source
+    // distance takes priority; ties prefer original ground elevation.
+    // Never carry high water out across the adjacent lower waterfall tier.
+    var bfs=[],best={},headB=0;
+    for(i=0;i<paintedTiles.length;i++){
+        p=paintedTiles[i];id=key(p.x,p.y);t=shape[id];
+        if(t&&t.w)bfs.push({x:p.x,y:p.y,z:t.w,d:0});
+    }
+    while(headB<bfs.length){
+        var state=bfs[headB++];
+        if(state.d>=riverDepth)continue;
+        for(j=0;j<4;j++){
+            var xx=state.x+dirs[j][0],yy=state.y+dirs[j][1],bid=key(xx,yy);
+            var originalBank=cells[bid],bshape=shape[bid];
+            if(!allowed[bid]||painted[bid]||!originalBank||originalBank.w||!bshape||
+               (bshape.m&16)||bshape.b*8>=state.z)continue;
+            var nd=state.d+1,oldBias=Math.abs(originalBank.b*8-state.z),
+                oldChoice=best[bid];
+            if(oldChoice && (oldChoice.d<nd || (oldChoice.d===nd &&
+               (oldChoice.bias<oldBias || (oldChoice.bias===oldBias&&oldChoice.z>=state.z)))))continue;
+            best[bid]={d:nd,bias:oldBias,z:state.z};
+            bfs.push({x:xx,y:yy,z:state.z,d:nd});
+            if(bfs.length>12000)return fail('water bank propagation exceeded safe bound');
+        }
+    }
+    var bankKeys=Object.keys(best).sort(function(a,b){return best[a].d-best[b].d;});
+    for(i=0;i<bankKeys.length;i++){
+        id=bankKeys[i];
+        if(adoptWater(id,best[id].z))bankWaterCount++;
+    }
+    // An exposed wet bank lip must NOT face dry ground lower than its
+    // waterline. Such an edge appears as an invisible dam/one-tile sheet.
+    var trimmedBankWater=0,sidePairs=[[[3,0],[2,1]],[[0,3],[1,2]],
+        [[1,0],[2,3]],[[0,1],[3,2]]];
+    for(var shorelinePass=0;shorelinePass<riverDepth+4;shorelinePass++){
+        var toTrim=[];
+        for(i=0;i<bankKeys.length;i++){
+            id=bankKeys[i];t=shape[id];if(!t||!t.w)continue;
+            for(j=0;j<4;j++){
+                var ns=shape[key(t.x+dirs[j][0],t.y+dirs[j][1])];
+                if(!ns||ns.w)continue;
+                var pair=sidePairs[j],dryMax=Math.max(ns.h[pair[0][1]],ns.h[pair[1][1]])*8;
+                if(dryMax<t.w){toTrim.push(id);break;}
+            }
+        }
+        if(!toTrim.length)break;
+        for(i=0;i<toTrim.length;i++){
+            id=toTrim[i];if(!shape[id].w)continue;
+            shape[id].w=0;editById[id].newWater=0;trimmedBankWater++;bankWaterCount--;
+        }
+    }
+    edits=edits.filter(function(e){
+        return e.oldBase!==e.newBase||e.oldSlope!==e.newSlope||e.oldWater!==e.newWater;
+    });
+    changes=edits.filter(function(e){return e.oldBase!==e.newBase||e.oldSlope!==e.newSlope;});
+    waters=edits.filter(function(e){return e.oldWater!==e.newWater;});
+    countNewWet=waters.length;
+    stats.bankWater=bankWaterCount;stats.trimmedBankWater=trimmedBankWater;
+    stats.isolatedPoolRepairs=isolatedPoolRepairs;
     // Preflight EVERY touched physical edge, including the unchanged collar.
     // Geometry may improve old imperfect banks, but never create worse seams.
     var edgePairs=[[[3,0],[2,1]],[[1,0],[2,3]]];
@@ -209,9 +314,10 @@ function rwbAdaptiveGradientJoinPlanV09071(sections,lakes,allowed,paintedTiles){
     }
     stats.zones=Object.keys(tiers).length;stats.directPairs=Object.keys(newTierPairs).length;
     if(!stats.directPairs||!edits.length||!countNewWet)return fail('no connected waterfall transition with buildable water');
-    log('ADAPTIVE GRADIENT JOIN v0.9072 PREFLIGHT: '+stats.slopedBed+' sloped painted cells; '+
+    log('ADAPTIVE GRADIENT JOIN v0.9073 PREFLIGHT: '+stats.slopedBed+' sloped painted cells; '+
         edits.length+' authorized edits ('+changes.length+' terrain, '+waters.length+' new water), '+
         fixedCount+' original boundary vertices held, '+shallow+' depth-limited vertices; '+
+        'bank-water='+bankWaterCount+', trimmed unsafe fringe='+trimmedBankWater+', isolated pools repaired='+isolatedPoolRepairs+'; '+
         stats.fullEdges+' shared-edge audits, discrepancy '+stats.fullNonCliffBefore+' -> '+
         stats.fullNonCliffAfter+'; '+stats.zones+' water levels / '+stats.directPairs+' direct transitions.');
     return {mode:'terrace_join',adaptive:1,changes:changes,waters:waters,authorizedMask:allowed,
