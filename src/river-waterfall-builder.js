@@ -3,6 +3,8 @@
 var PLUGIN_NAME = "River & Waterfall Builder";
 var PLUGIN_VERSION = "0.9068";
 var WATERFALL_SCENERY_HEIGHT = 32;
+// Shared concurrency guard for integrated waterfall construction.
+var waterfallBuildBusy = false;
 var waterfallConstructionReport = "No waterfall construction attempted yet.";
 var WINDOW_CLASS = "river-waterfall-builder";
 var TOOL_ID = "river-waterfall-builder-draw";
