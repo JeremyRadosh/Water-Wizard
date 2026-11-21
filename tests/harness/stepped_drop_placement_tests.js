@@ -1,0 +1,13 @@
+const fs=require('node:fs'),assert=require('node:assert/strict');
+const s=fs.readFileSync('src/water-wizard.js','utf8');
+new Function(s);
+const start=s.indexOf('    function candidateDropRows(steps){');
+const end=s.indexOf('    // Score exposed lateral edges',start);
+assert(start>=0&&end>start);
+const candidateDropRows=new Function('innerRows',s.slice(start,end)+';return candidateDropRows;');
+const variants=candidateDropRows(10)(2);
+assert(variants.some(rows=>rows[0]>1),'first stepped drop must be allowed downstream');
+assert(variants.every(rows=>rows[0]>=1&&rows[rows.length-1]<=10&&rows.every((r,i)=>i===0||r>rows[i-1]+1)));
+assert(s.includes('var faceRisk=dropBankExposure(alternate)'),'stepped optimizer must evaluate waterfall face banks');
+assert(s.includes('var score=faceRisk*100+poolRisk'),'face risk must drive stepped placement');
+console.log('Stepped drop bank-constrained placement regression passed');
