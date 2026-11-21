@@ -1,0 +1,14 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const source=fs.readFileSync('src/water-wizard.js','utf8');
+new Function(source);
+const begin=source.indexOf('    function dropBankExposure(plan){');
+const end=source.indexOf('    var result=null;',begin);
+assert(begin>=0&&end>begin);
+const factory=new Function('getSurface','axis','sign','waterOffsetForEdges','TERRAIN_BASE_STEP_Z','WATER_SURFACE_STEP_Z','waterfallGetWaterCorridor','riverIsOwnedTile',source.slice(begin,end)+';return dropBankExposure;');
+const plan={rows:[{type:'drop',stageIndex:0,along:3,left:4,right:7,tiles:[4,5,6,7].map(y=>({x:3,y}))}],stages:[{type:'drop',index:1,fromZ:96}]};
+const getSurface=(x,y)=>({baseHeight:y===7?8:14,slope:0,waterHeight:0});
+const evaluate=ys=>factory(getSurface,'x',1,0,8,16,()=>Object.fromEntries(ys.map(y=>['3,'+y,true])),()=>true)(plan);
+assert(evaluate([4,5,6])>evaluate([4,5,6,7]),'clipped outer face exposes low bank and must score worse');
+assert(source.includes('if(cross.length!==right-left+1)risk+=1000'),'discontinuous clipped face is unsafe');
+console.log('Clipped waterfall face bank regression passed');

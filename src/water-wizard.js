@@ -5619,7 +5619,7 @@ function waterfallPlanCandidate(candidate){
         var dropRows=[];
         var d,i,r;
         if(innerRows<1||!waterHeightsValid||steps>waterHeightSteps)return null;
-        if(steps===1)dropRows=[1];
+        if(steps===1)dropRows=[customDropRows?customDropRows[0]:1];
         else{
             var poolSpace=innerRows-steps;
             var basePool=Math.floor(poolSpace/(steps-1));
@@ -5664,7 +5664,13 @@ function waterfallPlanCandidate(candidate){
             }else if(kind==='pool'){
                 var fprev=dropRows[stageIndex]/span,fnext=dropRows[stageIndex+1]/span;
                 var prev=boundsAt(fprev),next=boundsAt(fnext);
-                b={left:Math.min(prev.left,next.left),right:Math.max(prev.right,next.right)};
+                // Taper each intermediate pool between its bounding drop faces.
+                // Taking the union of both faces made the full pool as wide as
+                // their widest combined extent, producing protruding edge tiles
+                // when the waterfall bends or the mouths are laterally offset.
+                var poolFraction=(r-dropRows[stageIndex])/(dropRows[stageIndex+1]-dropRows[stageIndex]);
+                b={left:prev.left+(next.left-prev.left)*poolFraction,
+                    right:prev.right+(next.right-prev.right)*poolFraction};
             }
             var crossMin=Math.ceil(b.left-0.00001),crossMax=Math.floor(b.right+0.00001);
             if(crossMax<crossMin){crossMin=crossMax=Math.round((b.left+b.right)/2);}
@@ -5798,36 +5804,115 @@ function waterfallPlanCandidate(candidate){
         for(var j=0;j<steps-1;j++){
             pos+=1+base+(j<extra?1:0);positions.push(pos);
         }
-        var variants=[];
-        for(var k=1;k<positions.length;k++)for(var shift=-2;shift<=2;shift++){
-            if(!shift)continue;
-            var copy=positions.slice();copy[k]+=shift;
-            if(copy[k]<=copy[k-1]+1||copy[k]>innerRows||
-                (k+1<copy.length&&copy[k]>=copy[k+1]-1))continue;
-            variants.push(copy);
+        // Every drop, including the first, may need to move downstream.
+        // Evaluate complete sequences rather than freezing the first at row 1.
+        var variants=[],seen={};
+        function add(rows){
+            if(rows[0]<1||rows[rows.length-1]>innerRows)return;
+            for(var k=1;k<rows.length;k++)if(rows[k]<=rows[k-1]+1)return;
+            var key=rows.join(',');if(seen[key])return;
+            seen[key]=true;variants.push(rows);
+        }
+        for(var shift=0;shift<=Math.min(innerRows-positions[positions.length-1],8);shift++)
+            add(positions.map(function(p){return p+shift;}));
+        for(var k=0;k<positions.length;k++)for(var delta=-3;delta<=3;delta++){
+            if(!delta)continue;
+            var copy=positions.slice();copy[k]+=delta;add(copy);
         }
         return variants;
+    }
+    // Score exposed lateral edges at the falling face, not just pool rows.
+    // Evaluate actual low corners at the face and its downstream bank seam.
+    // Using the highest corner falsely treats a sloping, exposed bank as a wall.
+    function dropBankExposure(plan){
+        var risk=0;
+        plan.rows.forEach(function(row){
+            if(row.type!=='drop')return;
+            var stage=plan.stages.filter(function(st){return st.type==='drop'&&st.index===row.stageIndex+1;})[0];
+            if(!stage)return;
+            var waterZ=stage.fromZ+waterOffsetForEdges;
+            // Use the final authorized cross-section, not the wider pre-clip
+            // footprint. Otherwise a candidate can score well and then lose
+            // bank-edge cells during waterfallClipStraightPlan().
+            var allowed=waterfallGetWaterCorridor(),cross=[];
+            row.tiles.forEach(function(pt){
+                if(allowed[pt.x+','+pt.y]&&riverIsOwnedTile(pt.x,pt.y))
+                    cross.push(axis==='x'?pt.y:pt.x);
+            });
+            if(!cross.length){risk+=1000;return;}
+            var left=Math.min.apply(null,cross),right=Math.max.apply(null,cross);
+            if(cross.length!==right-left+1)risk+=1000;
+            for(var side=-1;side<=1;side+=2){
+                var across=side<0?left-1:right+1;
+                for(var alongOffset=0;alongOffset<=1;alongOffset++){
+                    var along=row.along+sign*alongOffset;
+                    var x=axis==='x'?along:across,y=axis==='x'?across:along;
+                    var surface=getSurface(x,y);
+                    if(!surface){risk+=100;continue;}
+                    if(surface.waterHeight>=waterZ)continue;
+                    // Inspect the two corners on the edge facing the water,
+                    // rather than the tile's lowest corner (which may be on
+                    // the far side of a perfectly adequate sloping bank).
+                    var edgeBits=axis==='x'?(side<0?[4,8]:[1,2]):
+                        (side<0?[2,4]:[1,8]);
+                    var slope=surface.slope||0,base=surface.baseHeight*TERRAIN_BASE_STEP_Z;
+                    var a=base+((slope&edgeBits[0])?2*TERRAIN_BASE_STEP_Z:0);
+                    var b=base+((slope&edgeBits[1])?2*TERRAIN_BASE_STEP_Z:0);
+                    var edgeZ=Math.min(a,b);
+                    if(edgeZ<waterZ)risk+=1+(waterZ-edgeZ)/WATER_SURFACE_STEP_Z;
+                }
+            }
+        });
+        return risk;
     }
     var result=null;
     for(var n=requested;n>=1;n--){
         result=makePlan(n);
+        if(result&&n===1){
+            var initialDropRisk=dropBankExposure(result),bestDropRisk=initialDropRisk;
+            var bestDropRow=1;
+            for(var faceRow=2;faceRow<=innerRows;faceRow++){
+                var shifted=makePlan(1,[faceRow]);
+                if(!shifted)continue;
+                var shiftedRisk=dropBankExposure(shifted);
+                if(shiftedRisk<bestDropRisk-0.01 ||
+                    (Math.abs(shiftedRisk-bestDropRisk)<0.01&&faceRow>bestDropRow)){
+                    result=shifted;bestDropRisk=shiftedRisk;bestDropRow=faceRow;
+                }
+            }
+            if(bestDropRow!==1)result.warnings.push('BANK-CONSTRAINED DROP: moved singular waterfall face to row '+bestDropRow+
+                ' (bank exposure '+initialDropRisk.toFixed(1)+' -> '+bestDropRisk.toFixed(1)+').');
+            if(bestDropRisk>0)result.warnings.push('No fully bank-contained singular drop row found (minimum exposure '+bestDropRisk.toFixed(1)+'); waterfall placement requires bank correction.');
+        }
         if(result&&n>1){
-            var initialRisk=poolEdgeExposure(result),bestRisk=initialRisk.risk;
+            // Never optimize pools in isolation: a lower pool-edge score can
+            // move the falling face into an exposed bank. Evaluate both.
+            var initialPoolRisk=poolEdgeExposure(result).risk;
+            var initialFaceRisk=dropBankExposure(result);
+            var bestPoolRisk=initialPoolRisk,bestFaceRisk=initialFaceRisk;
             var alternatives=candidateDropRows(n);
             for(var ai=0;ai<alternatives.length;ai++){
                 var alternate=makePlan(n,alternatives[ai]);
                 if(!alternate)continue;
-                var risk=poolEdgeExposure(alternate);
-                var shortCount=alternate.stages.filter(function(st){return st.type==='pool'&&st.rows<2;}).length;
-                var baselineShort=result.stages.filter(function(st){return st.type==='pool'&&st.rows<2;}).length;
-                if(risk.risk+shortCount*0.15<bestRisk+baselineShort*0.15-0.01){
-                    result=alternate;bestRisk=risk.risk;
+                var faceRisk=dropBankExposure(alternate);
+                var poolRisk=poolEdgeExposure(alternate).risk;
+                // Prefer fully bank-contained faces first; then minimize
+                // remaining exposure. Favor downstream placement on ties.
+                var score=faceRisk*100+poolRisk;
+                var bestScore=bestFaceRisk*100+bestPoolRisk;
+                var later=alternate.rows.filter(function(r){return r.type==='drop';})[0].index>
+                    result.rows.filter(function(r){return r.type==='drop';})[0].index;
+                if(score<bestScore-0.01||(Math.abs(score-bestScore)<0.01&&later)){
+                    result=alternate;bestFaceRisk=faceRisk;bestPoolRisk=poolRisk;
                 }
             }
-            if(bestRisk<initialRisk.risk-0.01){
-                result.warnings.push('Pool-edge placement optimization reduced exposed-bank risk from '+initialRisk.risk.toFixed(1)+' to '+bestRisk.toFixed(1)+'; drop positions='+result.rows.filter(function(r){return r.type==='drop';}).map(function(r){return r.index;}).join(','));
+            if(bestFaceRisk<initialFaceRisk-0.01||bestPoolRisk<initialPoolRisk-0.01){
+                result.warnings.push('BANK-CONSTRAINED STEPPED DROPS: face exposure '+initialFaceRisk.toFixed(1)+
+                    ' -> '+bestFaceRisk.toFixed(1)+', pool exposure '+initialPoolRisk.toFixed(1)+' -> '+bestPoolRisk.toFixed(1)+
+                    '; drop positions='+result.rows.filter(function(r){return r.type==='drop';}).map(function(r){return r.index;}).join(','));
             }
-            if(bestRisk>0)result.warnings.push('Some pool banks remain below planned water; inspect terrain edges.');
+            if(bestFaceRisk>0||bestPoolRisk>0)result.warnings.push('Waterfall bank containment incomplete: face risk '+bestFaceRisk.toFixed(1)+
+                ', pool risk '+bestPoolRisk.toFixed(1)+'.');
         }
         if(result){if(n!==requested)result.warnings.push('Reduced from '+requested+' to '+n+' drops to maintain connected, nonempty pools.');break;}
     }

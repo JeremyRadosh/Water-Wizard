@@ -23,6 +23,8 @@ const ctx=vm.createContext({Math,Number,Array,Object,isFinite,
  isValidWaterWorldZ:z=>Number.isInteger(z/16),
  isInsideMap:(x,y)=>x>=1&&x<127&&y>=1&&y<127,
  getSurface:(x,y)=>x<1||x>=127||y<1||y>=127?null:{waterHeight:wet.has(x+','+y)?320:0,baseHeight:dryBase,slope:0},
+ waterfallGetWaterCorridor:()=>new Proxy({}, {get:()=>true}),
+ riverIsOwnedTile:()=>true,
  waterfallFindRoutedCentreline:()=>null,
  waterfallPlanTopologicalCandidate:()=>{throw Error('unexpected topological planner')},
  waterfallPlanRoutedCandidate:()=>{throw Error('unexpected routed planner')}
