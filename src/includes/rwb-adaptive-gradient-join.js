@@ -362,6 +362,90 @@ function rwbAdaptiveGradientJoinPlanV09071(sections,lakes,allowed,paintedTiles){
     stats.taperOptionalBanks=taperNodes;
     stats.taperTrim=taperTrim;
     stats.taperRiskBefore=taperRiskBefore;
+    // Restore original-height dry shore crests where the original terrain
+    // already supported the pool edge. All physical shared vertices rise
+    // together. Optional bank-water cells may become dry shore; painted
+    // riverbed water and original lakes may not.
+    var crestRestores=0,crestCandidates=0,crestRaisedVertices=0,crestDriedBankTiles=0;
+    var shorePairs=[[[3,0],[2,1]],[[0,3],[1,2]],[[1,0],[2,3]],[[0,1],[3,2]]];
+    function raiseShoreAt(x,y,edge,z){
+        var dryId=key(x,y),dryCell=cells[dryId],required=z/8;
+        if(!dryCell||!allowed[dryId]||dryCell.w||shape[dryId].w||
+           !Number.isInteger(required)||required<2)return false;
+        var proposed={},pending=[],head=0,n,root,h0,nn,h1,pair=shorePairs[edge];
+        for(var q=0;q<2;q++){
+            var cn=find(node(x,y,pair[q][1]));
+            if(H[cn]<required){proposed[cn]=required;pending.push(cn);}
+        }
+        if(!pending.length)return false;
+        while(head<pending.length){
+            n=pending[head++];h0=proposed[n]===undefined?H[n]:proposed[n];
+            if(h0>original[n]||fixed[n])return false;
+            var near=Object.keys(adj[n]);
+            for(var ni=0;ni<near.length;ni++){
+                nn=near[ni];h1=proposed[nn]===undefined?H[nn]:proposed[nn];
+                if(h1<h0-2){
+                    if(fixed[nn]||h0-2>original[nn])return false;
+                    proposed[nn]=h0-2;pending.push(nn);
+                }
+            }
+            if(pending.length>6000)return false;
+        }
+        var touched={},roots=Object.keys(proposed);
+        for(var rr=0;rr<roots.length;rr++){
+            var mlist=members[roots[rr]];
+            for(var mi=0;mi<mlist.length;mi++){
+                var tileKey=mlist[mi].slice(0,mlist[mi].lastIndexOf(':'));
+                touched[tileKey]=true;
+            }
+        }
+        var adjustments=[];
+        for(var tid in touched){
+            var oldTile=cells[tid],wet=shape[tid],hh=[];
+            if(!oldTile||!wet||!allowed[tid]||(oldTile.m&16))return false;
+            for(var cor=0;cor<4;cor++){
+                n=find(node(oldTile.x,oldTile.y,cor));
+                hh.push(proposed[n]===undefined?H[n]:proposed[n]);
+            }
+            var profile=rwbRiverFastProfileFromCornersV09023(hh);
+            if(!profile)return false;
+            var nextWater=wet.w;
+            if(wet.w&&(profile.base*8>=wet.w||Math.max.apply(null,hh)*8>wet.w)){
+                if(painted[tid]||cells[tid].w)return false;
+                nextWater=0;
+            }
+            adjustments.push({id:tid,h:hh,b:profile.base,m:profile.slope,w:nextWater});
+        }
+        for(rr=0;rr<roots.length;rr++)H[roots[rr]]=proposed[roots[rr]];
+        for(rr=0;rr<adjustments.length;rr++){
+            var change=adjustments[rr],cell=shape[change.id];
+            if(cell.w&&!change.w){crestDriedBankTiles++;bankWaterCount--;}
+            cell.h=change.h;cell.b=change.b;cell.m=change.m;cell.w=change.w;
+        }
+        crestRaisedVertices+=roots.length;
+        return true;
+    }
+    var wetBankKeys=bankKeys.filter(function(k){return shape[k]&&shape[k].w;});
+    wetBankKeys.sort(function(a,b){return shape[b].w-shape[a].w;});
+    for(var wi=0;wi<wetBankKeys.length;wi++){
+        id=wetBankKeys[wi];t=shape[id];if(!t.w)continue;
+        for(j=0;j<4;j++){
+            var nx=t.x+dirs[j][0],ny=t.y+dirs[j][1],nid=key(nx,ny),ns=shape[nid];
+            if(!ns||ns.w||!allowed[nid])continue;
+            var pair=shorePairs[j],edgeLow=Math.min(ns.h[pair[0][1]],ns.h[pair[1][1]])*8;
+            if(edgeLow>=t.w)continue;
+            var oldDry=cells[nid],
+                old0=rwbWJCorner(oldDry.b,oldDry.m,pair[0][1])*8,
+                old1=rwbWJCorner(oldDry.b,oldDry.m,pair[1][1])*8;
+            if(Math.min(old0,old1)<t.w)continue;
+            crestCandidates++;
+            if(raiseShoreAt(nx,ny,j,t.w))crestRestores++;
+        }
+    }
+    stats.restoredDryShoreEdges=crestRestores;
+    stats.crestDriedBankTiles=crestDriedBankTiles;
+    stats.crestCandidates=crestCandidates;
+    stats.raisedShoreVertices=crestRaisedVertices;
     // An exposed wet bank lip must NOT face dry ground lower than its
     // waterline. Such an edge appears as an invisible dam/one-tile sheet.
     var trimmedBankWater=0,sidePairs=[[[3,0],[2,1]],[[0,3],[1,2]],
@@ -383,11 +467,20 @@ function rwbAdaptiveGradientJoinPlanV09071(sections,lakes,allowed,paintedTiles){
             shape[id].w=0;editById[id].newWater=0;trimmedBankWater++;bankWaterCount--;
         }
     }
-    edits=edits.filter(function(e){
-        return e.oldBase!==e.newBase||e.oldSlope!==e.newSlope||e.oldWater!==e.newWater;
-    });
-    changes=edits.filter(function(e){return e.oldBase!==e.newBase||e.oldSlope!==e.newSlope;});
-    waters=edits.filter(function(e){return e.oldWater!==e.newWater;});
+    // Rebuild all edits: the shore crest can change terrain on tiles that
+    // were previously unchanged and can dry optional water-bank tiles.
+    edits=[];changes=[];waters=[];
+    for(i=0;i<all.length;i++){
+        id=all[i];t=cells[id];var now=shape[id];
+        if(t.b===now.b&&t.m===now.m&&t.w===now.w)continue;
+        if(!allowed[id]||(t.w&&t.w!==now.w))
+            return fail('unsafe bank-crest modification '+id);
+        var edit={x:t.x,y:t.y,oldBase:t.b,oldSlope:t.m,oldWater:t.w,
+                  newBase:now.b,newSlope:now.m,newWater:now.w};
+        edits.push(edit);
+        if(t.b!==now.b||t.m!==now.m)changes.push(edit);
+        if(t.w!==now.w)waters.push(edit);
+    }
     countNewWet=waters.length;
     stats.bankWater=bankWaterCount;stats.trimmedBankWater=trimmedBankWater;
     stats.isolatedPoolRepairs=isolatedPoolRepairs;
