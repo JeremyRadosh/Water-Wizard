@@ -52,7 +52,12 @@ assert.equal(plan.stats.slopedBed,20);
 assert.ok(plan.stats.depthClamped>0,'hill should constrain bank depth');
 assert.ok(plan.edits.length>250&&plan.edits.length<546,'unexpected TC07 edit footprint');
 assert.equal(plan.stats.fullNonCliffAfter<=plan.stats.fullNonCliffBefore,true);
-assert.equal(plan.waters.length,119,'all dry painted cells should receive water');
+assert.equal(plan.waters.length,278,'TC07 expects painted river plus flooded bank terraces');
+assert.equal(plan.stats.bankWater,159,'shaped bank-water coverage regressed');
+assert.equal(plan.stats.trimmedBankWater,4,'unsafe bank wet fringe must be pruned');
+assert.equal(plan.stats.isolatedPoolRepairs,1,'single-tile lower pool must be merged into lake water');
+assert.equal(plan.sections.length,5,'single-tile lower-water waterfall tier must be removed');
+assert.ok(plan.sections.every(s=>s.tiles.length>=2),'isolated one-tile waterfall terrace');
 for(const p of plan.edits){
     assert.ok(mask[p.x+','+p.y],'edit outside painted/bank selection: '+p.x+','+p.y);
     assert.ok(!p.oldWater||p.oldWater===p.newWater,'original lake water modified');
@@ -97,6 +102,30 @@ function physicalCorner(t,c){
 function gapOnEdge(a,b,pairs){
     return Math.max(...pairs.map(([c,d])=>Math.abs(physicalCorner(a,c)-physicalCorner(b,d))));
 }
+// Water on a bank slope is only valid if it has space to meet all
+// adjacent *dry* terrain. A lowered dry neighbor below the new bank's
+// waterline creates an invisible water edge, even with zero terrain seams.
+const wetBank=new Set(),paintedSet=new Set(painted.map(p=>p.x+','+p.y));
+for(const p of plan.edits){
+    if(p.oldWater||!p.newWater||paintedSet.has(p.x+','+p.y))continue;
+    wetBank.add(p.x+','+p.y);
+    for(const [dx,dy,cornerPairs] of [
+        [1,0,[[3,0],[2,1]]],[-1,0,[[0,3],[1,2]]],
+        [0,1,[[1,0],[2,3]]],[0,-1,[[0,1],[3,2]]]
+    ]){
+        const nx=p.x+dx,ny=p.y+dy;
+        if(nx<0||ny<0||nx>=park.width||ny>=park.height)continue;
+        const neigh=cells[ny*park.width+nx];
+        if(neigh.waterHeight)continue;
+        const dry={b:neigh.baseHeight,m:neigh.slope};
+        const dryHigh=Math.max(...cornerPairs.map(pair=>physicalCorner(dry,pair[1])))*8;
+        assert.ok(dryHigh>=p.newWater,
+           'bank water would face lower dry terrain at '+p.x+','+p.y+' > '+nx+','+ny);
+    }
+}
+assert.equal(wetBank.size,159,'wet slope footprint must extend beyond just the riverbed');
+const fixedIsland=cells[57*park.width+129];
+assert.equal(fixedIsland.waterHeight,96,'TC07 one-tile depression should inherit surrounding 96-Z water');
 const auditedEdges=new Set();
 let correctlyOriented=0,exposedBankSeams=0;
 for(const p of plan.edits){
@@ -137,7 +166,7 @@ assert.equal(reached.size,painted.length,'selected riverbed physically disconnec
 sandbox.__newSections=plan.sections;
 run('detectRiverWaterfallCandidates(__newSections,true)');
 const candidates=sandbox.riverWaterfallCandidates;
-assert.ok(candidates.length>=2,'no waterfall candidates');
+assert.equal(candidates.length,4,'TC07 should have four coherent cascades, not an isolated fifth one');
 let valid=0;
 for(const c of candidates){
     sandbox.__candidate=c;
@@ -147,7 +176,7 @@ for(const c of candidates){
 assert.equal(valid,candidates.length,'a waterfall lip is unbuildable');
 console.log(JSON.stringify({result:'PASS',plugin:sandbox.PLUGIN_VERSION,
     originalLakeWaterPreserved:true,painted:painted.length,waterConnected:reached.size,
-    surfaceEdits:plan.edits.length,newWater:plan.waters.length,
+    surfaceEdits:plan.edits.length,newWater:plan.waters.length,wetBank:wetBank.size,isolatedPoolRepairs:plan.stats.isolatedPoolRepairs,
     independentlyDecodedEdges:correctlyOriented,exposedBankSeams,sharedEdges:plan.stats.fullEdges,discrepancyBefore:plan.stats.fullNonCliffBefore,
     discrepancyAfter:plan.stats.fullNonCliffAfter,originalCliffs:plan.stats.originalCliffs,
     depthLimitedVertices:plan.stats.depthClamped,waterfallCandidates:valid},null,2));
