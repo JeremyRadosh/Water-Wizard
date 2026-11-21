@@ -5,7 +5,6 @@ var PLUGIN_VERSION = "0.9068";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // Shared concurrency guard for integrated waterfall construction.
 var waterfallBuildBusy = false;
-var waterfallConstructionReport = "No waterfall construction attempted yet.";
 var WINDOW_CLASS = "river-waterfall-builder";
 var TOOL_ID = "river-waterfall-builder-draw";
 var activeTab = "river";
@@ -4581,7 +4580,6 @@ function waterfallRestoreTestSettings(){
     if(waterfallTestCaseProfile.length)log('TEST CASE WATERFALL SETTINGS: restored '+matched+' of '+riverWaterfallCandidates.length+' matched connections; manual overrides permitted.');
 }
 
-var waterfallPoolExtra=0;
 var waterfallWizardBusy=false;
 var waterfallWizardStarting=false;
 var waterfallTerrainFaultLocked=false; // A failed/mismatched terrain action requires reloading the original park and plugin.
@@ -7692,7 +7690,6 @@ function waterfallWizardBuildCore(perf){
         var msg='WATERFALL BUILD END #'+(waterfallWizardIndex+1)+': terrain/water='+changed.length+
             ', walls='+placed+', existing='+already+', failed='+failed;
         log(msg);
-        waterfallConstructionReport=msg;
         if(failed>0){
             riverWorkClose();
             statusText='Waterfall partially built: '+failed+' scenery failures. See diagnostic log.';
