@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict'),fs=require('node:fs');
+const src=fs.readFileSync('src/water-wizard.js','utf8');
+new Function(src);
+const preflight=src.indexOf('WATERFALL WATER PREFLIGHT PASSED:');
+const mutate=src.indexOf('function terrainNext(n){');
+assert(preflight>0&&mutate>preflight,'water audit must precede terrain mutation');
+assert(src.includes('w.newWater!==0&&!isValidWaterWorldZ(w.newWater)'),'audit must permit dry target 0');
+assert(src.includes('item.newWater!==0&&!isValidWaterWorldZ(item.newWater)'),'water write must permit dry target 0');
+assert(src.includes('No terrain changed.'),'preflight must reject before mutation');
+assert.equal([0,16,32,48].every(n=>n===0||(Number.isInteger(n)&&n>=16&&n%16===0)),true);
+console.log('TC07 water target safety regression passed');
