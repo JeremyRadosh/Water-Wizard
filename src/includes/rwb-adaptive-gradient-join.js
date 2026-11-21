@@ -467,6 +467,36 @@ function rwbAdaptiveGradientJoinPlanV09071(sections,lakes,allowed,paintedTiles){
             shape[id].w=0;editById[id].newWater=0;trimmedBankWater++;bankWaterCount--;
         }
     }
+    // Independent final-waterline check (terrain planning is already complete).
+    // A sloped shoreline is supported if at least one adjacent dry corner
+    // reaches the water surface. A full two-corner exposure is an invisible lip.
+    var openPoolEdges=0,unscenedWaterSteps=0,partialDryBanks=0;
+    for(i=0;dropCoords.length&&i<riskIds.length;i++){
+        id=riskIds[i];t=shape[id];if(!t||!t.w||cells[id].w)continue;
+        for(j=0;j<4;j++){
+            var nextId=key(t.x+dirs[j][0],t.y+dirs[j][1]),nextTile=shape[nextId];
+            if(!nextTile||nextTile.w>=t.w)continue;
+            var cp=bankFacePairs[j],lowEdge=Math.min(nextTile.h[cp[0][1]],nextTile.h[cp[1][1]])*8,
+                highEdge=Math.max(nextTile.h[cp[0][1]],nextTile.h[cp[1][1]])*8;
+            if(!nextTile.w){
+                if(highEdge<t.w)openPoolEdges++;
+                else if(lowEdge<t.w)partialDryBanks++;
+            }else if(!((painted[id]||
+                        (allowed[key(t.x-1,t.y)]&&allowed[key(t.x+1,t.y)]&&
+                         allowed[key(t.x,t.y-1)]&&allowed[key(t.x,t.y+1)]))&&
+                       (painted[nextId]||
+                        (allowed[key(nextTile.x-1,nextTile.y)]&&allowed[key(nextTile.x+1,nextTile.y)]&&
+                         allowed[key(nextTile.x,nextTile.y-1)]&&allowed[key(nextTile.x,nextTile.y+1)])))){
+                unscenedWaterSteps++;
+            }
+        }
+    }
+    stats.invisiblePoolEdges=openPoolEdges;
+    stats.undressedWaterStepEdges=unscenedWaterSteps;
+    stats.partialSlopeShorelines=partialDryBanks;
+    if(openPoolEdges||unscenedWaterSteps)
+        return fail('unsafe cascade waterline ('+openPoolEdges+' unsupported dry edges, '+
+                    unscenedWaterSteps+' undressed water steps); no terrain or water changed');
     // Rebuild all edits: the shore crest can change terrain on tiles that
     // were previously unchanged and can dry optional water-bank tiles.
     edits=[];changes=[];waters=[];
@@ -535,10 +565,10 @@ function rwbAdaptiveGradientJoinPlanV09071(sections,lakes,allowed,paintedTiles){
     }
     stats.zones=Object.keys(tiers).length;stats.directPairs=Object.keys(newTierPairs).length;
     if(!stats.directPairs||!edits.length||!countNewWet)return fail('no connected waterfall transition with buildable water');
-    log('ADAPTIVE GRADIENT JOIN v0.9073 PREFLIGHT: '+stats.slopedBed+' sloped painted cells; '+
+    log('ADAPTIVE GRADIENT JOIN v0.9074 PREFLIGHT: '+stats.slopedBed+' sloped painted cells; '+
         edits.length+' authorized edits ('+changes.length+' terrain, '+waters.length+' new water), '+
         fixedCount+' original boundary vertices held, '+shallow+' depth-limited vertices; '+
-        'bank-water='+bankWaterCount+', trimmed unsafe fringe='+trimmedBankWater+', isolated pools repaired='+isolatedPoolRepairs+'; '+
+        'bank-water='+bankWaterCount+', waterfall taper removed='+taperTrim+', crest edges restored='+crestRestores+', submerged bank dried='+crestDriedBankTiles+', exposed pool edges='+openPoolEdges+', partial dry slopes='+partialDryBanks+', isolated pools repaired='+isolatedPoolRepairs+'; '+
         stats.fullEdges+' shared-edge audits, discrepancy '+stats.fullNonCliffBefore+' -> '+
         stats.fullNonCliffAfter+'; '+stats.zones+' water levels / '+stats.directPairs+' direct transitions.');
     return {mode:'terrace_join',adaptive:1,changes:changes,waters:waters,authorizedMask:allowed,
