@@ -7819,6 +7819,22 @@ function waterfallWizardBuildCore(perf){
                     ' / '+cornerPreflightItems.length:'Checking terrain safety');
         }
         if(index>=cornerPreflightItems.length){
+            // Final water-target audit before the first landsetheight action.
+            // Zero denotes dry terrain and is legal for shoreline corrections.
+            var invalidWater=[];
+            for(var wi=0;wi<changed.length;wi++){
+                var w=changed[wi];
+                if(w.newWater!==0&&!isValidWaterWorldZ(w.newWater))
+                    invalidWater.push(w.x+','+w.y+'='+w.newWater);
+            }
+            if(invalidWater.length){
+                waterfallWizardBusy=false;waterfallBuildBusy=false;
+                riverWorkClose();
+                log('WATERFALL WATER PREFLIGHT FAILED: '+invalidWater.slice(0,12).join('; ')+'. No terrain changed.');
+                statusText='Invalid waterfall water targets; no terrain changed.';
+                refreshWindow();waterfallPreviewOpen();return;
+            }
+            log('WATERFALL WATER PREFLIGHT PASSED: '+changed.length+' planned targets validated before terrain mutation.');
             if(cornerPreflightItems.length)log('WATERFALL CORNER PREFLIGHT PASSED: '+
                 cornerPreflightItems.length+' planned two-corner slopes accepted by landsetheight query.');
             terrainNext(0);return;
@@ -7855,7 +7871,7 @@ function waterfallWizardBuildCore(perf){
             var item=changed[n],surface=surfaceAt(item);
             try{
                 if(!surface)throw new Error('Surface absent');
-                if(!isValidWaterWorldZ(item.newWater))throw new Error('Off-grid water target '+item.newWater);
+                if(item.newWater!==0&&!isValidWaterWorldZ(item.newWater))throw new Error('Off-grid water target '+item.newWater);
                 surface.waterHeight=item.newWater;
                 if(!waterMatches(item)){
                     throw new Error('expected water='+item.newWater+', actual='+surface.waterHeight+
