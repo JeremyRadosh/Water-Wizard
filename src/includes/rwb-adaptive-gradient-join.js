@@ -446,6 +446,71 @@ function rwbAdaptiveGradientJoinPlanV09071(sections,lakes,allowed,paintedTiles){
     stats.crestDriedBankTiles=crestDriedBankTiles;
     stats.crestCandidates=crestCandidates;
     stats.raisedShoreVertices=crestRaisedVertices;
+    // OpenRCT2 exposes water along a half-supported shoreline even when
+    // one bank corner touches the waterline. At identified waterfall lips
+    // make a one-height-step DRY rock endcap, preserving every water tile.
+    var waterlineCaps=0,capCliffKeys={},capCliffCount=0;
+    var capPairs=[[[3,0],[2,1]],[[0,3],[1,2]],[[1,0],[2,3]],[[0,1],[3,2]]];
+    function capEdgeId(ax,ay,bx,by){
+        var a=key(ax,ay),b=key(bx,by);return a<b?a+'|'+b:b+'|'+a;
+    }
+    function closeWaterline(wet,dry,dir){
+        var candidateH=null,candidateB=0,candidateM=0,candidateEdges=[],
+            bestScore=Infinity,pairs=capPairs[dir],target=wet.w/8;
+        if(!allowed[key(dry.x,dry.y)]||cells[key(dry.x,dry.y)].w||dry.w||
+           !taperZone[key(wet.x,wet.y)])return false;
+        // Only raise dry ground, by at most one native height step.
+        for(var base=Math.max(2,dry.b-2);base<=dry.b+2;base+=2)
+          for(var mask in legal){
+            if(!legal[mask])continue;
+            var slope=Number(mask),hh=[],good=true,score=0;
+            for(var cc=0;cc<4;cc++){
+                var val=rwbWJCorner(base,slope,cc),delta=val-dry.h[cc];
+                if(delta<0||delta>2){good=false;break;}
+                hh.push(val);score+=delta;
+            }
+            if(!good||Math.min(hh[pairs[0][1]],hh[pairs[1][1]])<target)continue;
+            var edgeKeys=[];
+            for(var j=0;j<4;j++){
+                var neighbor=shape[key(dry.x+dirs[j][0],dry.y+dirs[j][1])];
+                if(!neighbor)continue;
+                var cp=capPairs[j],before=0,after=0;
+                for(var c=0;c<2;c++){
+                    var a=cp[c][0],b=cp[c][1];
+                    before=Math.max(before,Math.abs(dry.h[a]-neighbor.h[b]));
+                    after=Math.max(after,Math.abs(hh[a]-neighbor.h[b]));
+                }
+                if(after>before){
+                    // Intentionally expose only a short ROCK face beside
+                    // water at the fall; never introduce dry/dry cliffs.
+                    if(!neighbor.w||after>2){good=false;break;}
+                    edgeKeys.push(capEdgeId(dry.x,dry.y,neighbor.x,neighbor.y));
+                    score+=4;
+                }
+            }
+            if(!good||!edgeKeys.length)continue;
+            if(score<bestScore){bestScore=score;candidateH=hh;
+                candidateB=base;candidateM=slope;candidateEdges=edgeKeys;}
+          }
+        if(!candidateH)return false;
+        dry.h=candidateH;dry.b=candidateB;dry.m=candidateM;
+        for(var i=0;i<candidateEdges.length;i++){
+            if(!capCliffKeys[candidateEdges[i]])capCliffCount++;
+            capCliffKeys[candidateEdges[i]]=true;
+        }
+        return true;
+    }
+    for(i=0;i<all.length;i++){
+        id=all[i];t=shape[id];if(!t.w||cells[id].w||!taperZone[id])continue;
+        for(j=0;j<4;j++){
+            var bank=shape[key(t.x+dirs[j][0],t.y+dirs[j][1])];
+            if(!bank||bank.w)continue;
+            var pair=capPairs[j];
+            if(Math.min(bank.h[pair[0][1]],bank.h[pair[1][1]])*8>=t.w)continue;
+            if(closeWaterline(t,bank,j))waterlineCaps++;
+        }
+    }
+    stats.waterlineCaps=waterlineCaps;stats.waterlineCapCliffs=capCliffCount;
     // An exposed wet bank lip must NOT face dry ground lower than its
     // waterline. Such an edge appears as an invisible dam/one-tile sheet.
     var trimmedBankWater=0,sidePairs=[[[3,0],[2,1]],[[0,3],[1,2]],
@@ -494,7 +559,7 @@ function rwbAdaptiveGradientJoinPlanV09071(sections,lakes,allowed,paintedTiles){
     stats.invisiblePoolEdges=openPoolEdges;
     stats.undressedWaterStepEdges=unscenedWaterSteps;
     stats.partialSlopeShorelines=partialDryBanks;
-    if(openPoolEdges||unscenedWaterSteps)
+    if(openPoolEdges||unscenedWaterSteps||partialDryBanks)
         return fail('unsafe cascade waterline ('+openPoolEdges+' unsupported dry edges, '+
                     unscenedWaterSteps+' undressed water steps); no terrain or water changed');
     // Rebuild all edits: the shore crest can change terrain on tiles that
@@ -525,7 +590,7 @@ function rwbAdaptiveGradientJoinPlanV09071(sections,lakes,allowed,paintedTiles){
         for(j=0;j<2;j++){
             var n=cells[key(t.x+(j===0?1:0),t.y+(j===1?1:0))];if(!n)continue;
             var before=gap(oldShape(t),oldShape(n),edgePairs[j]),after=gap(shape[id],shape[key(n.x,n.y)],edgePairs[j]);
-            if(after>before)return fail('new cliff/seam '+id+' to '+key(n.x,n.y)+' '+before+' -> '+after);
+            if(after>before&&!(after<=2&&capCliffKeys[capEdgeId(t.x,t.y,n.x,n.y)]))return fail('new cliff/seam '+id+' to '+key(n.x,n.y)+' '+before+' -> '+after);
             if(before>=4){
                 var originalA=oldShape(t).h,originalB=oldShape(n).h,
                     newA=shape[id].h,newB=shape[key(n.x,n.y)].h;
@@ -565,10 +630,10 @@ function rwbAdaptiveGradientJoinPlanV09071(sections,lakes,allowed,paintedTiles){
     }
     stats.zones=Object.keys(tiers).length;stats.directPairs=Object.keys(newTierPairs).length;
     if(!stats.directPairs||!edits.length||!countNewWet)return fail('no connected waterfall transition with buildable water');
-    log('ADAPTIVE GRADIENT JOIN v0.9074 PREFLIGHT: '+stats.slopedBed+' sloped painted cells; '+
+    log('ADAPTIVE GRADIENT JOIN v0.9075 PREFLIGHT: '+stats.slopedBed+' sloped painted cells; '+
         edits.length+' authorized edits ('+changes.length+' terrain, '+waters.length+' new water), '+
         fixedCount+' original boundary vertices held, '+shallow+' depth-limited vertices; '+
-        'bank-water='+bankWaterCount+', waterfall taper removed='+taperTrim+', crest edges restored='+crestRestores+', submerged bank dried='+crestDriedBankTiles+', exposed pool edges='+openPoolEdges+', partial dry slopes='+partialDryBanks+', isolated pools repaired='+isolatedPoolRepairs+'; '+
+        'bank-water='+bankWaterCount+', waterfall taper removed='+taperTrim+', rock caps='+waterlineCaps+', capped cliff edges='+capCliffCount+', crest edges restored='+crestRestores+', submerged bank dried='+crestDriedBankTiles+', exposed pool edges='+openPoolEdges+', partial dry slopes='+partialDryBanks+', isolated pools repaired='+isolatedPoolRepairs+'; '+
         stats.fullEdges+' shared-edge audits, discrepancy '+stats.fullNonCliffBefore+' -> '+
         stats.fullNonCliffAfter+'; '+stats.zones+' water levels / '+stats.directPairs+' direct transitions.');
     return {mode:'terrace_join',adaptive:1,changes:changes,waters:waters,authorizedMask:allowed,
