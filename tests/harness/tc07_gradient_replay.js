@@ -52,10 +52,17 @@ assert.equal(plan.stats.slopedBed,20);
 assert.ok(plan.stats.depthClamped>0,'hill should constrain bank depth');
 assert.ok(plan.edits.length>250&&plan.edits.length<546,'unexpected TC07 edit footprint');
 assert.equal(plan.stats.fullNonCliffAfter<=plan.stats.fullNonCliffBefore,true);
-assert.equal(plan.waters.length,278,'TC07 expects painted river plus flooded bank terraces');
-assert.equal(plan.stats.bankWater,159,'shaped bank-water coverage regressed');
-assert.equal(plan.stats.trimmedBankWater,4,'unsafe bank wet fringe must be pruned');
+assert.equal(plan.waters.length,265,'TC07 should retain river-water width without protruding side terraces');
+assert.equal(plan.stats.bankWater,146,'coherent bank-water footprint should be preserved');
+assert.equal(plan.stats.trimmedBankWater,0,'taper stage should replace ad-hoc fringe trimming');
 assert.equal(plan.stats.isolatedPoolRepairs,1,'single-tile lower pool must be merged into lake water');
+assert.equal(plan.stats.taperTrim,8,'cascade transitions must withdraw eight unsupported optional bank-water tiles');
+assert.equal(plan.stats.restoredDryShoreEdges,4,'rebuild four original-height dry shoreline crests');
+assert.equal(plan.stats.crestDriedBankTiles,9,'crest support should replace invalid optional water');
+assert.equal(plan.stats.invisiblePoolEdges,0,'no hanging, fully unsupported waterfall pool edge');
+assert.equal(plan.stats.undressedWaterStepEdges,0,'no unscened lower water-level edge at optional bank');
+assert.equal(plan.stats.partialSlopeShorelines,8,'legal half-height shoreline slopes remain');
+
 assert.equal(plan.sections.length,5,'single-tile lower-water waterfall tier must be removed');
 assert.ok(plan.sections.every(s=>s.tiles.length>=2),'isolated one-tile waterfall terrace');
 for(const p of plan.edits){
@@ -123,7 +130,43 @@ for(const p of plan.edits){
            'bank water would face lower dry terrain at '+p.x+','+p.y+' > '+nx+','+ny);
     }
 }
-assert.equal(wetBank.size,159,'wet slope footprint must extend beyond just the riverbed');
+assert.equal(wetBank.size,146,'river bank water must still extend beyond painted riverbed');
+
+// Independent waterline audit against the FINAL committed native slope
+// encoding; this test does not use the production solver's virtual corners.
+// A complete two-corner dry edge below the water surface is invisible support.
+const physPairs=[[[3,0],[2,1]],[[0,3],[1,2]],[[1,0],[2,3]],[[0,1],[3,2]]];
+const physDirs=[[1,0],[-1,0],[0,1],[0,-1]];
+const dropSeeds=[];
+for(const pt of painted){
+    const i=pt.y*park.width+pt.x,z=cells[i].waterHeight;
+    if(physDirs.some(([dx,dy])=>{
+        const xx=pt.x+dx,yy=pt.y+dy;
+        if(xx<0||yy<0||xx>=park.width||yy>=park.height)return false;
+        return paintedSet.has(xx+','+yy)&&cells[yy*park.width+xx].waterHeight!==z;
+    }))dropSeeds.push(pt);
+}
+const nearDrop=new Set();
+for(const p of dropSeeds)for(let dx=-5;dx<=5;dx++)
+    for(let dy=-5+Math.abs(dx);dy<=5-Math.abs(dx);dy++)
+        nearDrop.add((p.x+dx)+','+(p.y+dy));
+let physicalPoolOverhangs=0,physicalPartialBankEdges=0;
+for(const [id] of [...wetBank].map(k=>[k])){
+    if(!nearDrop.has(id))continue;
+    const [x,y]=id.split(',').map(Number),water=cells[y*park.width+x].waterHeight;
+    for(let j=0;j<4;j++){
+        const [dx,dy]=physDirs[j],xx=x+dx,yy=y+dy;
+        if(xx<0||yy<0||xx>=park.width||yy>=park.height)continue;
+        const other=cells[yy*park.width+xx];if(other.waterHeight)continue;
+        const phys={b:other.baseHeight,m:other.slope};
+        const hs=physPairs[j].map(pair=>physicalCorner(phys,pair[1])*8);
+        if(Math.max(...hs)<water)physicalPoolOverhangs++;
+        else if(Math.min(...hs)<water)physicalPartialBankEdges++;
+    }
+}
+assert.equal(physicalPoolOverhangs,0,'actual OpenRCT2 slope encoding leaves hanging waterfall water tiles');
+assert.ok(dropSeeds.length>=8,'waterfall transition coverage unexpectedly absent');
+
 const fixedIsland=cells[57*park.width+129];
 assert.equal(fixedIsland.waterHeight,96,'TC07 one-tile depression should inherit surrounding 96-Z water');
 const auditedEdges=new Set();
@@ -176,7 +219,7 @@ for(const c of candidates){
 assert.equal(valid,candidates.length,'a waterfall lip is unbuildable');
 console.log(JSON.stringify({result:'PASS',plugin:sandbox.PLUGIN_VERSION,
     originalLakeWaterPreserved:true,painted:painted.length,waterConnected:reached.size,
-    surfaceEdits:plan.edits.length,newWater:plan.waters.length,wetBank:wetBank.size,isolatedPoolRepairs:plan.stats.isolatedPoolRepairs,
+    surfaceEdits:plan.edits.length,newWater:plan.waters.length,wetBank:wetBank.size,isolatedPoolRepairs:plan.stats.isolatedPoolRepairs,physicalPoolOverhangs,physicalPartialBankEdges,crestRestores:plan.stats.restoredDryShoreEdges,taperTrim:plan.stats.taperTrim,
     independentlyDecodedEdges:correctlyOriented,exposedBankSeams,sharedEdges:plan.stats.fullEdges,discrepancyBefore:plan.stats.fullNonCliffBefore,
     discrepancyAfter:plan.stats.fullNonCliffAfter,originalCliffs:plan.stats.originalCliffs,
     depthLimitedVertices:plan.stats.depthClamped,waterfallCandidates:valid},null,2));
