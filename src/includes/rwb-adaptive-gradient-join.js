@@ -1,0 +1,210 @@
+/* v0.9071: Continuous-height waterway construction across original inclined terrain.
+ * A single shared-corner solve handles dry flat sections, original sloped riverbed,
+ * and submerged lake-mouth transition. It never creates hard terrain seams.
+ * This route is only attempted for a painted natural ramp between existing
+ * waterbodies of different elevations; other generation paths are unchanged.
+ */
+function rwbAdaptiveGradientJoinPlanV09071(sections,lakes,allowed,paintedTiles){
+    if(!generateWater||!sections||sections.length<2||!lakes||lakes.length<2||!allowed||
+       !paintedTiles||!paintedTiles.length||selectedBankType!=='gentle_slope'||
+       typeof network==='undefined'||network.mode!=='none')return null;
+    if(sections.some(function(s){return s.spill;}))return null;
+    var key=function(x,y){return x+','+y;},coords=[[0,0],[0,1],[1,1],[1,0]],
+        dirs=[[1,0],[-1,0],[0,1],[0,-1]],painted={},dry={},wetLevels={},slopes=0,
+        i,j,c,id,p,s,t,found=0;
+    for(i=0;i<lakes.length;i++)wetLevels[lakes[i].waterZ]=true;
+    if(Object.keys(wetLevels).length<2)return null;
+    for(i=0;i<paintedTiles.length;i++){
+        p=paintedTiles[i];id=key(p.x,p.y);painted[id]=true;s=getSurface(p.x,p.y);
+        if(!s)return null;
+        if(!s.waterHeight){dry[id]=true;if(s.slope&15)slopes++;}
+    }
+    if(slopes<2)return null; // The old independent planner works for ordinary cliff-only junctions.
+    function fail(reason){return {attempted:true,error:reason};}
+    var akeys=Object.keys(allowed);
+    if(akeys.length>2400)return fail('selected natural-ramp area is above the safe limit');
+    var cells={},members={},parent={},old={},byVertex={},adj={},fixed={},core={},ids=[],
+        oldWet={},readKeys={};
+    function node(x,y,c){return key(x,y)+':'+c;}
+    function find(n){var a=n;while(parent[a]!==a){parent[a]=parent[parent[a]];a=parent[a];}return a;}
+    function unite(a,b){var aa=find(a),bb=find(b);if(aa!==bb)parent[bb]=aa;}
+    function addEdge(a,b){if(a===b)return;adj[a][b]=true;adj[b][a]=true;}
+    for(i=0;i<akeys.length;i++){
+        var xy=akeys[i].split(',').map(Number);
+        for(var dx=-1;dx<=1;dx++)for(var dy=-1;dy<=1;dy++){
+            var x=xy[0]+dx,y=xy[1]+dy,k=key(x,y);
+            if(readKeys[k]||x<0||y<0||x>=map.size.x||y>=map.size.y)continue;
+            readKeys[k]=true;s=getSurface(x,y);if(!s)continue;
+            cells[k]={x:x,y:y,b:s.baseHeight,m:s.slope,w:s.waterHeight};
+            for(c=0;c<4;c++){
+                var n=node(x,y,c),v=key(x+coords[c][0],y+coords[c][1]);
+                parent[n]=n;old[n]=s.baseHeight+((s.slope&(1<<c))?2:0);
+                if(!byVertex[v])byVertex[v]=[];byVertex[v].push(n);
+            }
+        }
+    }
+    var all=Object.keys(cells);
+    // Equal corners share a physical height. Existing 2-unit seams may not worsen;
+    // large original cliffs stay separate, with their existing face direction kept.
+    var verts=Object.keys(byVertex);
+    for(i=0;i<verts.length;i++){
+        var vv=byVertex[verts[i]];
+        for(j=0;j<vv.length;j++)for(var q=0;q<j;q++)
+            if(old[vv[j]]===old[vv[q]])unite(vv[j],vv[q]);
+    }
+    var nkeys=Object.keys(parent),original={};
+    for(i=0;i<nkeys.length;i++){
+        var root=find(nkeys[i]);if(!members[root])members[root]=[];
+        members[root].push(nkeys[i]);original[root]=old[nkeys[i]];
+    }
+    ids=Object.keys(members);
+    for(i=0;i<ids.length;i++)adj[ids[i]]={};
+    for(i=0;i<all.length;i++){
+        t=cells[all[i]];var cn=[];
+        for(c=0;c<4;c++)cn.push(find(node(t.x,t.y,c)));
+        if(!allowed[all[i]]||(t.m&16))for(c=0;c<4;c++)fixed[cn[c]]=true;
+        if(dry[all[i]])for(c=0;c<4;c++)core[cn[c]]=true;
+        if(!(t.m&16))for(c=0;c<4;c++)for(j=0;j<c;j++)addEdge(cn[c],cn[j]);
+    }
+    for(i=0;i<verts.length;i++){
+        vv=byVertex[verts[i]];
+        for(j=0;j<vv.length;j++)for(q=0;q<j;q++){
+            var va=find(vv[j]),vb=find(vv[q]);
+            if(va!==vb&&Math.abs(old[vv[j]]-old[vv[q]])<=2)addEdge(va,vb);
+        }
+    }
+    // Min-plus distance transform of the desired riverbed cut. The competing
+    // max-plus transform from unchanged boundary anchors limits the depth where
+    // a cliff or original hillside leaves insufficient bank space.
+    var U={},L={},queue=[],inside={},head=0,lowered=0,cut=riverDepth*2;
+    for(i=0;i<ids.length;i++){
+        id=ids[i];U[id]=original[id]-(core[id]?cut:0);L[id]=-99999;
+        if(U[id]<2)return fail('riverbed would pass below minimum land height at '+id);
+        queue.push(id);inside[id]=true;
+    }
+    while(head<queue.length){
+        id=queue[head++];inside[id]=false;
+        var ne=Object.keys(adj[id]);for(j=0;j<ne.length;j++){
+            var nxt=ne[j],h=U[id]+2;
+            if(U[nxt]>h){U[nxt]=h;if(!inside[nxt]){queue.push(nxt);inside[nxt]=true;}}
+        }
+        if(queue.length>250000)return fail('upper terrain field failed to converge');
+    }
+    queue=[];inside={};head=0;
+    for(i=0;i<ids.length;i++)if(fixed[ids[i]]){
+        id=ids[i];L[id]=original[id];queue.push(id);inside[id]=true;
+    }
+    while(head<queue.length){
+        id=queue[head++];inside[id]=false;
+        ne=Object.keys(adj[id]);for(j=0;j<ne.length;j++){
+            nxt=ne[j];h=L[id]-2;
+            if(L[nxt]<h){L[nxt]=h;if(!inside[nxt]){queue.push(nxt);inside[nxt]=true;}}
+        }
+        if(queue.length>250000)return fail('boundary anchor field failed to converge');
+    }
+    var H={},fixedCount=0,shallow=0;
+    for(i=0;i<ids.length;i++){
+        id=ids[i];H[id]=Math.max(L[id],U[id]);
+        if(H[id]<2||H[id]>original[id])return fail('unsafe terrain height '+id);
+        if(fixed[id]){fixedCount++;if(H[id]!==original[id])return fail('original hillside/boundary anchor would change '+id);}
+        if(core[id]&&original[id]-H[id]<cut)shallow++;
+    }
+    var shape={},edits=[],changes=[],waters=[],anchors=[],countWet=0,countNewWet=0,
+        stats={bed:Object.keys(dry).length,zones:0,fullEdges:0,fullNonCliffBefore:0,
+               fullNonCliffAfter:0,originalCliffs:0,adaptive:1,slopedBed:slopes,depthClamped:shallow},
+        legal={0:true,1:true,2:true,3:true,4:true,6:true,7:true,8:true,9:true,11:true,12:true,13:true,14:true};
+    for(i=0;i<all.length;i++){
+        id=all[i];t=cells[id];var heights=[];
+        for(c=0;c<4;c++)heights.push(H[find(node(t.x,t.y,c))]);
+        var minimum=Math.min.apply(null,heights),maximum=Math.max.apply(null,heights),mask=0;
+        for(c=0;c<4;c++)if(heights[c]!==minimum)mask|=(1<<c);
+        if(maximum-minimum>2||!legal[mask]&&!(t.m&16))return fail('unrepresentable new slope at '+id+' '+heights.join(','));
+        var nb=minimum,nm=mask,nw=t.w;
+        if(t.m&16){nb=t.b;nm=t.m;}
+        if(!t.w&&dry[id]){
+            nw=t.b*8+(waterLevel-riverDepth)*16;
+            // A painted shore joining an existing lake inherits that lake's
+            // actual surface rather than creating a spurious lower pool.
+            for(j=0;j<4;j++){
+                var near=cells[key(t.x+dirs[j][0],t.y+dirs[j][1])];
+                if(near&&near.w>nw)nw=near.w;
+            }
+            if(!isValidWaterWorldZ(nw))return fail('illegal river water height at '+id+' Z='+nw);
+            if(nb*8>=nw)return fail('shallower safe bank cannot hold water at '+id+'; depth limited by hillside');
+            if(maximum*8>nw)return fail('new wet tile would expose a broken corner at '+id);
+            countNewWet++;
+        }
+        shape[id]={x:t.x,y:t.y,b:nb,m:nm,w:nw,h:heights};
+        anchors.push({x:t.x,y:t.y,b:t.b,m:t.m,w:t.w});
+        if(nb!==t.b||nm!==t.m||nw!==t.w){
+            if(!allowed[id])return fail('terrain changed outside authorized selection at '+id);
+            var mt=map.getTile(t.x,t.y),sf=getSurface(t.x,t.y);
+            if(!riverIsOwnedSurface(sf)||!mt||!mt.elements||mt.elements.length!==1||mt.elements[0].type!=='surface'||
+               typeof map.getAllEntitiesOnTile!=='function'||map.getAllEntitiesOnTile('litter',{x:t.x,y:t.y}).length)
+                return fail('occupied or unowned terrain at '+id);
+            if(t.w&&nw!==t.w)return fail('existing lake water modified '+id);
+            var edit={x:t.x,y:t.y,oldBase:t.b,oldSlope:t.m,oldWater:t.w,newBase:nb,newSlope:nm,newWater:nw};
+            edits.push(edit);if(nb!==t.b||nm!==t.m)changes.push(edit);
+            if(nw!==t.w)waters.push(edit);
+        }
+        if(nw)countWet++;
+    }
+    // Preflight EVERY touched physical edge, including the unchanged collar.
+    // Geometry may improve old imperfect banks, but never create worse seams.
+    var edgePairs=[[[3,0],[2,1]],[[1,0],[2,3]]];
+    function gap(a,b,pairs){return Math.max(Math.abs(a.h[pairs[0][0]]-b.h[pairs[0][1]]),
+                                         Math.abs(a.h[pairs[1][0]]-b.h[pairs[1][1]]));}
+    function oldShape(t){var hh=[];for(var cc=0;cc<4;cc++)hh.push(t.b+((t.m&(1<<cc))?2:0));return {h:hh};}
+    for(i=0;i<all.length;i++){
+        id=all[i];t=cells[id];if(!allowed[id])continue;
+        for(j=0;j<2;j++){
+            var n=cells[key(t.x+(j===0?1:0),t.y+(j===1?1:0))];if(!n)continue;
+            var before=gap(oldShape(t),oldShape(n),edgePairs[j]),after=gap(shape[id],shape[key(n.x,n.y)],edgePairs[j]);
+            if(after>before)return fail('new cliff/seam '+id+' to '+key(n.x,n.y)+' '+before+' -> '+after);
+            if(before>=4){
+                var originalA=oldShape(t).h,originalB=oldShape(n).h,
+                    newA=shape[id].h,newB=shape[key(n.x,n.y)].h;
+                for(var ec=0;ec<2;ec++){
+                    var pa=edgePairs[j][ec],oldDifference=originalA[pa[0]]-originalB[pa[1]],
+                        newDifference=newA[pa[0]]-newB[pa[1]];
+                    if(Math.abs(oldDifference)>=4&&oldDifference*newDifference<0&&Math.abs(newDifference)>2)
+                        return fail('original cliff direction changed at '+id+' -> '+key(n.x,n.y));
+                }
+                stats.originalCliffs++;
+            }else{stats.fullEdges++;stats.fullNonCliffBefore+=before;stats.fullNonCliffAfter+=after;}
+        }
+    }
+    // Re-group the resulting river water by physical connectivity and elevation
+    // so the established waterfall detector sees the actual new cascades.
+    var selectedWet={},wetGroups=[],seen={},tiers={},newTierPairs={};
+    for(i=0;i<paintedTiles.length;i++){
+        p=paintedTiles[i];id=key(p.x,p.y);t=shape[id];
+        if(!t||!t.w)return fail('painted riverbed left disconnected/dry '+id);
+        selectedWet[id]=t;tiers[t.w]=true;
+    }
+    var wetIds=Object.keys(selectedWet);
+    for(i=0;i<wetIds.length;i++){
+        id=wetIds[i];if(seen[id])continue;
+        var start=selectedWet[id],group=[start],hidx=0,bed=[];seen[id]=true;
+        while(hidx<group.length){
+            t=group[hidx++];bed.push({x:t.x,y:t.y});
+            for(j=0;j<4;j++){
+                n=selectedWet[key(t.x+dirs[j][0],t.y+dirs[j][1])];
+                if(!n)continue;
+                var nk=key(n.x,n.y);
+                if(n.w!==start.w){newTierPairs[Math.max(n.w,start.w)+'|'+Math.min(n.w,start.w)]=true;continue;}
+                if(!seen[nk]){seen[nk]=true;group.push(n);}
+            }
+        }
+        wetGroups.push({tiles:bed,banks:[],z:(start.w-(waterLevel-riverDepth)*16)/8,waterZ:start.w});
+    }
+    stats.zones=Object.keys(tiers).length;stats.directPairs=Object.keys(newTierPairs).length;
+    if(!stats.directPairs||!edits.length||!countNewWet)return fail('no connected waterfall transition with buildable water');
+    log('ADAPTIVE GRADIENT JOIN v0.9071 PREFLIGHT: '+stats.slopedBed+' sloped painted cells; '+
+        edits.length+' authorized edits ('+changes.length+' terrain, '+waters.length+' new water), '+
+        fixedCount+' original boundary vertices held, '+shallow+' depth-limited vertices; '+
+        stats.fullEdges+' shared-edge audits, discrepancy '+stats.fullNonCliffBefore+' -> '+
+        stats.fullNonCliffAfter+'; '+stats.zones+' water levels / '+stats.directPairs+' direct transitions.');
+    return {mode:'terrace_join',adaptive:1,changes:changes,waters:waters,authorizedMask:allowed,
+        edits:edits,anchors:anchors,sections:wetGroups,stats:stats};
+}
