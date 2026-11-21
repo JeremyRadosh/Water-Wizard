@@ -7058,41 +7058,92 @@ var RWB_CHURN_RIDE_TYPE=24, RWB_CHURN_TRACK_TYPE=113, RWB_CHURN_INVISIBLE=54;
 // Churn is decorative: never leave River Rapids track on exposed shoreline.
 // Only reshape an already-wet tile when doing so does not worsen any shared
 // vertex discontinuity with the eight surrounding tiles.
+// Churn shoreline correction: lower the wet tile and reconcile its immediate
+// shared vertices with neighboring tiles. Never change water heights.
 function waterfallChurnSubmergeTile(x,y,waterZ){
-    var surface=getSurface(x,y);
-    if(!surface||waterZ<=0||surface.waterHeight!==waterZ)return false;
-    var waterBase=waterZ/8;
-    var before=[0,1,2,3].map(function(c){return rwbWJCorner(surface.baseHeight,surface.slope,c);});
+    var center=getSurface(x,y);
+    if(!center||waterZ<=0||center.waterHeight!==waterZ)return false;
+    var waterBase=waterZ/8, before=[];
+    for(var c=0;c<4;c++)before.push(rwbWJCorner(center.baseHeight,center.slope,c));
     if(Math.max.apply(null,before)<waterBase)return true;
-    var targetBase=Math.min(surface.baseHeight,waterBase-2);
-    if(targetBase<2||targetBase%2!==0)return false;
-    var after=[targetBase,targetBase,targetBase,targetBase],neighbors=[];
+    var base=Math.min(center.baseHeight,waterBase-2);
+    if(base<2||base%2!==0)return false;
+    var tiles=[],centerKey=x+","+y,seen={};
     for(var dx=-1;dx<=1;dx++)for(var dy=-1;dy<=1;dy++){
-        if(dx===0&&dy===0)continue;
-        var other=getSurface(x+dx,y+dy);
-        if(!other)return false;
-        for(var c=0;c<4;c++){
-            var key=getTileCornerVertexKey({x:x,y:y},c);
-            for(var oc=0;oc<4;oc++){
-                if(key!==getTileCornerVertexKey({x:x+dx,y:y+dy},oc))continue;
-                var height=rwbWJCorner(other.baseHeight,other.slope,oc);
-                var oldGap=Math.abs(before[c]-height),newGap=Math.abs(after[c]-height);
-                if(newGap>Math.max(2,oldGap))return false;
+        var xx=x+dx,yy=y+dy,s=getSurface(xx,yy);
+        if(!s)return false;
+        var entry={x:xx,y:yy,s:s,oldBase:s.baseHeight,oldSlope:s.slope,
+            water:s.waterHeight,profile:null};
+        tiles.push(entry);seen[xx+","+yy]=entry;
+    }
+    var middle=seen[centerKey];
+    middle.profile={base:base,slope:0};
+    // Adjust a neighbor only when its existing shared vertex would differ
+    // from the submerged center by more than one terrain step.
+    for(var i=0;i<tiles.length;i++){
+        var t=tiles[i];if(t===middle)continue;
+        var original=[],shared=[],needed=false;
+        for(c=0;c<4;c++){
+            original[c]=rwbWJCorner(t.oldBase,t.oldSlope,c);
+            var vertex=getTileCornerVertexKey(t,c);
+            for(var cc=0;cc<4;cc++){
+                if(vertex!==getTileCornerVertexKey(middle,cc))continue;
+                shared.push(c);
+                if(Math.abs(original[c]-base)>2)needed=true;
             }
         }
-    }
-    var oldBase=surface.baseHeight,oldSlope=surface.slope;
-    try{
-        surface.baseHeight=targetBase;surface.slope=0;
-        if(surface.baseHeight===targetBase&&surface.slope===0&&
-           surface.waterHeight===waterZ){
-            log("CHURN SUBMERGED "+x+","+y+" base="+oldBase+"/0x"+
-                oldSlope.toString(16)+" -> "+targetBase+"/0x0; waterZ="+waterZ);
-            return true;
+        if(!needed)continue;
+        var best=null,bestScore=Infinity;
+        // Search legal slopes near the original elevation. Non-shared
+        // vertices must remain exactly unchanged, protecting outer banks.
+        for(var candidateBase=Math.max(2,t.oldBase-4);candidateBase<=t.oldBase+2;candidateBase+=2){
+            for(var mask=0;mask<32;mask++){
+                var profile={base:candidateBase,slope:mask},score=0,valid=true;
+                for(c=0;c<4;c++){
+                    var height=rwbWJCorner(candidateBase,mask,c);
+                    if(shared.indexOf(c)>=0){
+                        if(Math.abs(height-base)>2){valid=false;break;}
+                        score+=Math.abs(height-original[c])*2;
+                    }else if(height!==original[c]){valid=false;break;}
+                }
+                if(!valid)continue;
+                // Never expose a previously submerged neighboring tile.
+                if(t.water>0&&t.water===waterZ){
+                    for(c=0;c<4;c++)if(rwbWJCorner(candidateBase,mask,c)>=waterBase){valid=false;break;}
+                }
+                if(!valid)continue;
+                score+=Math.abs(candidateBase-t.oldBase);
+                if(score<bestScore){best=profile;bestScore=score;}
+            }
         }
-    }catch(e){log("CHURN SUBMERGE ERROR "+x+","+y+": "+e);}
-    try{surface.baseHeight=oldBase;surface.slope=oldSlope;}catch(ignore){}
-    return false;
+        if(!best)return false;
+        t.profile=best;
+    }
+    var changed=[];
+    try{
+        // Change the center last: all neighboring changes have been planned.
+        for(i=0;i<tiles.length;i++){
+            t=tiles[i];if(!t.profile||t===middle)continue;
+            t.s.baseHeight=t.profile.base;t.s.slope=t.profile.slope;
+            changed.push(t);
+            if(t.s.baseHeight!==t.profile.base||t.s.slope!==t.profile.slope||
+               t.s.waterHeight!==t.water)throw Error("neighbor write failed");
+        }
+        middle.s.baseHeight=base;middle.s.slope=0;changed.push(middle);
+        if(middle.s.baseHeight!==base||middle.s.slope!==0||
+           middle.s.waterHeight!==waterZ)throw Error("center write failed");
+        log("CHURN SHORELINE REPAIRED "+x+","+y+" waterZ="+waterZ+
+            " terrain tiles="+changed.length);
+        return true;
+    }catch(e){
+        for(i=changed.length-1;i>=0;i--){
+            t=changed[i];
+            try{t.s.baseHeight=t.oldBase;t.s.slope=t.oldSlope;
+                if(t.s.waterHeight!==t.water)t.s.waterHeight=t.water;}catch(ignore){}
+        }
+        log("CHURN SHORELINE REPAIR FAILED "+x+","+y+": "+e);
+        return false;
+    }
 }
 function waterfallChurnAtBase(plan,candidate,done){
     if(!waterfallChurnEnabled){done("disabled");return;}
