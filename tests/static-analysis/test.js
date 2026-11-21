@@ -1,0 +1,26 @@
+"use strict";
+const assert = require("assert");
+const fs = require("fs");
+const path = require("path");
+const { analyze, newFindings } = require("./check");
+const fixture = name => fs.readFileSync(path.join(__dirname, "fixtures", name + ".js"), "utf8");
+(async () => {
+  const valid = await analyze(fixture("valid"));
+  assert.strictEqual(valid.filter(x => x.severity === 2).length, 0, "valid code must pass");
+  assert.strictEqual(valid.filter(x => x.rule === "no-unused-vars").length, 0, "used declarations not flagged");
+  const unused = await analyze(fixture("unused"));
+  assert(unused.filter(x => x.rule === "no-unused-vars").length >= 2, "unused function and variable reported");
+  assert.strictEqual(unused.filter(x => x.severity === 2).length, 0, "unused declarations are advisory");
+  const missing = await analyze(fixture("missing"));
+  assert(missing.some(x => x.rule === "no-undef" && x.message.includes("missingWaterfallBuilder")), "missing symbol caught");
+  const before = await analyze(fixture("removed-before"));
+  const after = await analyze(fixture("removed-after"));
+  assert(newFindings(before, after, "no-undef").some(x => x.message.includes("buildWaterfall")), "deleted required function caught");
+  const callback = await analyze(fixture("callback"));
+  const broken = await analyze(fixture("callback-broken"));
+  assert.strictEqual(callback.filter(x => x.rule === "no-undef").length, 0, "valid callback accepted");
+  assert(newFindings(callback, broken, "no-undef").some(x => x.message.includes("buildRiver")), "broken callback caught");
+  const same = await analyze(fixture("valid"));
+  assert.strictEqual(newFindings(valid, same, "no-undef").length, 0, "unchanged baseline passes");
+  console.log("PASS: valid, unused function, unused variable, missing symbol, deleted function, valid callback, broken callback, unchanged baseline");
+})().catch(e => { console.error(e); process.exitCode = 1; });
