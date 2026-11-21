@@ -13,6 +13,8 @@ jobs:
           node-version: '22'
       - name: JavaScript syntax
         run: node --check src/river-waterfall-builder.js
+      - name: Obsolete Waterfall tab regression
+        run: node tests/harness/rwb_tab_removal_tests.js src/river-waterfall-builder.js
       - name: Geometry regression
         run: node tests/harness/rwb_geometry_tests.js src/river-waterfall-builder.js
       - name: Straight waterfall planner regression
@@ -48,6 +50,17 @@ jobs:
             BASE=""
           fi
           node tests/static-analysis/check.js src/river-waterfall-builder.js "$BASE"
+
+  plugin-test-package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Package testable plugin for OpenRCT2
+        uses: actions/upload-artifact@v4
+        with:
+          name: water-wizard-openrct2-test
+          path: src/river-waterfall-builder.js
+          if-no-files-found: error
 
   historical-park-lab:
     runs-on: ubuntu-latest
