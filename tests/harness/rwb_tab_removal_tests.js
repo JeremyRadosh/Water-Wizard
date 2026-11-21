@@ -2,7 +2,7 @@
 // Issue #3 UI contract. Checks source-level wiring, not runtime OpenRCT2 rendering.
 const fs = require("fs");
 const assert = require("assert");
-const source = fs.readFileSync(process.argv[2] || "src/river-waterfall-builder.js", "utf8");
+const source = fs.readFileSync(process.argv[2] || "src/water-wizard.js", "utf8");
 assert(!/switchTab\(["']waterfall["']\)/.test(source), "obsolete Waterfall tab navigation must be absent");
 assert(!/activeTab\s*===?\s*["']waterfall["']/.test(source), "obsolete Waterfall tab branch must be absent");
 assert(!/text:\s*["']Waterfall["']\s*,\s*isPressed/.test(source), "obsolete Waterfall tab widget must be absent");
