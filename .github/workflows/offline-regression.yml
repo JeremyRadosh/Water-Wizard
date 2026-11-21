@@ -22,6 +22,33 @@ jobs:
       - name: Full-mouth topology regression
         run: node tests/harness/rwb_topology_tests.js src/river-waterfall-builder.js
 
+  static-analysis:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned static analyzer
+        run: npm install --prefix tests/static-analysis --no-save --no-audit --no-fund eslint@8.57.1
+      - name: Positive and negative analyzer fixtures
+        run: node tests/static-analysis/test.js
+      - name: Analyze plugin against baseline
+        shell: bash
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -n "$PR_BASE_SHA" ]; then
+            BASE="$PR_BASE_SHA"
+          elif git rev-parse HEAD^ >/dev/null 2>&1; then
+            BASE="$(git rev-parse HEAD^)"
+          else
+            BASE=""
+          fi
+          node tests/static-analysis/check.js src/river-waterfall-builder.js "$BASE"
+
   historical-park-lab:
     runs-on: ubuntu-latest
     defaults:
