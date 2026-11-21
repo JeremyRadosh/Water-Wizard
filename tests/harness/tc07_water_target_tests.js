@@ -12,3 +12,8 @@ assert(src.includes('item.newWater!==0&&!isValidWaterWorldZ(item.newWater)'),'wa
 assert(src.includes('No terrain changed.'),'preflight must reject before mutation');
 assert.equal([0,16,32,48].every(n=>n===0||(Number.isInteger(n)&&n>=16&&n%16===0)),true);
 console.log('TC07 water target safety regression passed');
+
+assert(src.includes('WATERFALL SINGLE-DROP CROSSING FALLBACK:'),'connected crossing fallback must exist');
+assert(src.includes('crossingExposure.max<=bankAllowance && nearLake.topologyEdges>=2'),'crossing fallback must enforce bank support');
+assert(src.includes('return nearLake;'),'validated lower-shore candidate must remain available');
+console.log('TC07 crossing single-drop guard regression passed');
