@@ -29,8 +29,8 @@ function test(center,neighbors,expected,description){
   assert.equal(center.waterHeight,originalWater,'water level must remain unchanged');
   return logs;
 }
-test(tile(10,1,88),()=>tile(10,0,88),true,'one protruding corner should flatten safely');
-test(tile(10,1,88),()=>tile(12,0,88),false,'do not worsen shoreline mismatch');
-test(tile(10,0,88),()=>tile(10,0,88),true,'already submerged stays unchanged');
+test(tile(10,1,96),()=>tile(10,0,96),true,'one protruding corner should flatten safely');
+test(tile(10,1,96),()=>tile(14,0,96),false,'do not worsen shoreline mismatch');
+test(tile(10,0,96),()=>tile(10,0,96),true,'already submerged stays unchanged');
 test(tile(10,1,0),()=>tile(10,0,0),false,'dry land must not be reshaped');
 console.log('Churn shoreline terrain tests passed');
