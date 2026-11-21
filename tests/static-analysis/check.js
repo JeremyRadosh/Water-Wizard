@@ -64,7 +64,14 @@ async function checkSource(currentPath, baseRef) {
   let old = [];
   if (baseRef) {
     const relative = path.relative(process.cwd(), currentPath).replace(/\\/g, "/");
-    const baseline = cp.execFileSync("git", ["show", baseRef + ":" + relative], { encoding: "utf8" });
+    // A renamed plugin still compares against its original path on the base branch.
+    let baseline;
+    try {
+      baseline = cp.execFileSync("git", ["show", baseRef + ":" + relative], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    } catch (e) {
+      if (relative !== "src/water-wizard.js") throw e;
+      baseline = cp.execFileSync("git", ["show", baseRef + ":src/river-waterfall-builder.js"], { encoding: "utf8" });
+    }
     old = await analyze(baseline, currentPath);
   }
   const errors = ["no-undef", "no-unreachable", "parse-error"].flatMap(rule => newFindings(old, now, rule));
