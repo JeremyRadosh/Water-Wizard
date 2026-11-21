@@ -1,7 +1,7 @@
-// Water Wizard — current version v0.9068.
+// Water Wizard — test build v0.9069 (Issue #3: remove obsolete standalone Waterfall tab).
 
 var PLUGIN_NAME = "River & Waterfall Builder";
-var PLUGIN_VERSION = "0.9068";
+var PLUGIN_VERSION = "0.9069";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // Shared concurrency guard for integrated waterfall construction.
 var waterfallBuildBusy = false;
