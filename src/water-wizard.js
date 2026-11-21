@@ -5002,6 +5002,37 @@ function waterfallPlanTopologicalCandidate(candidate){
         remaining-=heightBase+(si<heightExtra?1:0);
         stageZ.push(c.lower.z+remaining*WATER_SURFACE_STEP_Z);
     }
+    // A waterfall face must be one continuous, straight bank-to-bank lip.
+    // The topological graph can otherwise produce an L-shaped lip with
+    // multiple falling edges per tile, yielding overlapping waterfall walls.
+    function coherentSingleDropFaceV09070(faces){
+        if(!faces||!faces.length)return false;
+        var orientation=null,seen={},queue=[faces[0]],head=0;
+        for(var fi=0;fi<faces.length;fi++){
+            var f=faces[fi];
+            if(!f.edges||f.edges.length!==1)return false;
+            var edge=f.edges[0];
+            if(orientation===null)orientation=edge;
+            if(edge!==orientation)return false;
+            seen[key(f.x,f.y)]=f;
+        }
+        var visited={};visited[key(queue[0].x,queue[0].y)]=true;
+        while(head<queue.length){
+            var p=queue[head++];
+            for(var di=0;di<4;di++){
+                var nx=p.x+dirs[di][0],ny=p.y+dirs[di][1],id=key(nx,ny);
+                if(seen[id]&&!visited[id]){visited[id]=true;queue.push(seen[id]);}
+            }
+        }
+        if(queue.length!==faces.length)return false;
+        // All face tiles must share the same row or column.
+        for(fi=1;fi<faces.length;fi++){
+            if(orientation===0||orientation===2){
+                if(faces[fi].x!==faces[0].x)return false;
+            }else if(faces[fi].y!==faces[0].y)return false;
+        }
+        return true;
+    }
     function buildLowerShoreSingle(){
         var zone={},approach=[],fringe=[],faces=[],runout=[],sourceFed={},queue=[],head=0;
         var i,d,pt,id,nid,nx,ny,s;
@@ -5046,6 +5077,7 @@ function waterfallPlanTopologicalCandidate(candidate){
             else runout.push(pt);
         }
         if(!faces.length)return {error:'No lower-shoreline waterfall face with upper-water support.'};
+        if(!coherentSingleDropFaceV09070(faces))return {error:'Lower-shore waterfall face is fragmented, bent or has multiple falling edges; refusing malformed terrain.'};
         for(i=0;i<approach.length;i++){
             pt=approach[i];
             for(d=0;d<4;d++){
@@ -5146,7 +5178,7 @@ function waterfallPlanTopologicalCandidate(candidate){
                 if(hit.length){face.push({x:pt.x,y:pt.y,edges:hit,edge:hit[0]});walls+=hit.length;}
                 else runout.push(pt);
             });
-            if(!face.length||walls<2)continue;
+            if(!face.length||walls<2||!coherentSingleDropFaceV09070(face))continue;
             for(i=0;i<approach.length;i++)for(var di=0;di<4;di++){
                 var pt=approach[i],nx=pt.x+dirs[di][0],ny=pt.y+dirs[di][1];
                 var sf=getSurface(nx,ny);
