@@ -51,17 +51,6 @@ jobs:
           fi
           node tests/static-analysis/check.js src/water-wizard.js "$BASE"
 
-  plugin-test-package:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Package testable plugin for OpenRCT2
-        uses: actions/upload-artifact@v4
-        with:
-          name: water-wizard-openrct2-test
-          path: src/water-wizard.js
-          if-no-files-found: error
-
   historical-park-lab:
     runs-on: ubuntu-latest
     defaults:
