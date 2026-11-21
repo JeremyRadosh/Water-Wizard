@@ -79,7 +79,7 @@ async function checkSource(currentPath, baseRef) {
   return { errors, unused };
 }
 if (require.main === module) {
-  const source = process.argv[2] || "src/river-waterfall-builder.js";
+  const source = process.argv[2] || "src/water-wizard.js";
   const base = process.argv[3] || null;
   checkSource(source, base).catch(e => { console.error(e); process.exitCode = 1; });
 }
