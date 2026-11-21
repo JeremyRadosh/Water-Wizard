@@ -1,0 +1,108 @@
+#!/usr/bin/env node
+'use strict';
+// Runs production TC07 planner on the actual PRE .park surface export.
+// This is a bounded offline surface simulation, not an OpenRCT2 engine replay.
+const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
+const pluginPath=process.argv[2]||'src/water-wizard.js';
+const terrainPath=process.argv[3]||'tests/legacy-park-lab/tc07-terrain.json';
+const testPath=process.argv[4]||'tests/fixtures/tc07_case.json';
+const source=fs.readFileSync(pluginPath,'utf8');
+const park=JSON.parse(fs.readFileSync(terrainPath,'utf8'));
+const cas=JSON.parse(fs.readFileSync(testPath,'utf8'));
+assert.equal(park.width,150);assert.equal(park.height,150);
+const logs=[];
+const cells=park.baseHeight.map((baseHeight,i)=>({
+    type:'surface',baseHeight,slope:park.slope[i],
+    waterHeight:park.waterHeight[i],ownership:2,hasOwnership:true
+}));
+const original=cells.map(s=>({b:s.baseHeight,m:s.slope,w:s.waterHeight}));
+const map={
+    size:{x:park.width,y:park.height},
+    getTile(x,y){
+        if(x<0||y<0||x>=park.width||y>=park.height)return null;
+        return {numElements:1,elements:[cells[y*park.width+x]]};
+    },
+    getAllEntitiesOnTile(){return [];}
+};
+const sandbox={map,network:{mode:'none'},
+    context:{setTimeout(f){f();return 1;},clearTimeout(){},getRandom(){return 0.5;}},
+    ui:{getWindow(){return null;},showError(){}},registerPlugin(){},
+    console:{log(...a){logs.push(a.join(' '));}}};
+vm.createContext(sandbox);
+new vm.Script(source,{filename:pluginPath}).runInContext(sandbox,{timeout:25000});
+Object.assign(sandbox,{riverPoints:cas.points.map(([x,y])=>({x,y})),
+    riverStrokeStarts:cas.strokeStarts,riverWidth:cas.riverWidth,riverDepth:cas.riverDepth,
+    waterLevel:cas.waterLevel,generateWater:cas.generateWater,selectedBankType:cas.selectedBankType});
+function run(expr){return vm.runInContext(expr,sandbox,{timeout:25000});}
+const painted=run('getPaintedRiverbedTiles()');
+const sections=run('planFlatRiverSections()');
+const lakes=run('riverLakeSections()');
+const mask=run('waterfallGetAuthorizedFootprint()');
+assert.equal(painted.length,157,'canonical TC07 painted route changed');
+assert.equal(sections.sections.length,4,'canonical TC07 flat sections changed');
+assert.equal(lakes.length,2,'TC07 should touch exactly two original waterbodies');
+assert.equal(run('rwbAdaptiveGradientJoinPlanV09071(__empty,__empty,{},[])'),null);
+Object.assign(sandbox,{__empty:[],__sections:sections.sections,__lakes:lakes,
+    __mask:mask,__painted:painted});
+const plan=run('rwbAdaptiveGradientJoinPlanV09071(__sections,__lakes,__mask,__painted)');
+assert.ok(plan&&!plan.error,'adaptive planner refused TC07: '+(plan&&plan.error));
+assert.equal(plan.mode,'terrace_join');
+assert.equal(plan.stats.slopedBed,20);
+assert.ok(plan.stats.depthClamped>0,'hill should constrain bank depth');
+assert.ok(plan.edits.length>250&&plan.edits.length<546,'unexpected TC07 edit footprint');
+assert.equal(plan.stats.fullNonCliffAfter<=plan.stats.fullNonCliffBefore,true);
+assert.equal(plan.waters.length,119,'all dry painted cells should receive water');
+for(const p of plan.edits){
+    assert.ok(mask[p.x+','+p.y],'edit outside painted/bank selection: '+p.x+','+p.y);
+    assert.ok(!p.oldWater||p.oldWater===p.newWater,'original lake water modified');
+    assert.ok(p.newWater===0||(p.newWater>=16&&p.newWater%16===0),'invalid water Z');
+}
+ sandbox.__gradientPlan=plan;
+const stale=plan.anchors.find(a=>!mask[a.x+','+a.y]);
+assert.ok(stale,'missing unchanged outside anchor');
+const anchorTile=cells[stale.y*park.width+stale.x];
+anchorTile.baseHeight+=2;
+let staleResult=run('rwbTerraceJoinApplyV09032(__gradientPlan)'); // install plan first
+assert.equal(staleResult.success,false,'stale anchor should abort');
+assert.equal(plan.edits.every(p=>{
+    const c=cells[p.y*park.width+p.x],o=original[p.y*park.width+p.x];
+    return c.baseHeight===o.b&&c.slope===o.m&&c.waterHeight===o.w;
+}),true,'stale abort mutated a tile');
+anchorTile.baseHeight-=2;
+const result=run('rwbTerraceJoinApplyV09032(__gradientPlan)');
+assert.ok(result.success,'transaction failed: '+result.error);
+for(const p of plan.edits){
+    const c=cells[p.y*park.width+p.x];
+    assert.equal(c.baseHeight,p.newBase);
+    assert.equal(c.slope,p.newSlope);
+    assert.equal(c.waterHeight,p.newWater);
+}
+assert.equal(cells.every((c,i)=>original[i].w===0||c.waterHeight===original[i].w),true,'lake water changed');
+const selected=new Set(painted.map(p=>p.x+','+p.y)),reached=new Set(),queue=[painted[0]];
+reached.add(painted[0].x+','+painted[0].y);
+for(let i=0;i<queue.length;i++){
+    const p=queue[i],s=cells[p.y*park.width+p.x];
+    assert.ok(s.waterHeight>0,'painted dry tile: '+p.x+','+p.y);
+    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+        const id=(p.x+dx)+','+(p.y+dy);
+        if(selected.has(id)&&!reached.has(id)){reached.add(id);queue.push({x:p.x+dx,y:p.y+dy});}
+    }
+}
+assert.equal(reached.size,painted.length,'selected riverbed physically disconnected');
+sandbox.__newSections=plan.sections;
+run('detectRiverWaterfallCandidates(__newSections,true)');
+const candidates=sandbox.riverWaterfallCandidates;
+assert.ok(candidates.length>=2,'no waterfall candidates');
+let valid=0;
+for(const c of candidates){
+    sandbox.__candidate=c;
+    const w=run('waterfallPlanWetEdgeCandidate(__candidate)');
+    if(w&&w.valid&&w.dropTiles&&w.dropTiles.length)valid++;
+}
+assert.equal(valid,candidates.length,'a waterfall lip is unbuildable');
+console.log(JSON.stringify({result:'PASS',plugin:sandbox.PLUGIN_VERSION,
+    originalLakeWaterPreserved:true,painted:painted.length,waterConnected:reached.size,
+    surfaceEdits:plan.edits.length,newWater:plan.waters.length,
+    sharedEdges:plan.stats.fullEdges,discrepancyBefore:plan.stats.fullNonCliffBefore,
+    discrepancyAfter:plan.stats.fullNonCliffAfter,originalCliffs:plan.stats.originalCliffs,
+    depthLimitedVertices:plan.stats.depthClamped,waterfallCandidates:valid},null,2));
