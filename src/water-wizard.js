@@ -5664,7 +5664,13 @@ function waterfallPlanCandidate(candidate){
             }else if(kind==='pool'){
                 var fprev=dropRows[stageIndex]/span,fnext=dropRows[stageIndex+1]/span;
                 var prev=boundsAt(fprev),next=boundsAt(fnext);
-                b={left:Math.min(prev.left,next.left),right:Math.max(prev.right,next.right)};
+                // Taper each intermediate pool between its bounding drop faces.
+                // Taking the union of both faces made the full pool as wide as
+                // their widest combined extent, producing protruding edge tiles
+                // when the waterfall bends or the mouths are laterally offset.
+                var poolFraction=(r-dropRows[stageIndex])/(dropRows[stageIndex+1]-dropRows[stageIndex]);
+                b={left:prev.left+(next.left-prev.left)*poolFraction,
+                    right:prev.right+(next.right-prev.right)*poolFraction};
             }
             var crossMin=Math.ceil(b.left-0.00001),crossMax=Math.floor(b.right+0.00001);
             if(crossMax<crossMin){crossMin=crossMax=Math.round((b.left+b.right)/2);}
