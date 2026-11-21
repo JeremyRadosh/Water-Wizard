@@ -38,7 +38,7 @@ function rwbAdaptiveGradientJoinPlanV09071(sections,lakes,allowed,paintedTiles){
             cells[k]={x:x,y:y,b:s.baseHeight,m:s.slope,w:s.waterHeight};
             for(c=0;c<4;c++){
                 var n=node(x,y,c),v=key(x+coords[c][0],y+coords[c][1]);
-                parent[n]=n;old[n]=s.baseHeight+((s.slope&(1<<c))?2:0);
+                parent[n]=n;old[n]=rwbWJCorner(s.baseHeight,s.slope,c);
                 if(!byVertex[v])byVertex[v]=[];byVertex[v].push(n);
             }
         }
@@ -116,11 +116,15 @@ function rwbAdaptiveGradientJoinPlanV09071(sections,lakes,allowed,paintedTiles){
     for(i=0;i<all.length;i++){
         id=all[i];t=cells[id];var heights=[];
         for(c=0;c<4;c++)heights.push(H[find(node(t.x,t.y,c))]);
-        var minimum=Math.min.apply(null,heights),maximum=Math.max.apply(null,heights),mask=0;
-        for(c=0;c<4;c++)if(heights[c]!==minimum)mask|=(1<<c);
-        if(maximum-minimum>2||!legal[mask]&&!(t.m&16))return fail('unrepresentable new slope at '+id+' '+heights.join(','));
-        var nb=minimum,nm=mask,nw=t.w;
-        if(t.m&16){nb=t.b;nm=t.m;}
+        // Solver vertices use physical map corners, while OpenRCT2's native
+        // slope-mask bits are rotated by 180 degrees. Use the established
+        // production encoder, never a physical corner bitmask directly.
+        var minimum=Math.min.apply(null,heights),maximum=Math.max.apply(null,heights);
+        var encoded=rwbRiverFastProfileFromCornersV09023(heights);
+        if(!encoded && !(t.m&16))return fail('unrepresentable physical slope at '+id+' '+heights.join(','));
+        var nb=(t.m&16)?t.b:encoded.base,nm=(t.m&16)?t.m:encoded.slope,nw=t.w;
+        for(c=0;c<4;c++)if(rwbWJCorner(nb,nm,c)!==heights[c])
+            return fail('physical slope encoding mismatch at '+id+' corner '+c);
         if(!t.w&&dry[id]){
             nw=t.b*8+(waterLevel-riverDepth)*16;
             // A painted shore joining an existing lake inherits that lake's
@@ -129,6 +133,11 @@ function rwbAdaptiveGradientJoinPlanV09071(sections,lakes,allowed,paintedTiles){
                 var near=cells[key(t.x+dirs[j][0],t.y+dirs[j][1])];
                 if(near&&near.w>nw)nw=near.w;
             }
+            // Where original hillside anchors prevent a lower cut, postpone
+            // the water-level drop rather than carving a deep unsupported bank.
+            // The supported level is at or below the original ground contour.
+            var supportedZ=Math.ceil(maximum*8/16)*16;
+            if(supportedZ>nw)nw=supportedZ;
             if(!isValidWaterWorldZ(nw))return fail('illegal river water height at '+id+' Z='+nw);
             if(nb*8>=nw)return fail('shallower safe bank cannot hold water at '+id+'; depth limited by hillside');
             if(maximum*8>nw)return fail('new wet tile would expose a broken corner at '+id);
@@ -154,7 +163,7 @@ function rwbAdaptiveGradientJoinPlanV09071(sections,lakes,allowed,paintedTiles){
     var edgePairs=[[[3,0],[2,1]],[[1,0],[2,3]]];
     function gap(a,b,pairs){return Math.max(Math.abs(a.h[pairs[0][0]]-b.h[pairs[0][1]]),
                                          Math.abs(a.h[pairs[1][0]]-b.h[pairs[1][1]]));}
-    function oldShape(t){var hh=[];for(var cc=0;cc<4;cc++)hh.push(t.b+((t.m&(1<<cc))?2:0));return {h:hh};}
+    function oldShape(t){var hh=[];for(var cc=0;cc<4;cc++)hh.push(rwbWJCorner(t.b,t.m,cc));return {h:hh};}
     for(i=0;i<all.length;i++){
         id=all[i];t=cells[id];if(!allowed[id])continue;
         for(j=0;j<2;j++){
@@ -200,7 +209,7 @@ function rwbAdaptiveGradientJoinPlanV09071(sections,lakes,allowed,paintedTiles){
     }
     stats.zones=Object.keys(tiers).length;stats.directPairs=Object.keys(newTierPairs).length;
     if(!stats.directPairs||!edits.length||!countNewWet)return fail('no connected waterfall transition with buildable water');
-    log('ADAPTIVE GRADIENT JOIN v0.9071 PREFLIGHT: '+stats.slopedBed+' sloped painted cells; '+
+    log('ADAPTIVE GRADIENT JOIN v0.9072 PREFLIGHT: '+stats.slopedBed+' sloped painted cells; '+
         edits.length+' authorized edits ('+changes.length+' terrain, '+waters.length+' new water), '+
         fixedCount+' original boundary vertices held, '+shallow+' depth-limited vertices; '+
         stats.fullEdges+' shared-edge audits, discrepancy '+stats.fullNonCliffBefore+' -> '+
