@@ -27,6 +27,8 @@ jobs:
         run: node tests/harness/waterfall_facing_edge_tests.js
       - name: Stepped drop placement regression
         run: node tests/harness/stepped_drop_placement_tests.js
+      - name: TC07 water target safety regression
+        run: node tests/harness/tc07_water_target_tests.js
       - name: Geometry regression
         run: node tests/harness/rwb_geometry_tests.js src/water-wizard.js
       - name: Straight waterfall planner regression
