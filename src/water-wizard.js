@@ -5197,8 +5197,24 @@ function waterfallPlanTopologicalCandidate(candidate){
                     supportedSingle.routeInfo.turns+' supported split.');
                 return supportedSingle;
             }
-            return invalid('Single-drop lower-shore split would excavate both approach and runout; '+
-                'no bank-supported alternative was valid. No terrain changed.');
+            // Crossing channels can legitimately require excavation on both sides
+            // of a single falling face. The lower-shore planner has already
+            // verified upper-source reachability, lower-runout drainage and
+            // absence of a high-water bypass. Keep its geometry if its banks
+            // remain supported, instead of rejecting solely on row counts.
+            var crossingExposure=topologyBankExposureV09042(nearLake.topologyZone,
+                [upperWet,lowerWet]);
+            var bankAllowance=heightLevels*TERRAIN_BASE_STEP_Z;
+            if(crossingExposure.max<=bankAllowance && nearLake.topologyEdges>=2){
+                log('WATERFALL SINGLE-DROP CROSSING FALLBACK: source-fed approach and '+
+                    'draining runout verified; exposed bank edges='+crossingExposure.count+
+                    ', maximum gap='+crossingExposure.max+' Z; allowing connected lower-shore split.');
+                nearLake.warnings.push('Crossing-waterway handoff: verify both shorelines after construction.');
+                return nearLake;
+            }
+            return invalid('Single-drop lower-shore split has no supported alternative; '+
+                'bank exposure='+crossingExposure.max+' Z exceeds '+bankAllowance+
+                ' Z or falling-face support is insufficient. No terrain changed.');
         }
         if(heightLevels<4 && nearLake.rows && nearLake.rows[0].tiles.length>=
            Math.max(8,nearLake.dropTiles.length*2)){
