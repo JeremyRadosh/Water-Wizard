@@ -7054,6 +7054,104 @@ function waterfallWizardSetControlsBusy(busy){
 var waterfallChurnEnabled=true;
 var RWB_CHURN_NAME="_waterfall_churn_river_rapids";
 var RWB_CHURN_RIDE_TYPE=24, RWB_CHURN_TRACK_TYPE=113, RWB_CHURN_INVISIBLE=54;
+
+// Churn is decorative: never leave River Rapids track on exposed shoreline.
+// Only reshape an already-wet tile when doing so does not worsen any shared
+// vertex discontinuity with the eight surrounding tiles.
+// Churn shoreline correction: lower the wet tile and reconcile its immediate
+// shared vertices with neighboring tiles. Never change water heights.
+function waterfallChurnSubmergeTile(x,y,waterZ){
+    var center=getSurface(x,y);
+    if(!center||waterZ<=0||center.waterHeight!==waterZ)return false;
+    var waterBase=waterZ/8, before=[];
+    for(var c=0;c<4;c++)before.push(rwbWJCorner(center.baseHeight,center.slope,c));
+    if(Math.max.apply(null,before)<waterBase)return true;
+    var base=Math.min(center.baseHeight,waterBase-2);
+    if(base<2||base%2!==0)return false;
+    var tiles=[],centerKey=x+","+y,seen={};
+    for(var dx=-1;dx<=1;dx++)for(var dy=-1;dy<=1;dy++){
+        var xx=x+dx,yy=y+dy,s=getSurface(xx,yy);
+        if(!s)return false;
+        var entry={x:xx,y:yy,s:s,oldBase:s.baseHeight,oldSlope:s.slope,
+            water:s.waterHeight,profile:null};
+        tiles.push(entry);seen[xx+","+yy]=entry;
+    }
+    var middle=seen[centerKey];
+    middle.profile={base:base,slope:0};
+    // Adjust a neighbor only when its existing shared vertex would differ
+    // from the submerged center by more than one terrain step.
+    for(var i=0;i<tiles.length;i++){
+        var t=tiles[i];if(t===middle)continue;
+        var original=[],shared=[],needed=false;
+        for(c=0;c<4;c++){
+            original[c]=rwbWJCorner(t.oldBase,t.oldSlope,c);
+            var vertex=getTileCornerVertexKey(t,c);
+            for(var cc=0;cc<4;cc++){
+                if(vertex!==getTileCornerVertexKey(middle,cc))continue;
+                shared.push(c);
+                if(Math.abs(original[c]-base)>2)needed=true;
+            }
+        }
+        if(!needed)continue;
+        var best=null,bestScore=Infinity;
+        // Search legal slopes near the original elevation. Non-shared
+        // vertices must remain exactly unchanged, protecting outer banks.
+        for(var candidateBase=Math.max(2,t.oldBase-4);candidateBase<=t.oldBase+2;candidateBase+=2){
+            for(var mask=0;mask<32;mask++){
+                var profile={base:candidateBase,slope:mask},score=0,valid=true;
+                for(c=0;c<4;c++){
+                    var height=rwbWJCorner(candidateBase,mask,c);
+                    if(shared.indexOf(c)>=0){
+                        if(Math.abs(height-base)>2){valid=false;break;}
+                        score+=Math.abs(height-original[c])*2;
+                    }else if(height!==original[c]){valid=false;break;}
+                }
+                if(!valid)continue;
+                // Never expose a previously submerged neighboring tile.
+                if(t.water>0&&t.water===waterZ&&Math.max.apply(null,original)<waterBase){
+                    for(c=0;c<4;c++)if(rwbWJCorner(candidateBase,mask,c)>=waterBase){valid=false;break;}
+                }
+                if(!valid)continue;
+                score+=Math.abs(candidateBase-t.oldBase);
+                if(score<bestScore){best=profile;bestScore=score;}
+            }
+        }
+        if(!best){
+            // Shoreline correction must not suppress churn on a wet lip tile.
+            // Keep the neighbor intact when no legal local slope exists;
+            // the submerged center still removes the visible half-land tile.
+            log("CHURN NEIGHBOR UNCHANGED "+t.x+","+t.y+
+                " (no safe corner profile)");
+            continue;
+        }
+        t.profile=best;
+    }
+    var changed=[];
+    try{
+        // Change the center last: all neighboring changes have been planned.
+        for(i=0;i<tiles.length;i++){
+            t=tiles[i];if(!t.profile||t===middle)continue;
+            t.s.baseHeight=t.profile.base;t.s.slope=t.profile.slope;
+            changed.push(t);
+            if(t.s.baseHeight!==t.profile.base||t.s.slope!==t.profile.slope||
+               t.s.waterHeight!==t.water)throw Error("neighbor write failed");
+        }
+        middle.s.baseHeight=base;middle.s.slope=0;changed.push(middle);
+        if(middle.s.baseHeight!==base||middle.s.slope!==0||
+           middle.s.waterHeight!==waterZ)throw Error("center write failed");
+        log("CHURN SHORELINE REPAIRED "+x+","+y+" waterZ="+waterZ+
+            " terrain tiles="+changed.length);
+        return true;
+    }catch(e){
+        for(i=changed.length-1;i>=0;i--){
+            t=changed[i];
+            try{t.s.baseHeight=t.oldBase;t.s.slope=t.oldSlope;
+                if(t.s.waterHeight!==t.water)t.s.waterHeight=t.water;}catch(ignore){}
+        }
+        log("CHURN SHORELINE REPAIR FAILED "+x+","+y+": "+e);
+        return false;
+    }
+}
 function waterfallChurnAtBase(plan,candidate,done){
     if(!waterfallChurnEnabled){done("disabled");return;}
     var positions={}, ordered=[];
@@ -7217,7 +7315,7 @@ function waterfallChurnAtBase(plan,candidate,done){
         var lip=actualLip[ti],cardinalLip=0;
         for(var di=0;di<4;di++)
             if(actualLipKeys[(lip.x+dirs[di][0])+","+(lip.y+dirs[di][1])])cardinalLip++;
-        if(cardinalLip>1)continue;
+        // Include both terminal ends, including diagonally connected corner gaps.
         for(var di=0;di<4;di++){
             var x=lip.x+dirs[di][0],y=lip.y+dirs[di][1],k=x+","+y;
             if(positions[k]||!isInsideMap(x,y))continue;
@@ -7230,7 +7328,9 @@ function waterfallChurnAtBase(plan,candidate,done){
                 var near=getSurface(x+dx,y+dy);
                 if(near&&near.waterHeight>surf.waterHeight)higher=true;
             }
-            if(!diagonalCorner||!higher)continue;
+            if(!higher)continue;
+            // A neighboring lip tile is sufficient; corner-fill adjacency is
+            // a preference, not a prerequisite for an end-cap churn tile.
             var p={x:x,y:y,waterZ:lip.waterZ,
                 votes:lip.votes.slice(),edges:[],dropHeight:lip.dropHeight||0,
                 terminalNotch:true};
@@ -7241,7 +7341,7 @@ function waterfallChurnAtBase(plan,candidate,done){
     terminalCandidates.sort(function(a,b){return a.lip.x-b.lip.x||a.lip.y-b.lip.y||a.p.x-b.p.x||a.p.y-b.p.y;});
     for(var ci=0;ci<terminalCandidates.length;ci++){
         var t=terminalCandidates[ci],lk=t.lip.x+","+t.lip.y;
-        if(terminalUsed[lk]||positions[t.key])continue;
+        if(positions[t.key])continue;
         terminalUsed[lk]=true;
         positions[t.key]=t.p;ordered.push(t.p);terminalAdds++;
         log("CHURN TERMINAL NOTCH candidate "+t.key+" waterZ="+t.p.waterZ);
@@ -7343,6 +7443,14 @@ function waterfallChurnAtBase(plan,candidate,done){
                 next();return;
             }
             if(p.z<0||hasTrack(p,id)){skipped++;next();return;}
+            var churnSurface=getSurface(p.x,p.y);
+            if(!churnSurface||churnSurface.waterHeight<=0||
+                !waterfallChurnSubmergeTile(p.x,p.y,churnSurface.waterHeight)){
+                skipped++;
+                log("CHURN SHORELINE SKIPPED "+p.x+","+p.y+
+                    " (cannot safely submerge terrain without worsening adjacent corners)");
+                next();return;
+            }
             var args={x:p.x*32,y:p.y*32,z:p.z,direction:p.direction,ride:id,
                 trackType:RWB_CHURN_TRACK_TYPE,rideType:RWB_CHURN_RIDE_TYPE,
                 brakeSpeed:0,colour:0,seatRotation:0,trackPlaceFlags:0,isFromTrackDesign:false};
