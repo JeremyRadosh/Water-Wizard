@@ -5815,6 +5815,8 @@ function waterfallPlanCandidate(candidate){
         return variants;
     }
     // Score exposed lateral edges at the falling face, not just pool rows.
+    // Evaluate actual low corners at the face and its downstream bank seam.
+    // Using the highest corner falsely treats a sloping, exposed bank as a wall.
     function dropBankExposure(plan){
         var risk=0;
         plan.rows.forEach(function(row){
@@ -5824,14 +5826,17 @@ function waterfallPlanCandidate(candidate){
             var waterZ=stage.fromZ+waterOffsetForEdges;
             for(var side=-1;side<=1;side+=2){
                 var across=side<0?row.left-1:row.right+1;
-                var x=axis==='x'?row.along:across,y=axis==='x'?across:row.along;
-                var surface=getSurface(x,y);
-                if(!surface){risk+=100;continue;}
-                if(surface.waterHeight>=waterZ)continue;
-                var highest=surface.baseHeight*TERRAIN_BASE_STEP_Z+
-                    ((surface.slope&15)?TERRAIN_BASE_STEP_Z:0)+
-                    ((surface.slope&16)?TERRAIN_BASE_STEP_Z:0);
-                if(highest<waterZ)risk+=1+(waterZ-highest)/WATER_SURFACE_STEP_Z;
+                for(var alongOffset=0;alongOffset<=1;alongOffset++){
+                    var along=row.along+sign*alongOffset;
+                    var x=axis==='x'?along:across,y=axis==='x'?across:along;
+                    var surface=getSurface(x,y);
+                    if(!surface){risk+=100;continue;}
+                    if(surface.waterHeight>=waterZ)continue;
+                    // baseHeight is the lowest corner. A raised corner cannot
+                    // conceal a gap at the shared water/bank edge.
+                    var lowCornerZ=surface.baseHeight*TERRAIN_BASE_STEP_Z;
+                    if(lowCornerZ<waterZ)risk+=1+(waterZ-lowCornerZ)/WATER_SURFACE_STEP_Z;
+                }
             }
         });
         return risk;
@@ -5853,7 +5858,7 @@ function waterfallPlanCandidate(candidate){
             }
             if(bestDropRow!==1)result.warnings.push('BANK-CONSTRAINED DROP: moved singular waterfall face to row '+bestDropRow+
                 ' (bank exposure '+initialDropRisk.toFixed(1)+' -> '+bestDropRisk.toFixed(1)+').');
-            if(bestDropRisk>0)result.warnings.push('No fully bank-contained singular drop row found; inspect waterfall edges.');
+            if(bestDropRisk>0)result.warnings.push('No fully bank-contained singular drop row found (minimum exposure '+bestDropRisk.toFixed(1)+'); waterfall placement requires bank correction.');
         }
         if(result&&n>1){
             var initialRisk=poolEdgeExposure(result),bestRisk=initialRisk.risk;
