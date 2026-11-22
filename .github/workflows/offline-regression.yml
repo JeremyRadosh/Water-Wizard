@@ -17,6 +17,10 @@ jobs:
         run: node tests/harness/rwb_tab_removal_tests.js src/water-wizard.js
       - name: Churn shoreline regression
         run: node tests/harness/churn_shoreline_tests.js
+      - name: RJTC05 post-trackplace water preservation and shore terminal notch regression
+        run: node tests/harness/rjtc05_pool_water_guard_tests.js src/water-wizard.js
+      - name: RJTC05 enclosed dry pocket geometry and safety regression
+        run: node tests/harness/rjtc05_enclosed_pool_tests.js src/water-wizard.js
       - name: Stepped waterfall pool-edge regression
         run: node tests/harness/stepped_pool_edge_tests.js
       - name: Singular waterfall bank placement regression
@@ -27,6 +31,8 @@ jobs:
         run: node tests/harness/waterfall_facing_edge_tests.js
       - name: Stepped drop placement regression
         run: node tests/harness/stepped_drop_placement_tests.js
+      - name: TC07 water target safety regression
+        run: node tests/harness/tc07_water_target_tests.js
       - name: Geometry regression
         run: node tests/harness/rwb_geometry_tests.js src/water-wizard.js
       - name: Straight waterfall planner regression
@@ -35,6 +41,10 @@ jobs:
         run: node tests/harness/rwb_routed_tests.js src/water-wizard.js
       - name: Full-mouth topology regression
         run: node tests/harness/rwb_topology_tests.js src/water-wizard.js
+      - name: TC02 bent single-drop and malformed-face regression
+        run: node tests/harness/tc02_bent_single_drop_tests.js src/water-wizard.js
+      - name: CLIFFTC01/02 direct wet-cliff real-park regression
+        run: node tests/harness/cliff_direct_wet_baseline_tests.js src/water-wizard.js
 
   static-analysis:
     runs-on: ubuntu-latest
@@ -84,3 +94,33 @@ jobs:
         run: python -m unittest -v test_rwb_regression.py
       - name: Replay historical plugin planner in offline simulation
         run: python run_replay.py --baseline Flatland_lake_test.park --plugin river-waterfall-builder.js
+      - name: RJTC05 exact original lake PARK waterfall water and terrain audit
+        run: |
+          python export_park_terrain.py --park Flatland_lake_test.park --output replay_outputs/rjtc05-baseline.json
+          node ../harness/rjtc05_live_water_audit.js ../../src/water-wizard.js replay_outputs/rjtc05-baseline.json ../fixtures/rjtc05_pool_hole.json
+      - name: Replay exact TC07 PRE park with coordinated terrain planner
+        run: |
+          python export_park_terrain.py --park ../fixtures/Flatland_terrain_TC07_PRE.park --output replay_outputs/tc07-baseline.json
+          node ../harness/tc07_gradient_replay.js ../../src/water-wizard.js replay_outputs/tc07-baseline.json ../fixtures/tc07_case.json
+      - name: Replay CLIFFTC03 then CLIFFTC01 on same original real PARK
+        run: |
+          python export_park_terrain.py --park ../fixtures/Flatland_test.park --output replay_outputs/cliff-baseline.json
+          node ../harness/cliff_cross_test_transaction_tests.js ../../src/water-wizard.js replay_outputs/cliff-baseline.json ../fixtures/clifftc03_then_clifftc01.json
+
+  test-build:
+    needs: [offline-tests, static-analysis, historical-park-lab]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Package single-file OpenRCT2 test build
+        run: |
+          mkdir -p dist/staging
+          cp src/water-wizard.js dist/staging/water-wizard.js
+          cd dist/staging
+          zip -q ../water-wizard-tc07-test.zip water-wizard.js
+          unzip -l ../water-wizard-tc07-test.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: water-wizard-tc07-test
+          path: dist/water-wizard-tc07-test.zip
+          retention-days: 14

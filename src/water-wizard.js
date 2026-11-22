@@ -1,7 +1,7 @@
-// Water Wizard — test build v0.9069 (Issue #3: remove obsolete standalone Waterfall tab).
+// Water Wizard — test build v0.9079 (RJTC05 fully enclosed dry pool pocket repair).
 
 var PLUGIN_NAME = "River & Waterfall Builder";
-var PLUGIN_VERSION = "0.9069";
+var PLUGIN_VERSION = "0.9079";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // Shared concurrency guard for integrated waterfall construction.
 var waterfallBuildBusy = false;
@@ -4968,12 +4968,21 @@ function waterfallPlanTopologicalCandidate(candidate){
         if(dU[id]!==undefined&&dL[id]!==undefined)shortest=Math.min(shortest,dU[id]+dL[id]-1);
     });
     if(!isFinite(shortest))return invalid('No four-neighbour dry corridor connects BOTH river mouths WITHIN the selected river footprint. No expansion permitted.');
-    var slack=Math.max(4,radius+2),channel={},channelCells=[];
+    // The selected footprint is an authorization boundary, not an excavation
+    // request. Only shortest-path cells and their immediate alternatives may
+    // be carved; broad distance slack previously excavated entire hillsides.
+    var slack=1,channel={},channelCells=[];
     cells.forEach(function(pt){var id=key(pt.x,pt.y);
         if(dU[id]===undefined||dL[id]===undefined)return;
         if(dU[id]+dL[id]-1>shortest+slack)return;
         channel[id]=pt;channelCells.push(pt);
     });
+    // A valid waterfall must remain a corridor, not a basin spanning the
+    // selection. Reject broad plans before generating any terrain actions.
+    var corridorWidth=Math.max(3,Math.min(12,g.upperMouth.width,g.lowerMouth.width));
+    var excavationBudget=(shortest+1)*(corridorWidth+2);
+    if(channelCells.length>excavationBudget)return invalid('Crossing corridor would excavate '+
+        channelCells.length+' tiles (limit '+excavationBudget+'). No terrain changed.');
     var mouthsU={},mouthsL={};
     channelCells.forEach(function(pt){var id=key(pt.x,pt.y);
         Object.keys(upperTouch[id]||{}).forEach(function(a){mouthsU[a]=true;});
@@ -4992,6 +5001,67 @@ function waterfallPlanTopologicalCandidate(candidate){
     for(var si=0;si<steps;si++){
         remaining-=heightBase+(si<heightExtra?1:0);
         stageZ.push(c.lower.z+remaining*WATER_SURFACE_STEP_Z);
+    }
+    // A waterfall face must be one continuous, straight bank-to-bank lip.
+    // The topological graph can otherwise produce an L-shaped lip with
+    // multiple falling edges per tile, yielding overlapping waterfall walls.
+    // v0.9076: The falling face is a single connected edge-path, not
+    // necessarily a straight row/column. An offset river can legitimately
+    // turn one corner (TC02 Z=304 -> 288). A connected dry/wet edge path
+    // allows that without reopening fragmented/branching/closed-loop faces.
+    function coherentSingleDropFaceV09070(faces){
+        if(!faces||!faces.length)return false;
+        var adjacent={},edgesSeen={},tilesSeen={},edgeCount=0,vertexCount=0;
+        function vertex(x,y){
+            var id=x+','+y;
+            if(!adjacent[id]){adjacent[id]=[];vertexCount++;}
+            return id;
+        }
+        function addEdge(a,b){
+            var id=a<b?a+'|'+b:b+'|'+a;
+            if(edgesSeen[id])return false;
+            edgesSeen[id]=true;edgeCount++;
+            adjacent[a].push(b);adjacent[b].push(a);
+            return adjacent[a].length<=2&&adjacent[b].length<=2;
+        }
+        for(var i=0;i<faces.length;i++){
+            var face=faces[i],tileId=key(face.x,face.y),used={};
+            if(tilesSeen[tileId]||!face.edges||face.edges.length<1||face.edges.length>2)
+                return false;
+            tilesSeen[tileId]=true;
+            for(var j=0;j<face.edges.length;j++){
+                var side=face.edges[j],a,b;
+                if(!Number.isInteger(side)||side<0||side>3||used[side])return false;
+                used[side]=true;
+                // 0=west, 1=south, 2=east, 3=north (OpenRCT2 wall direction).
+                if(side===0){a=vertex(face.x,face.y);b=vertex(face.x,face.y+1);}
+                else if(side===1){a=vertex(face.x,face.y+1);b=vertex(face.x+1,face.y+1);}
+                else if(side===2){a=vertex(face.x+1,face.y);b=vertex(face.x+1,face.y+1);}
+                else {a=vertex(face.x,face.y);b=vertex(face.x+1,face.y);}
+                if(!addEdge(a,b))return false;
+            }
+            // Opposite falling faces on one tile form two separate water sheets.
+            if((used[0]&&used[2])||(used[1]&&used[3]))return false;
+        }
+        var vertices=Object.keys(adjacent),endpoints=[];
+        for(i=0;i<vertices.length;i++){
+            var degree=adjacent[vertices[i]].length;
+            if(degree===1)endpoints.push(vertices[i]);
+            else if(degree!==2)return false;
+        }
+        // Two distinct ends and one component: no isolated fragments,
+        // intersecting/T-shaped lips, or closed faces encircling a pool.
+        if(endpoints.length!==2||edgeCount!==vertexCount-1)return false;
+        var visited={},queue=[endpoints[0]],head=0;
+        visited[endpoints[0]]=true;
+        while(head<queue.length){
+            var current=queue[head++],neighbors=adjacent[current];
+            for(j=0;j<neighbors.length;j++){
+                var n=neighbors[j];
+                if(!visited[n]){visited[n]=true;queue.push(n);}
+            }
+        }
+        return queue.length===vertexCount;
     }
     function buildLowerShoreSingle(){
         var zone={},approach=[],fringe=[],faces=[],runout=[],sourceFed={},queue=[],head=0;
@@ -5037,6 +5107,7 @@ function waterfallPlanTopologicalCandidate(candidate){
             else runout.push(pt);
         }
         if(!faces.length)return {error:'No lower-shoreline waterfall face with upper-water support.'};
+        if(!coherentSingleDropFaceV09070(faces))return {error:'Lower-shore waterfall face is fragmented, bent or has multiple falling edges; refusing malformed terrain.'};
         for(i=0;i<approach.length;i++){
             pt=approach[i];
             for(d=0;d<4;d++){
@@ -5137,7 +5208,7 @@ function waterfallPlanTopologicalCandidate(candidate){
                 if(hit.length){face.push({x:pt.x,y:pt.y,edges:hit,edge:hit[0]});walls+=hit.length;}
                 else runout.push(pt);
             });
-            if(!face.length||walls<2)continue;
+            if(!face.length||walls<2||!coherentSingleDropFaceV09070(face))continue;
             for(i=0;i<approach.length;i++)for(var di=0;di<4;di++){
                 var pt=approach[i],nx=pt.x+dirs[di][0],ny=pt.y+dirs[di][1];
                 var sf=getSurface(nx,ny);
@@ -5197,8 +5268,24 @@ function waterfallPlanTopologicalCandidate(candidate){
                     supportedSingle.routeInfo.turns+' supported split.');
                 return supportedSingle;
             }
-            return invalid('Single-drop lower-shore split would excavate both approach and runout; '+
-                'no bank-supported alternative was valid. No terrain changed.');
+            // Crossing channels can legitimately require excavation on both sides
+            // of a single falling face. The lower-shore planner has already
+            // verified upper-source reachability, lower-runout drainage and
+            // absence of a high-water bypass. Keep its geometry if its banks
+            // remain supported, instead of rejecting solely on row counts.
+            var crossingExposure=topologyBankExposureV09042(nearLake.topologyZone,
+                [upperWet,lowerWet]);
+            var bankAllowance=heightLevels*TERRAIN_BASE_STEP_Z;
+            if(crossingExposure.max<=bankAllowance && nearLake.topologyEdges>=2){
+                log('WATERFALL SINGLE-DROP CROSSING FALLBACK: source-fed approach and '+
+                    'draining runout verified; exposed bank edges='+crossingExposure.count+
+                    ', maximum gap='+crossingExposure.max+' Z; allowing connected lower-shore split.');
+                nearLake.warnings.push('Crossing-waterway handoff: verify both shorelines after construction.');
+                return nearLake;
+            }
+            return invalid('Single-drop lower-shore split has no supported alternative; '+
+                'bank exposure='+crossingExposure.max+' Z exceeds '+bankAllowance+
+                ' Z or falling-face support is insufficient. No terrain changed.');
         }
         if(heightLevels<4 && nearLake.rows && nearLake.rows[0].tiles.length>=
            Math.max(8,nearLake.dropTiles.length*2)){
@@ -7137,6 +7224,117 @@ function waterfallWizardSetControlsBusy(busy){
 }
 
 var waterfallChurnEnabled=true;
+// v0.9079: A new shore-anchored waterfall can encircle an originally dry
+// tile with four equal-height pool cells. The late shoreline solver may shape
+// that tile as a dry bank, but leaving it dry creates a one-tile island in the
+// middle of otherwise connected water (RJTC05 original PARK: 57,67).
+// Repair the omission IN THE PLAN, before landsetheight or water actions,
+// without ever changing an existing water level or modifying an unselected tile.
+function waterfallPlanEnclosedPoolWaterV09079(changed,plan,authorized){
+    if(!plan||!plan.shoreAnchored||!plan.dropTiles||!plan.dropTiles.length)
+        return {count:0};
+    var byKey={},dirs=[[1,0],[-1,0],[0,-1],[0,1]];
+    // OpenRCT2 native physical corner mapping for E,W,N,S shared edges.
+    var edges=[[[3,2],[0,1]],[[0,1],[3,2]],[[0,3],[1,2]],[[1,2],[0,3]]];
+    var legal=[0,1,2,4,8,3,6,9,12,7,11,13,14];
+    var key=function(x,y){return x+','+y;};
+    for(var ci=0;ci<changed.length;ci++)
+        byKey[key(changed[ci].x,changed[ci].y)]=changed[ci];
+    function state(x,y){
+        var item=byKey[key(x,y)];
+        if(item)return {b:item.newBase,m:item.newSlope||0,w:item.newWater,item:item};
+        var surf=getSurface(x,y);
+        return surf?{b:surf.baseHeight,m:surf.slope||0,w:surf.waterHeight,item:null}:null;
+    }
+    function corner(t,c){return rwbWJCorner(t.b,t.m,c);}
+    var examined={},repaired=[],failed=[];
+    for(var lipIndex=0;lipIndex<plan.dropTiles.length;lipIndex++){
+        var lip=plan.dropTiles[lipIndex];
+        for(var dx=-4;dx<=4;dx++)for(var dy=-4;dy<=4;dy++){
+            if(Math.abs(dx)+Math.abs(dy)>4)continue;
+            var x=lip.x+dx,y=lip.y+dy,id=key(x,y);
+            if(examined[id]||!authorized[id]||!isInsideMap(x,y))continue;
+            examined[id]=true;
+            var current=state(x,y);
+            if(!current||current.w>0)continue;
+            var tile=map.getTile(x,y),surface=getSurface(x,y);
+            if(!surface||!tile||tile.numElements!==1||!riverIsOwnedSurface(surface))continue;
+            var next=[],level=0,valid=true;
+            for(var d=0;d<4;d++){
+                var nx=x+dirs[d][0],ny=y+dirs[d][1],n=state(nx,ny);
+                if(!n||!n.w||(level&&level!==n.w)){valid=false;break;}
+                level=n.w;next.push(n);
+            }
+            if(!valid||!level||!isValidWaterWorldZ(level))continue;
+            var wetBase=worldZToBaseHeight(level),best=null,bestCost=Infinity;
+            // Only lower existing planned terrain. A legal profile must be
+            // entirely beneath the surface, including every raised corner.
+            // No existing or other tile's water level may be changed.
+            for(var base=current.b-4;base<=current.b;base+=2){
+                if(base<2||base>254||(base&1))continue;
+                for(var maskIndex=0;maskIndex<legal.length;maskIndex++){
+                    var candidate={b:base,m:legal[maskIndex]};
+                    var heights=[],raised=false;
+                    for(var cr=0;cr<4;cr++){
+                        var h=corner(candidate,cr),before=corner(current,cr);
+                        if(h>=wetBase||h>before)raised=true;
+                        heights.push(h);
+                    }
+                    if(raised)continue;
+                    var score=0,safe=true,totalBefore=0,totalAfter=0;
+                    for(d=0;d<4;d++){
+                        var pair=edges[d],neighbor=next[d],beforeGap=0,afterGap=0;
+                        for(var e=0;e<2;e++){
+                            var c=pair[0][e],nc=pair[1][e],nh=corner(neighbor,nc);
+                            beforeGap+=Math.pow(corner(current,c)-nh,2);
+                            afterGap+=Math.pow(heights[c]-nh,2);
+                        }
+                        // A fully submerged water tile may redistribute an
+                        // existing one-height underwater slope from one edge
+                        // to another. Each edge is bounded to a single
+                        // native step (two corner units), and the SUM of all
+                        // edge discontinuities must not increase. This
+                        // allows the real RJTC05 34/0xD -> 32/0xD repair:
+                        // preflight 8+0+8+0 becomes 0+8+0+8.
+                        if(afterGap>Math.max(8,beforeGap)){safe=false;break;}
+                        totalBefore+=beforeGap;totalAfter+=afterGap;
+                        score+=16*afterGap;
+                    }
+                    if(!safe||totalAfter>totalBefore)continue;
+                    for(cr=0;cr<4;cr++)
+                        score+=0.4*Math.pow(heights[cr]-corner(current,cr),2);
+                    if(score<bestCost){bestCost=score;best=candidate;}
+                }
+            }
+            if(!best){
+                failed.push(id+' (no non-worsening submerged slope)');
+                continue;
+            }
+            var entry=current.item;
+            if(!entry){
+                entry={x:x,y:y,surface:surface,oldBase:surface.baseHeight,
+                    oldSlope:surface.slope,oldWater:surface.waterHeight,
+                    newBase:best.b,newSlope:best.m,newWater:level,
+                    rowType:'isolatedPoolRepair'};
+                changed.push(entry);byKey[id]=entry;
+            }else{
+                entry.newBase=best.b;entry.newSlope=best.m;entry.newWater=level;
+                entry.rowType='isolatedPoolRepair';
+            }
+            entry.cornerTransition=best.m!==0;
+            repaired.push(id+' '+current.b+'/0x'+current.m.toString(16)+
+                ' -> '+best.b+'/0x'+best.m.toString(16)+' water='+level);
+            if(repaired.length>12)return {error:'Too many isolated water gaps in waterfall pool'};
+        }
+    }
+    if(failed.length)return {error:'Unable to safely close isolated waterfall water pocket: '+
+        failed.slice(0,5).join(' | ')};
+    log('WATERFALL ENCLOSED POOL REPAIR v0.9079: '+repaired.length+
+        ' fully enclosed dry pocket(s) filled before mutation; '+
+        'no existing water changed, total shared-edge error not increased; '+repaired.join(' | '));
+    return {count:repaired.length};
+}
+
 var RWB_CHURN_NAME="_waterfall_churn_river_rapids";
 var RWB_CHURN_RIDE_TYPE=24, RWB_CHURN_TRACK_TYPE=113, RWB_CHURN_INVISIBLE=54;
 
@@ -7166,7 +7364,7 @@ function waterfallChurnSubmergeTile(x,y,waterZ){
     // Adjust a neighbor only when its existing shared vertex would differ
     // from the submerged center by more than one terrain step.
     for(var i=0;i<tiles.length;i++){
-        var t=tiles[i];if(t===middle)continue;
+        var t=tiles[i];if(t===middle||!t.water)continue; // Do not reshape a previously sculpted dry waterfall bank for decorative churn.
         var original=[],shared=[],needed=false;
         for(c=0;c<4;c++){
             original[c]=rwbWJCorner(t.oldBase,t.oldSlope,c);
@@ -7487,6 +7685,16 @@ function waterfallChurnAtBase(plan,candidate,done){
     }
     var proximityRejected=0;
     ordered=ordered.filter(function(p){
+        // v0.9078: A terminal notch is optional decorative track, not part of
+        // the true falling lip. On shore-anchored falls (RJTC05), this one-
+        // tile extension can cut a hole in an established pool at the mouth.
+        // Keep the genuine falling-face and corner churn; omit only this
+        // speculative side tile. Original lake/river water is immutable.
+        if(p.terminalNotch && plan.shoreAnchored){
+            log('CHURN SHORE TERMINAL NOTCH OMITTED '+p.x+','+p.y+
+                ' (protect pre-existing pool water at a shore-anchored fall)');
+            return false;
+        }
         if(p.endCap){
             var adjacentRealLip=false;
             for(var ddx=-1;ddx<=1&&!adjacentRealLip;ddx++)
@@ -7536,12 +7744,51 @@ function waterfallChurnAtBase(plan,candidate,done){
                     " (cannot safely submerge terrain without worsening adjacent corners)");
                 next();return;
             }
+            // Track-place is an engine GameAction, not a passive scenery
+            // sprite. Check the wet 3x3 around each track, since a successful
+            // track result alone does not guarantee that water was preserved.
+            var priorWater=[];
+            for(var bx=-1;bx<=1;bx++)for(var by=-1;by<=1;by++){
+                var ss=getSurface(p.x+bx,p.y+by);
+                if(ss&&ss.waterHeight>0)priorWater.push({
+                    x:p.x+bx,y:p.y+by,z:ss.waterHeight
+                });
+            }
             var args={x:p.x*32,y:p.y*32,z:p.z,direction:p.direction,ride:id,
                 trackType:RWB_CHURN_TRACK_TYPE,rideType:RWB_CHURN_RIDE_TYPE,
                 brakeSpeed:0,colour:0,seatRotation:0,trackPlaceFlags:0,isFromTrackDesign:false};
             try{context.queryAction("trackplace",args,function(q){
                 if(!ok(q)){failed++;log("CHURN REJECTED "+p.x+","+p.y+" Z="+p.z+" dir="+p.direction+" "+JSON.stringify(q));next();return;}
                 context.executeAction("trackplace",args,function(r){
+                    // v0.9078 water invariant: after a native track mutation,
+                    // restore only water that was present IMMEDIATELY BEFORE
+                    // this specific action. Never flood an originally dry tile.
+                    var lost=[],unrestored=[];
+                    for(var wi=0;wi<priorWater.length;wi++){
+                        var previous=priorWater[wi],sf=getSurface(previous.x,previous.y);
+                        if(!sf){unrestored.push(previous.x+','+previous.y+' absent');continue;}
+                        if(sf.waterHeight===previous.z)continue;
+                        var observed=sf.waterHeight;
+                        try{sf.waterHeight=previous.z;}catch(restoreError){
+                            log('CHURN WATER RESTORE ERROR '+previous.x+','+previous.y+
+                                ': '+String(restoreError));
+                        }
+                        if(sf.waterHeight!==previous.z)
+                            unrestored.push(previous.x+','+previous.y+' now='+sf.waterHeight+
+                                ' expected='+previous.z);
+                        else lost.push(previous.x+','+previous.y+' '+observed+' -> '+previous.z);
+                    }
+                    if(lost.length)log('CHURN WATER PRESERVED AFTER TRACK '+
+                        p.x+','+p.y+': '+lost.join(' | '));
+                    if(unrestored.length){
+                        failed++;
+                        log('CHURN WATER INVARIANT FAILED '+p.x+','+p.y+
+                            ': '+unrestored.join(' | ')+
+                            '; stop further decorative track placement.');
+                        // Do not conceal water loss behind a successful track
+                        // action. Leave terrain/water safety diagnosis visible.
+                        at=ordered.length;next();return;
+                    }
                     if(ok(r)&&hasTrack(p,id)){placed++;log("CHURN PLACED "+p.x+","+p.y+" Z="+p.z+" dir="+p.direction);}
                     else{failed++;log("CHURN FAILED "+p.x+","+p.y+" "+JSON.stringify(r));}
                     next();
@@ -7700,7 +7947,9 @@ function waterfallWizardBuildCore(perf){
         if(!downstream.error){var tips=waterfallPlanNearLipWaterlineTips(changed,p,authorized);
             if(tips.error)errors.push(tips.error);
             if(!tips.error){var finalRepair=waterfallPlanFinalGuardedCorners(changed,p,authorized);
-                if(finalRepair.error)errors.push(finalRepair.error);}}
+                if(finalRepair.error)errors.push(finalRepair.error);
+                else {var poolRepair=waterfallPlanEnclosedPoolWaterV09079(changed,p,authorized);
+                    if(poolRepair.error)errors.push(poolRepair.error);}}}
     }
     if(p.shoreAnchored){
         var oddTerrain=[];
@@ -7819,6 +8068,25 @@ function waterfallWizardBuildCore(perf){
                     ' / '+cornerPreflightItems.length:'Checking terrain safety');
         }
         if(index>=cornerPreflightItems.length){
+            // Final water-target audit before the first landsetheight action.
+            // Zero denotes dry terrain and is legal for shoreline corrections.
+            var invalidWater=[];
+            for(var wi=0;wi<changed.length;wi++){
+                var w=changed[wi];
+                if(w.newWater!==0&&!isValidWaterWorldZ(w.newWater))
+                    invalidWater.push(w.x+','+w.y+'='+w.newWater);
+                if(w.oldWater>0 && w.oldWater!==w.newWater)
+                    invalidWater.push(w.x+','+w.y+' would change existing water '+
+                        w.oldWater+' -> '+w.newWater);
+            }
+            if(invalidWater.length){
+                waterfallWizardBusy=false;waterfallBuildBusy=false;
+                riverWorkClose();
+                log('WATERFALL WATER PREFLIGHT FAILED: '+invalidWater.slice(0,12).join('; ')+'. No terrain changed.');
+                statusText='Invalid waterfall water targets; no terrain changed.';
+                refreshWindow();waterfallPreviewOpen();return;
+            }
+            log('WATERFALL WATER PREFLIGHT PASSED: '+changed.length+' planned targets validated before terrain mutation.');
             if(cornerPreflightItems.length)log('WATERFALL CORNER PREFLIGHT PASSED: '+
                 cornerPreflightItems.length+' planned two-corner slopes accepted by landsetheight query.');
             terrainNext(0);return;
@@ -7855,7 +8123,7 @@ function waterfallWizardBuildCore(perf){
             var item=changed[n],surface=surfaceAt(item);
             try{
                 if(!surface)throw new Error('Surface absent');
-                if(!isValidWaterWorldZ(item.newWater))throw new Error('Off-grid water target '+item.newWater);
+                if(item.newWater!==0&&!isValidWaterWorldZ(item.newWater))throw new Error('Off-grid water target '+item.newWater);
                 surface.waterHeight=item.newWater;
                 if(!waterMatches(item)){
                     throw new Error('expected water='+item.newWater+', actual='+surface.waterHeight+
@@ -9612,6 +9880,648 @@ function riverReviewOverlapBridgeV09027(continueBuild){
     catch(err){log('OVERLAP MESH v0.9030: decision UI failed; land preserved: '+err);finish(false);}
 }
 
+/* v0.9071: Continuous-height waterway construction across original inclined terrain.
+ * A single shared-corner solve handles dry flat sections, original sloped riverbed,
+ * and submerged lake-mouth transition. It never creates hard terrain seams.
+ * This route is only attempted for a painted natural ramp between existing
+ * waterbodies of different elevations; other generation paths are unchanged.
+ */
+function rwbAdaptiveGradientJoinPlanV09071(sections,lakes,allowed,paintedTiles){
+    if(!generateWater||!sections||sections.length<2||!lakes||lakes.length<2||!allowed||
+       !paintedTiles||!paintedTiles.length||selectedBankType!=='gentle_slope'||
+       typeof network==='undefined'||network.mode!=='none')return null;
+    if(sections.some(function(s){return s.spill;}))return null;
+    var key=function(x,y){return x+','+y;},coords=[[0,0],[0,1],[1,1],[1,0]],
+        dirs=[[1,0],[-1,0],[0,1],[0,-1]],painted={},dry={},wetLevels={},slopes=0,
+        i,j,c,id,p,s,t,found=0;
+    for(i=0;i<lakes.length;i++)wetLevels[lakes[i].waterZ]=true;
+    if(Object.keys(wetLevels).length<2)return null;
+    for(i=0;i<paintedTiles.length;i++){
+        p=paintedTiles[i];id=key(p.x,p.y);painted[id]=true;s=getSurface(p.x,p.y);
+        if(!s)return null;
+        if(!s.waterHeight){dry[id]=true;if(s.slope&15)slopes++;}
+    }
+    if(slopes<2)return null; // The old independent planner works for ordinary cliff-only junctions.
+    function fail(reason){return {attempted:true,error:reason};}
+    var akeys=Object.keys(allowed);
+    if(akeys.length>2400)return fail('selected natural-ramp area is above the safe limit');
+    var cells={},members={},parent={},old={},byVertex={},adj={},fixed={},core={},ids=[],
+        oldWet={},readKeys={};
+    function node(x,y,c){return key(x,y)+':'+c;}
+    function find(n){var a=n;while(parent[a]!==a){parent[a]=parent[parent[a]];a=parent[a];}return a;}
+    function unite(a,b){var aa=find(a),bb=find(b);if(aa!==bb)parent[bb]=aa;}
+    function addEdge(a,b){if(a===b)return;adj[a][b]=true;adj[b][a]=true;}
+    for(i=0;i<akeys.length;i++){
+        var xy=akeys[i].split(',').map(Number);
+        for(var dx=-1;dx<=1;dx++)for(var dy=-1;dy<=1;dy++){
+            var x=xy[0]+dx,y=xy[1]+dy,k=key(x,y);
+            if(readKeys[k]||x<0||y<0||x>=map.size.x||y>=map.size.y)continue;
+            readKeys[k]=true;s=getSurface(x,y);if(!s)continue;
+            cells[k]={x:x,y:y,b:s.baseHeight,m:s.slope,w:s.waterHeight};
+            for(c=0;c<4;c++){
+                var n=node(x,y,c),v=key(x+coords[c][0],y+coords[c][1]);
+                parent[n]=n;old[n]=rwbWJCorner(s.baseHeight,s.slope,c);
+                if(!byVertex[v])byVertex[v]=[];byVertex[v].push(n);
+            }
+        }
+    }
+    var all=Object.keys(cells);
+    // Equal corners share a physical height. Existing 2-unit seams may not worsen;
+    // large original cliffs stay separate, with their existing face direction kept.
+    var verts=Object.keys(byVertex);
+    for(i=0;i<verts.length;i++){
+        var vv=byVertex[verts[i]];
+        for(j=0;j<vv.length;j++)for(var q=0;q<j;q++)
+            if(old[vv[j]]===old[vv[q]])unite(vv[j],vv[q]);
+    }
+    var nkeys=Object.keys(parent),original={};
+    for(i=0;i<nkeys.length;i++){
+        var root=find(nkeys[i]);if(!members[root])members[root]=[];
+        members[root].push(nkeys[i]);original[root]=old[nkeys[i]];
+    }
+    ids=Object.keys(members);
+    for(i=0;i<ids.length;i++)adj[ids[i]]={};
+    for(i=0;i<all.length;i++){
+        t=cells[all[i]];var cn=[];
+        for(c=0;c<4;c++)cn.push(find(node(t.x,t.y,c)));
+        if(!allowed[all[i]]||(t.m&16))for(c=0;c<4;c++)fixed[cn[c]]=true;
+        if(dry[all[i]])for(c=0;c<4;c++)core[cn[c]]=true;
+        if(!(t.m&16))for(c=0;c<4;c++)for(j=0;j<c;j++)addEdge(cn[c],cn[j]);
+    }
+    for(i=0;i<verts.length;i++){
+        vv=byVertex[verts[i]];
+        for(j=0;j<vv.length;j++)for(q=0;q<j;q++){
+            var va=find(vv[j]),vb=find(vv[q]);
+            if(va!==vb&&Math.abs(old[vv[j]]-old[vv[q]])<=2)addEdge(va,vb);
+        }
+    }
+    // Min-plus distance transform of the desired riverbed cut. The competing
+    // max-plus transform from unchanged boundary anchors limits the depth where
+    // a cliff or original hillside leaves insufficient bank space.
+    var U={},L={},queue=[],inside={},head=0,lowered=0,cut=riverDepth*2;
+    for(i=0;i<ids.length;i++){
+        id=ids[i];U[id]=original[id]-(core[id]?cut:0);L[id]=-99999;
+        if(U[id]<2)return fail('riverbed would pass below minimum land height at '+id);
+        queue.push(id);inside[id]=true;
+    }
+    while(head<queue.length){
+        id=queue[head++];inside[id]=false;
+        var ne=Object.keys(adj[id]);for(j=0;j<ne.length;j++){
+            var nxt=ne[j],h=U[id]+2;
+            if(U[nxt]>h){U[nxt]=h;if(!inside[nxt]){queue.push(nxt);inside[nxt]=true;}}
+        }
+        if(queue.length>250000)return fail('upper terrain field failed to converge');
+    }
+    queue=[];inside={};head=0;
+    for(i=0;i<ids.length;i++)if(fixed[ids[i]]){
+        id=ids[i];L[id]=original[id];queue.push(id);inside[id]=true;
+    }
+    while(head<queue.length){
+        id=queue[head++];inside[id]=false;
+        ne=Object.keys(adj[id]);for(j=0;j<ne.length;j++){
+            nxt=ne[j];h=L[id]-2;
+            if(L[nxt]<h){L[nxt]=h;if(!inside[nxt]){queue.push(nxt);inside[nxt]=true;}}
+        }
+        if(queue.length>250000)return fail('boundary anchor field failed to converge');
+    }
+    var H={},fixedCount=0,shallow=0;
+    for(i=0;i<ids.length;i++){
+        id=ids[i];H[id]=Math.max(L[id],U[id]);
+        if(H[id]<2||H[id]>original[id])return fail('unsafe terrain height '+id);
+        if(fixed[id]){fixedCount++;if(H[id]!==original[id])return fail('original hillside/boundary anchor would change '+id);}
+        if(core[id]&&original[id]-H[id]<cut)shallow++;
+    }
+    var shape={},edits=[],changes=[],waters=[],anchors=[],countWet=0,countNewWet=0,
+        stats={bed:Object.keys(dry).length,zones:0,fullEdges:0,fullNonCliffBefore:0,
+               fullNonCliffAfter:0,originalCliffs:0,adaptive:1,slopedBed:slopes,depthClamped:shallow},
+        legal={0:true,1:true,2:true,3:true,4:true,6:true,7:true,8:true,9:true,11:true,12:true,13:true,14:true};
+    for(i=0;i<all.length;i++){
+        id=all[i];t=cells[id];var heights=[];
+        for(c=0;c<4;c++)heights.push(H[find(node(t.x,t.y,c))]);
+        // Solver vertices use physical map corners, while OpenRCT2's native
+        // slope-mask bits are rotated by 180 degrees. Use the established
+        // production encoder, never a physical corner bitmask directly.
+        var minimum=Math.min.apply(null,heights),maximum=Math.max.apply(null,heights);
+        var encoded=rwbRiverFastProfileFromCornersV09023(heights);
+        if(!encoded && !(t.m&16))return fail('unrepresentable physical slope at '+id+' '+heights.join(','));
+        var nb=(t.m&16)?t.b:encoded.base,nm=(t.m&16)?t.m:encoded.slope,nw=t.w;
+        for(c=0;c<4;c++)if(rwbWJCorner(nb,nm,c)!==heights[c])
+            return fail('physical slope encoding mismatch at '+id+' corner '+c);
+        if(!t.w&&dry[id]){
+            nw=t.b*8+(waterLevel-riverDepth)*16;
+            // A painted shore joining an existing lake inherits that lake's
+            // actual surface rather than creating a spurious lower pool.
+            for(j=0;j<4;j++){
+                var near=cells[key(t.x+dirs[j][0],t.y+dirs[j][1])];
+                if(near&&near.w>nw)nw=near.w;
+            }
+            // Where original hillside anchors prevent a lower cut, postpone
+            // the water-level drop rather than carving a deep unsupported bank.
+            // The supported level is at or below the original ground contour.
+            var supportedZ=Math.ceil(maximum*8/16)*16;
+            if(supportedZ>nw)nw=supportedZ;
+            if(!isValidWaterWorldZ(nw))return fail('illegal river water height at '+id+' Z='+nw);
+            if(nb*8>=nw)return fail('shallower safe bank cannot hold water at '+id+'; depth limited by hillside');
+            if(maximum*8>nw)return fail('new wet tile would expose a broken corner at '+id);
+            countNewWet++;
+        }
+        shape[id]={x:t.x,y:t.y,b:nb,m:nm,w:nw,h:heights};
+        anchors.push({x:t.x,y:t.y,b:t.b,m:t.m,w:t.w});
+        if(nb!==t.b||nm!==t.m||nw!==t.w){
+            if(!allowed[id])return fail('terrain changed outside authorized selection at '+id);
+            var mt=map.getTile(t.x,t.y),sf=getSurface(t.x,t.y);
+            if(!riverIsOwnedSurface(sf)||!mt||!mt.elements||mt.elements.length!==1||mt.elements[0].type!=='surface'||
+               typeof map.getAllEntitiesOnTile!=='function'||map.getAllEntitiesOnTile('litter',{x:t.x,y:t.y}).length)
+                return fail('occupied or unowned terrain at '+id);
+            if(t.w&&nw!==t.w)return fail('existing lake water modified '+id);
+            var edit={x:t.x,y:t.y,oldBase:t.b,oldSlope:t.m,oldWater:t.w,newBase:nb,newSlope:nm,newWater:nw};
+            edits.push(edit);if(nb!==t.b||nm!==t.m)changes.push(edit);
+            if(nw!==t.w)waters.push(edit);
+        }
+        if(nw)countWet++;
+    }
+    // v0.9073: The painted centreline is NOT the whole river. Flood shaped
+    // bank slopes at their matching terrace without altering original lakes.
+    var editById={},bankWaterCount=0,isolatedPoolRepairs=0;
+    for(i=0;i<edits.length;i++)editById[key(edits[i].x,edits[i].y)]=edits[i];
+    function adoptWater(k,z){
+        var oldCell=cells[k],now=shape[k];
+        if(!oldCell||!now||!allowed[k]||oldCell.w||!isValidWaterWorldZ(z)||now.b*8>=z)
+            return false;
+        if(now.w===z)return true;
+        if(now.w&&z<now.w)return false;
+        var tile=map.getTile(now.x,now.y),sf=getSurface(now.x,now.y);
+        if(!riverIsOwnedSurface(sf)||!tile||!tile.elements||tile.elements.length!==1||
+           tile.elements[0].type!=='surface'||typeof map.getAllEntitiesOnTile!=='function'||
+           map.getAllEntitiesOnTile('litter',{x:now.x,y:now.y}).length)return false;
+        var change=editById[k];
+        if(!change){
+            change={x:now.x,y:now.y,oldBase:oldCell.b,oldSlope:oldCell.m,
+                oldWater:oldCell.w,newBase:now.b,newSlope:now.m,newWater:z};
+            editById[k]=change;edits.push(change);
+        }else change.newWater=z;
+        now.w=z;
+        return true;
+    }
+    // No isolated one-tile lower pool surrounded by higher wet cells. Such
+    // a pool produced TC07's spurious four-sided waterfall at tile 129,57.
+    for(var ipass=0;ipass<3;ipass++){
+        var promotions=[];
+        for(i=0;i<paintedTiles.length;i++){
+            p=paintedTiles[i];id=key(p.x,p.y);t=shape[id];
+            if(!t||cells[id].w||!t.w)continue;
+            var neighbors=[],allHigher=true;
+            for(j=0;j<4;j++){
+                var nbTile=shape[key(p.x+dirs[j][0],p.y+dirs[j][1])];
+                if(!nbTile||!nbTile.w){allHigher=false;continue;}
+                neighbors.push(nbTile.w);
+                if(nbTile.w<=t.w)allHigher=false;
+            }
+            if(neighbors.length>=3&&allHigher){
+                var level=Math.min.apply(null,neighbors);
+                if(Math.max.apply(null,t.h)*8<=level)promotions.push({id:id,z:level});
+            }
+        }
+        if(!promotions.length)break;
+        for(i=0;i<promotions.length;i++)
+            if(adoptWater(promotions[i].id,promotions[i].z))isolatedPoolRepairs++;
+    }
+    // Bounded multi-source propagation across bank rings. Local source
+    // distance takes priority; ties prefer original ground elevation.
+    // Never carry high water out across the adjacent lower waterfall tier.
+    var bfs=[],best={},headB=0;
+    for(i=0;i<paintedTiles.length;i++){
+        p=paintedTiles[i];id=key(p.x,p.y);t=shape[id];
+        if(t&&t.w)bfs.push({x:p.x,y:p.y,z:t.w,d:0});
+    }
+    while(headB<bfs.length){
+        var state=bfs[headB++];
+        if(state.d>=riverDepth)continue;
+        for(j=0;j<4;j++){
+            var xx=state.x+dirs[j][0],yy=state.y+dirs[j][1],bid=key(xx,yy);
+            var originalBank=cells[bid],bshape=shape[bid];
+            if(!allowed[bid]||painted[bid]||!originalBank||originalBank.w||!bshape||
+               (bshape.m&16)||bshape.b*8>=state.z)continue;
+            var nd=state.d+1,oldBias=Math.abs(originalBank.b*8-state.z),
+                oldChoice=best[bid];
+            if(oldChoice && (oldChoice.d<nd || (oldChoice.d===nd &&
+               (oldChoice.bias<oldBias || (oldChoice.bias===oldBias&&oldChoice.z>=state.z)))))continue;
+            best[bid]={d:nd,bias:oldBias,z:state.z};
+            bfs.push({x:xx,y:yy,z:state.z,d:nd});
+            if(bfs.length>12000)return fail('water bank propagation exceeded safe bound');
+        }
+    }
+    var bankKeys=Object.keys(best).sort(function(a,b){return best[a].d-best[b].d;});
+    for(i=0;i<bankKeys.length;i++){
+        id=bankKeys[i];
+        if(adoptWater(id,best[id].z))bankWaterCount++;
+    }
+    // v0.9074: Choose optional flooded bank terraces by minimum cut.
+    // A bank filled from multiple water tiers must not project sideways over
+    // a lower river reach with no visible bank or supported waterfall face.
+    // Original lakes and painted bed tiles are immutable in this stage.
+    var taperTrim=0,taperRiskBefore=0,taperNodes=0;
+    var dropCoords=[],taperZone={},taperRadius=riverDepth+2;
+    for(i=0;i<paintedTiles.length;i++){
+        p=paintedTiles[i];id=key(p.x,p.y);t=shape[id];if(!t||!t.w)continue;
+        for(j=0;j<4;j++){
+            var other=shape[key(p.x+dirs[j][0],p.y+dirs[j][1])];
+            if(other&&painted[key(other.x,other.y)]&&other.w&&other.w!==t.w){
+                dropCoords.push({x:p.x,y:p.y});break;
+            }
+        }
+    }
+    if(dropCoords.length){
+        for(i=0;i<dropCoords.length;i++){
+            p=dropCoords[i];
+            for(var tx=-taperRadius;tx<=taperRadius;tx++){
+                var lim=taperRadius-Math.abs(tx);
+                for(var ty=-lim;ty<=lim;ty++){
+                    id=key(p.x+tx,p.y+ty);
+                    if(shape[id]&&allowed[id])taperZone[id]=true;
+                }
+            }
+        }
+        var optional=[],optId={},riskIds=Object.keys(taperZone);
+        for(i=0;i<riskIds.length;i++){
+            id=riskIds[i];t=shape[id];
+            if(t.w&&!cells[id].w&&!painted[id]){
+                optId[id]=optional.length;optional.push(id);
+            }
+        }
+        taperNodes=optional.length;
+        if(optional.length>300)return fail('waterfall bank taper exceeded 300 optional tiles');
+        if(optional.length){
+            var NN=optional.length+2,source=optional.length,sink=source+1,
+                graph=[],level=[],next=[],INF=1000000;
+            for(i=0;i<NN;i++)graph[i]=[];
+            function flowEdge(u,v,capacity){
+                var a={to:v,rev:graph[v].length,cap:capacity},
+                    b={to:u,rev:graph[u].length,cap:0};
+                graph[u].push(a);graph[v].push(b);
+            }
+            for(i=0;i<optional.length;i++){
+                id=optional[i];t=shape[id];var close=false;
+                for(j=0;j<4;j++)if(painted[key(t.x+dirs[j][0],t.y+dirs[j][1])])close=true;
+                flowEdge(source,i,close?3:2);
+            }
+            function insideFalls(pt){
+                return !!(painted[key(pt.x,pt.y)]||
+                    (allowed[key(pt.x-1,pt.y)]&&allowed[key(pt.x+1,pt.y)]&&
+                     allowed[key(pt.x,pt.y-1)]&&allowed[key(pt.x,pt.y+1)]));
+            }
+            var bankFacePairs=[[[3,0],[2,1]],[[0,3],[1,2]],
+                               [[1,0],[2,3]],[[0,1],[3,2]]];
+            for(i=0;i<riskIds.length;i++){
+                id=riskIds[i];t=shape[id];if(!t.w||cells[id].w)continue;
+                var aIndex=optId[id];
+                for(j=0;j<4;j++){
+                    var nid=key(t.x+dirs[j][0],t.y+dirs[j][1]),neighbor=shape[nid];
+                    if(!neighbor)continue; // outside-highlight banks are fixed boundaries
+                    var bIndex=optId[nid],ep=bankFacePairs[j],
+                        dryLow=Math.min(neighbor.h[ep[0][1]],neighbor.h[ep[1][1]])*8,
+                        dryHigh=Math.max(neighbor.h[ep[0][1]],neighbor.h[ep[1][1]])*8,
+                        riskPenalty=dryHigh<t.w?180:18,
+                        adjustableA=aIndex!==undefined,adjustableB=bIndex!==undefined,
+                        dressed=t.w>neighbor.w&&neighbor.w>0&&insideFalls(t)&&insideFalls(neighbor);
+                    if(neighbor.w>0&&neighbor.w<t.w&&!dressed){
+                        taperRiskBefore++;
+                        if(adjustableA)flowEdge(aIndex,sink,riskPenalty);
+                        continue;
+                    }
+                    if(dryLow>=t.w)continue;
+                    if(neighbor.w>0&&!adjustableB&&neighbor.w>=t.w)continue;
+                    taperRiskBefore++;
+                    if(adjustableA&&adjustableB)flowEdge(aIndex,bIndex,riskPenalty);
+                    else if(adjustableA)flowEdge(aIndex,sink,riskPenalty);
+                    else if(adjustableB)flowEdge(source,bIndex,riskPenalty);
+                }
+            }
+            function levels(){
+                var q=[source],head=0;level=[];
+                for(var n=0;n<NN;n++)level[n]=-1;
+                level[source]=0;
+                while(head<q.length){
+                    var at=q[head++];
+                    for(var ei=0;ei<graph[at].length;ei++){
+                        var e=graph[at][ei];
+                        if(e.cap>0&&level[e.to]<0){level[e.to]=level[at]+1;q.push(e.to);}
+                    }
+                }
+                return level[sink]>=0;
+            }
+            function augment(at,amount){
+                if(at===sink)return amount;
+                for(;next[at]<graph[at].length;next[at]++){
+                    var e=graph[at][next[at]];
+                    if(e.cap<=0||level[e.to]!==level[at]+1)continue;
+                    var take=augment(e.to,Math.min(amount,e.cap));
+                    if(take){e.cap-=take;graph[e.to][e.rev].cap+=take;return take;}
+                }
+                return 0;
+            }
+            var phase=0;
+            while(levels()){
+                if(++phase>NN)return fail('waterfall bank taper failed to converge');
+                next=[];for(i=0;i<NN;i++)next[i]=0;
+                while(augment(source,INF)){}
+            }
+            var reachable={},q=[source],head=0;reachable[source]=true;
+            while(head<q.length){
+                var at=q[head++];
+                for(j=0;j<graph[at].length;j++){
+                    var e=graph[at][j];
+                    if(e.cap>0&&!reachable[e.to]){reachable[e.to]=true;q.push(e.to);}
+                }
+            }
+            for(i=0;i<optional.length;i++)if(!reachable[i]){
+                id=optional[i];
+                if(shape[id].w){shape[id].w=0;editById[id].newWater=0;taperTrim++;bankWaterCount--;}
+            }
+        }
+    }
+    stats.taperDropSeeds=dropCoords.length;
+    stats.taperOptionalBanks=taperNodes;
+    stats.taperTrim=taperTrim;
+    stats.taperRiskBefore=taperRiskBefore;
+    // Restore original-height dry shore crests where the original terrain
+    // already supported the pool edge. All physical shared vertices rise
+    // together. Optional bank-water cells may become dry shore; painted
+    // riverbed water and original lakes may not.
+    var crestRestores=0,crestCandidates=0,crestRaisedVertices=0,crestDriedBankTiles=0;
+    var shorePairs=[[[3,0],[2,1]],[[0,3],[1,2]],[[1,0],[2,3]],[[0,1],[3,2]]];
+    function raiseShoreAt(x,y,edge,z){
+        var dryId=key(x,y),dryCell=cells[dryId],required=z/8;
+        if(!dryCell||!allowed[dryId]||dryCell.w||shape[dryId].w||
+           !Number.isInteger(required)||required<2)return false;
+        var proposed={},pending=[],head=0,n,root,h0,nn,h1,pair=shorePairs[edge];
+        for(var q=0;q<2;q++){
+            var cn=find(node(x,y,pair[q][1]));
+            if(H[cn]<required){proposed[cn]=required;pending.push(cn);}
+        }
+        if(!pending.length)return false;
+        while(head<pending.length){
+            n=pending[head++];h0=proposed[n]===undefined?H[n]:proposed[n];
+            if(h0>original[n]||fixed[n])return false;
+            var near=Object.keys(adj[n]);
+            for(var ni=0;ni<near.length;ni++){
+                nn=near[ni];h1=proposed[nn]===undefined?H[nn]:proposed[nn];
+                if(h1<h0-2){
+                    if(fixed[nn]||h0-2>original[nn])return false;
+                    proposed[nn]=h0-2;pending.push(nn);
+                }
+            }
+            if(pending.length>6000)return false;
+        }
+        var touched={},roots=Object.keys(proposed);
+        for(var rr=0;rr<roots.length;rr++){
+            var mlist=members[roots[rr]];
+            for(var mi=0;mi<mlist.length;mi++){
+                var tileKey=mlist[mi].slice(0,mlist[mi].lastIndexOf(':'));
+                touched[tileKey]=true;
+            }
+        }
+        var adjustments=[];
+        for(var tid in touched){
+            var oldTile=cells[tid],wet=shape[tid],hh=[];
+            if(!oldTile||!wet||!allowed[tid]||(oldTile.m&16))return false;
+            for(var cor=0;cor<4;cor++){
+                n=find(node(oldTile.x,oldTile.y,cor));
+                hh.push(proposed[n]===undefined?H[n]:proposed[n]);
+            }
+            var profile=rwbRiverFastProfileFromCornersV09023(hh);
+            if(!profile)return false;
+            var nextWater=wet.w;
+            if(wet.w&&(profile.base*8>=wet.w||Math.max.apply(null,hh)*8>wet.w)){
+                if(painted[tid]||cells[tid].w)return false;
+                nextWater=0;
+            }
+            adjustments.push({id:tid,h:hh,b:profile.base,m:profile.slope,w:nextWater});
+        }
+        for(rr=0;rr<roots.length;rr++)H[roots[rr]]=proposed[roots[rr]];
+        for(rr=0;rr<adjustments.length;rr++){
+            var change=adjustments[rr],cell=shape[change.id];
+            if(cell.w&&!change.w){crestDriedBankTiles++;bankWaterCount--;}
+            cell.h=change.h;cell.b=change.b;cell.m=change.m;cell.w=change.w;
+        }
+        crestRaisedVertices+=roots.length;
+        return true;
+    }
+    var wetBankKeys=bankKeys.filter(function(k){return shape[k]&&shape[k].w;});
+    wetBankKeys.sort(function(a,b){return shape[b].w-shape[a].w;});
+    for(var wi=0;wi<wetBankKeys.length;wi++){
+        id=wetBankKeys[wi];t=shape[id];if(!t.w)continue;
+        for(j=0;j<4;j++){
+            var nx=t.x+dirs[j][0],ny=t.y+dirs[j][1],nid=key(nx,ny),ns=shape[nid];
+            if(!ns||ns.w||!allowed[nid])continue;
+            var pair=shorePairs[j],edgeLow=Math.min(ns.h[pair[0][1]],ns.h[pair[1][1]])*8;
+            if(edgeLow>=t.w)continue;
+            var oldDry=cells[nid],
+                old0=rwbWJCorner(oldDry.b,oldDry.m,pair[0][1])*8,
+                old1=rwbWJCorner(oldDry.b,oldDry.m,pair[1][1])*8;
+            if(Math.min(old0,old1)<t.w)continue;
+            crestCandidates++;
+            if(raiseShoreAt(nx,ny,j,t.w))crestRestores++;
+        }
+    }
+    stats.restoredDryShoreEdges=crestRestores;
+    stats.crestDriedBankTiles=crestDriedBankTiles;
+    stats.crestCandidates=crestCandidates;
+    stats.raisedShoreVertices=crestRaisedVertices;
+    // OpenRCT2 exposes water along a half-supported shoreline even when
+    // one bank corner touches the waterline. At identified waterfall lips
+    // make a one-height-step DRY rock endcap, preserving every water tile.
+    var waterlineCaps=0,capCliffKeys={},capCliffCount=0;
+    var capPairs=[[[3,0],[2,1]],[[0,3],[1,2]],[[1,0],[2,3]],[[0,1],[3,2]]];
+    function capEdgeId(ax,ay,bx,by){
+        var a=key(ax,ay),b=key(bx,by);return a<b?a+'|'+b:b+'|'+a;
+    }
+    function closeWaterline(wet,dry,dir){
+        var candidateH=null,candidateB=0,candidateM=0,candidateEdges=[],
+            bestScore=Infinity,pairs=capPairs[dir],target=wet.w/8;
+        if(!allowed[key(dry.x,dry.y)]||cells[key(dry.x,dry.y)].w||dry.w||
+           !taperZone[key(wet.x,wet.y)])return false;
+        // Only raise dry ground, by at most one native height step.
+        for(var base=Math.max(2,dry.b-2);base<=dry.b+2;base+=2)
+          for(var mask in legal){
+            if(!legal[mask])continue;
+            var slope=Number(mask),hh=[],good=true,score=0;
+            for(var cc=0;cc<4;cc++){
+                var val=rwbWJCorner(base,slope,cc),delta=val-dry.h[cc];
+                if(delta<0||delta>2){good=false;break;}
+                hh.push(val);score+=delta;
+            }
+            if(!good||Math.min(hh[pairs[0][1]],hh[pairs[1][1]])<target)continue;
+            var edgeKeys=[];
+            for(var j=0;j<4;j++){
+                var neighbor=shape[key(dry.x+dirs[j][0],dry.y+dirs[j][1])];
+                if(!neighbor)continue;
+                var cp=capPairs[j],before=0,after=0;
+                for(var c=0;c<2;c++){
+                    var a=cp[c][0],b=cp[c][1];
+                    before=Math.max(before,Math.abs(dry.h[a]-neighbor.h[b]));
+                    after=Math.max(after,Math.abs(hh[a]-neighbor.h[b]));
+                }
+                if(after>before){
+                    // Intentionally expose only a short ROCK face beside
+                    // water at the fall; never introduce dry/dry cliffs.
+                    if(!neighbor.w||after>2){good=false;break;}
+                    edgeKeys.push(capEdgeId(dry.x,dry.y,neighbor.x,neighbor.y));
+                    score+=4;
+                }
+            }
+            if(!good||!edgeKeys.length)continue;
+            if(score<bestScore){bestScore=score;candidateH=hh;
+                candidateB=base;candidateM=slope;candidateEdges=edgeKeys;}
+          }
+        if(!candidateH)return false;
+        dry.h=candidateH;dry.b=candidateB;dry.m=candidateM;
+        for(var i=0;i<candidateEdges.length;i++){
+            if(!capCliffKeys[candidateEdges[i]])capCliffCount++;
+            capCliffKeys[candidateEdges[i]]=true;
+        }
+        return true;
+    }
+    for(i=0;i<all.length;i++){
+        id=all[i];t=shape[id];if(!t.w||cells[id].w||!taperZone[id])continue;
+        for(j=0;j<4;j++){
+            var bank=shape[key(t.x+dirs[j][0],t.y+dirs[j][1])];
+            if(!bank||bank.w)continue;
+            var pair=capPairs[j];
+            if(Math.min(bank.h[pair[0][1]],bank.h[pair[1][1]])*8>=t.w)continue;
+            if(closeWaterline(t,bank,j))waterlineCaps++;
+        }
+    }
+    stats.waterlineCaps=waterlineCaps;stats.waterlineCapCliffs=capCliffCount;
+    // An exposed wet bank lip must NOT face dry ground lower than its
+    // waterline. Such an edge appears as an invisible dam/one-tile sheet.
+    var trimmedBankWater=0,sidePairs=[[[3,0],[2,1]],[[0,3],[1,2]],
+        [[1,0],[2,3]],[[0,1],[3,2]]];
+    for(var shorelinePass=0;shorelinePass<riverDepth+4;shorelinePass++){
+        var toTrim=[];
+        for(i=0;i<bankKeys.length;i++){
+            id=bankKeys[i];t=shape[id];if(!t||!t.w||taperZone[id])continue;
+            for(j=0;j<4;j++){
+                var ns=shape[key(t.x+dirs[j][0],t.y+dirs[j][1])];
+                if(!ns||ns.w)continue;
+                var pair=sidePairs[j],dryMax=Math.max(ns.h[pair[0][1]],ns.h[pair[1][1]])*8;
+                if(dryMax<t.w){toTrim.push(id);break;}
+            }
+        }
+        if(!toTrim.length)break;
+        for(i=0;i<toTrim.length;i++){
+            id=toTrim[i];if(!shape[id].w)continue;
+            shape[id].w=0;editById[id].newWater=0;trimmedBankWater++;bankWaterCount--;
+        }
+    }
+    // Independent final-waterline check (terrain planning is already complete).
+    // A sloped shoreline is supported if at least one adjacent dry corner
+    // reaches the water surface. A full two-corner exposure is an invisible lip.
+    var openPoolEdges=0,unscenedWaterSteps=0,partialDryBanks=0;
+    for(i=0;dropCoords.length&&i<riskIds.length;i++){
+        id=riskIds[i];t=shape[id];if(!t||!t.w||cells[id].w)continue;
+        for(j=0;j<4;j++){
+            var nextId=key(t.x+dirs[j][0],t.y+dirs[j][1]),nextTile=shape[nextId];
+            if(!nextTile||nextTile.w>=t.w)continue;
+            var cp=bankFacePairs[j],lowEdge=Math.min(nextTile.h[cp[0][1]],nextTile.h[cp[1][1]])*8,
+                highEdge=Math.max(nextTile.h[cp[0][1]],nextTile.h[cp[1][1]])*8;
+            if(!nextTile.w){
+                if(highEdge<t.w)openPoolEdges++;
+                else if(lowEdge<t.w)partialDryBanks++;
+            }else if(!((painted[id]||
+                        (allowed[key(t.x-1,t.y)]&&allowed[key(t.x+1,t.y)]&&
+                         allowed[key(t.x,t.y-1)]&&allowed[key(t.x,t.y+1)]))&&
+                       (painted[nextId]||
+                        (allowed[key(nextTile.x-1,nextTile.y)]&&allowed[key(nextTile.x+1,nextTile.y)]&&
+                         allowed[key(nextTile.x,nextTile.y-1)]&&allowed[key(nextTile.x,nextTile.y+1)])))){
+                unscenedWaterSteps++;
+            }
+        }
+    }
+    stats.invisiblePoolEdges=openPoolEdges;
+    stats.undressedWaterStepEdges=unscenedWaterSteps;
+    stats.partialSlopeShorelines=partialDryBanks;
+    if(openPoolEdges||unscenedWaterSteps||partialDryBanks)
+        return fail('unsafe cascade waterline ('+openPoolEdges+' unsupported dry edges, '+
+                    unscenedWaterSteps+' undressed water steps); no terrain or water changed');
+    // Rebuild all edits: the shore crest can change terrain on tiles that
+    // were previously unchanged and can dry optional water-bank tiles.
+    edits=[];changes=[];waters=[];
+    for(i=0;i<all.length;i++){
+        id=all[i];t=cells[id];var now=shape[id];
+        if(t.b===now.b&&t.m===now.m&&t.w===now.w)continue;
+        if(!allowed[id]||(t.w&&t.w!==now.w))
+            return fail('unsafe bank-crest modification '+id);
+        var edit={x:t.x,y:t.y,oldBase:t.b,oldSlope:t.m,oldWater:t.w,
+                  newBase:now.b,newSlope:now.m,newWater:now.w};
+        edits.push(edit);
+        if(t.b!==now.b||t.m!==now.m)changes.push(edit);
+        if(t.w!==now.w)waters.push(edit);
+    }
+    countNewWet=waters.length;
+    stats.bankWater=bankWaterCount;stats.trimmedBankWater=trimmedBankWater;
+    stats.isolatedPoolRepairs=isolatedPoolRepairs;
+    // Preflight EVERY touched physical edge, including the unchanged collar.
+    // Geometry may improve old imperfect banks, but never create worse seams.
+    var edgePairs=[[[3,0],[2,1]],[[1,0],[2,3]]];
+    function gap(a,b,pairs){return Math.max(Math.abs(a.h[pairs[0][0]]-b.h[pairs[0][1]]),
+                                         Math.abs(a.h[pairs[1][0]]-b.h[pairs[1][1]]));}
+    function oldShape(t){var hh=[];for(var cc=0;cc<4;cc++)hh.push(rwbWJCorner(t.b,t.m,cc));return {h:hh};}
+    for(i=0;i<all.length;i++){
+        id=all[i];t=cells[id];if(!allowed[id])continue;
+        for(j=0;j<2;j++){
+            var n=cells[key(t.x+(j===0?1:0),t.y+(j===1?1:0))];if(!n)continue;
+            var before=gap(oldShape(t),oldShape(n),edgePairs[j]),after=gap(shape[id],shape[key(n.x,n.y)],edgePairs[j]);
+            if(after>before&&!(after<=2&&capCliffKeys[capEdgeId(t.x,t.y,n.x,n.y)]))return fail('new cliff/seam '+id+' to '+key(n.x,n.y)+' '+before+' -> '+after);
+            if(before>=4){
+                var originalA=oldShape(t).h,originalB=oldShape(n).h,
+                    newA=shape[id].h,newB=shape[key(n.x,n.y)].h;
+                for(var ec=0;ec<2;ec++){
+                    var pa=edgePairs[j][ec],oldDifference=originalA[pa[0]]-originalB[pa[1]],
+                        newDifference=newA[pa[0]]-newB[pa[1]];
+                    if(Math.abs(oldDifference)>=4&&oldDifference*newDifference<0&&Math.abs(newDifference)>2)
+                        return fail('original cliff direction changed at '+id+' -> '+key(n.x,n.y));
+                }
+                stats.originalCliffs++;
+            }else{stats.fullEdges++;stats.fullNonCliffBefore+=before;stats.fullNonCliffAfter+=after;}
+        }
+    }
+    // Re-group the resulting river water by physical connectivity and elevation
+    // so the established waterfall detector sees the actual new cascades.
+    var selectedWet={},wetGroups=[],seen={},tiers={},newTierPairs={};
+    for(i=0;i<paintedTiles.length;i++){
+        p=paintedTiles[i];id=key(p.x,p.y);t=shape[id];
+        if(!t||!t.w)return fail('painted riverbed left disconnected/dry '+id);
+        selectedWet[id]=t;tiers[t.w]=true;
+    }
+    var wetIds=Object.keys(selectedWet);
+    for(i=0;i<wetIds.length;i++){
+        id=wetIds[i];if(seen[id])continue;
+        var start=selectedWet[id],group=[start],hidx=0,bed=[];seen[id]=true;
+        while(hidx<group.length){
+            t=group[hidx++];bed.push({x:t.x,y:t.y});
+            for(j=0;j<4;j++){
+                n=selectedWet[key(t.x+dirs[j][0],t.y+dirs[j][1])];
+                if(!n)continue;
+                var nk=key(n.x,n.y);
+                if(n.w!==start.w){newTierPairs[Math.max(n.w,start.w)+'|'+Math.min(n.w,start.w)]=true;continue;}
+                if(!seen[nk]){seen[nk]=true;group.push(n);}
+            }
+        }
+        wetGroups.push({tiles:bed,banks:[],z:(start.w-(waterLevel-riverDepth)*16)/8,waterZ:start.w});
+    }
+    stats.zones=Object.keys(tiers).length;stats.directPairs=Object.keys(newTierPairs).length;
+    if(!stats.directPairs||!edits.length||!countNewWet)return fail('no connected waterfall transition with buildable water');
+    log('ADAPTIVE GRADIENT JOIN v0.9075 PREFLIGHT: '+stats.slopedBed+' sloped painted cells; '+
+        edits.length+' authorized edits ('+changes.length+' terrain, '+waters.length+' new water), '+
+        fixedCount+' original boundary vertices held, '+shallow+' depth-limited vertices; '+
+        'bank-water='+bankWaterCount+', waterfall taper removed='+taperTrim+', rock caps='+waterlineCaps+', capped cliff edges='+capCliffCount+', crest edges restored='+crestRestores+', submerged bank dried='+crestDriedBankTiles+', exposed pool edges='+openPoolEdges+', partial dry slopes='+partialDryBanks+', isolated pools repaired='+isolatedPoolRepairs+'; '+
+        stats.fullEdges+' shared-edge audits, discrepancy '+stats.fullNonCliffBefore+' -> '+
+        stats.fullNonCliffAfter+'; '+stats.zones+' water levels / '+stats.directPairs+' direct transitions.');
+    return {mode:'terrace_join',adaptive:1,changes:changes,waters:waters,authorizedMask:allowed,
+        edits:edits,anchors:anchors,sections:wetGroups,stats:stats};
+}
+
 function rwbTerraceJoinPlanV09032(sections, lakes, allowed, bed){
     if(!generateWater||!sections||!lakes||!lakes.length||!allowed||!bed||!bed.length||typeof network==='undefined'||network.mode!=='none')return null;
     if(selectedBankType!=='gentle_slope'||sections.some(function(s){return s.spill;}))return null;
@@ -9915,6 +10825,29 @@ function rwbDynamicWaterSegmentationV09038(points,strokeStarts,surfaceAt,options
 var rwbHybridProposalV09038=null;
 var rwbHybridSessionV09038=null;
 var rwbHybridRollbackV09038=null;
+// v0.9077: A hybrid terrain snapshot belongs to ONE river build. A successful
+// terrace join must discard it (without restoring terrain) before returning.
+// Otherwise a later river's finishing callback can replay the previous route
+// and restore land while leaving the earlier waterfall scenery orphaned.
+var rwbHybridBuildSerialV09077=0, rwbHybridOwnerV09077=0;
+function rwbHybridDiscardV09077(reason,keepPartialReview){
+    var hadSession=!!(rwbHybridSessionV09038||rwbHybridRollbackV09038||rwbThreeWayEndMask);
+    rwbHybridProposalV09038=null;
+    rwbHybridSessionV09038=null;
+    rwbHybridRollbackV09038=null;
+    rwbThreeWayEndMask=null;
+    rwbHybridOwnerV09077=0;
+    // A successfully completed genuine hybrid may still need to highlight
+    // deliberately skipped waterfalls in its current preview. Preserve that
+    // UI-only review state; discard it at the next distinct river build.
+    if(!keepPartialReview){
+        rwbTC05PartialApprovedV09036=false;
+        rwbTC05PartialSessionV09036=false;
+        rwbTC05BlockedHighlightV09036=[];
+    }
+    if(hadSession)log('HYBRID TRANSACTION v0.9077: '+reason+
+        '; snapshot pointer discarded without additional terrain edits or scenery changes.');
+}
 function rwbHybridSnapshotV09038(route){
     var minx=1e9,miny=1e9,maxx=-1,maxy=-1,records=[],margin=riverDepth*3+8;
     for(var i=0;i<route.length;i++){var p=route[i];minx=Math.min(minx,p.x);miny=Math.min(miny,p.y);maxx=Math.max(maxx,p.x);maxy=Math.max(maxy,p.y);}
@@ -10577,6 +11510,11 @@ function rwbHybridRebuildSubmergedMouthV09046(hybrid){
 function rwbHybridFinishMouthsV09038(){
     var hybrid=rwbHybridSessionV09038;
     if(!hybrid)return true;
+    if(rwbHybridOwnerV09077!==rwbHybridBuildSerialV09077){
+        log('HYBRID TRANSACTION v0.9077: blocked foreign-build mouth join; no terrain restored.');
+        rwbHybridDiscardV09077('foreign-build transaction rejected');
+        return false;
+    }
     var saved=riverPoints,done=[],joined=false;
     try{
         for(var i=0;i<hybrid.mouths.length;i++){
@@ -10601,12 +11539,22 @@ function rwbHybridFinishMouthsV09038(){
         rwbHybridRebuildSubmergedMouthV09046(hybrid);
         joined=true;return true;
     }catch(e){log('HYBRID RJ v0.9038 exception: '+String(e));return false;}
-    finally{if(!joined)rwbHybridRestoreV09038();else rwbHybridRollbackV09038=null;riverPoints=saved;rwbHybridSessionV09038=null;rwbThreeWayEndMask=null;}
+    finally{
+        if(!joined)rwbHybridRestoreV09038();
+        riverPoints=saved;
+        rwbHybridDiscardV09077(joined?'hybrid join completed':'hybrid join rolled back',joined);
+    }
 }
 var rwbTC05PartialApprovedV09036=false;
 var rwbTC05PartialSessionV09036=false;
 var rwbTC05BlockedHighlightV09036=[];
 function riverBuildFromWorkflow(precomputedBumps){
+    // Each invocation is a distinct user-authorized construction. Never let
+    // an older deferred hybrid snapshot survive into this new route. Ignore
+    // an overlapping invocation while the previous build is actually active.
+    if(generationInProgress||terrainBuildQueue)return;
+    rwbHybridBuildSerialV09077++;
+    rwbHybridDiscardV09077('new river construction '+rwbHybridBuildSerialV09077);
     if(riverAnalysisReady&&riverAnalysisSignature===riverPathSignature()&&generateWater){
         waterfallAuthorizedFootprint=null;
         waterfallWaterCorridor=null;
@@ -10623,6 +11571,7 @@ function riverBuildFromWorkflow(precomputedBumps){
                     rwbTC05PartialApprovedV09036=false;
                     rwbTC05PartialSessionV09036=true;
                     rwbHybridSessionV09038=rwbHybridProposalV09038;
+                    rwbHybridOwnerV09077=rwbHybridBuildSerialV09077;
                     rwbHybridRollbackV09038=rwbHybridSnapshotV09038(riverPoints);
                     rwbThreeWayEndMask=rwbHybridSessionV09038.mask;
                     log('HYBRID v0.9038 planned: '+rwbHybridSessionV09038.description+'; ' + Object.keys(rwbThreeWayEndMask).length+' protected mouth tiles.');
@@ -10807,8 +11756,23 @@ function riverBuildFromWorkflow(precomputedBumps){
         try{tj=rwbTerraceJoinPlanV09032(plan.sections,lakeSectionsForBuild,waterfallGetAuthorizedFootprint(),getPaintedRiverbedTiles());}
         catch(terraceErr){log('TERRACE JOIN v0.9032: planner refused: '+String(terraceErr));}
     }
+    if((!tj||tj.error)&&!changedBumps.length&&!plan.skipped.length&&!Object.keys(choices||{}).length){
+        var aj=rwbAdaptiveGradientJoinPlanV09071(plan.sections,lakeSectionsForBuild,
+            waterfallGetAuthorizedFootprint(),getPaintedRiverbedTiles());
+        if(aj&&aj.mode==='terrace_join')tj=aj;
+        else if(aj&&aj.attempted&&aj.error){
+            rwbHybridDiscardV09077('natural-gradient preflight stopped');
+            statusText='Natural-gradient waterway preflight stopped: '+aj.error;
+            addDiagnostic(statusText+' No terrain changed.',true);
+            riverWorkClose();refreshWindow();return;
+        }
+    }
     if(tj&&tj.error)log('TERRACE JOIN v0.9032: preflight refused; established constructor retained: '+tj.error);
     if(tj&&tj.mode==='terrace_join'){
+        // A hybrid proposal may have taken a preliminary snapshot before the
+        // coordinated terrace planner found a better, complete solution.
+        // Do not leave that prior snapshot armed after a successful terrace.
+        rwbHybridDiscardV09077('coordinated terrace route selected');
         generationInProgress=true;
         riverWorkUpdate('Building river','Applying validated terrace terrain and water');
         context.setTimeout(function(){
@@ -10841,7 +11805,7 @@ function riverBuildFromWorkflow(precomputedBumps){
     riverPlanJunctionsV09001();
     riverSeamTraceCaptureV0889(lakeSectionsForBuild,plan.sections);
     riverPlanCombinedJunctionV09008(lakeSectionsForBuild,plan.sections);
-    if(!plan.sections.length){riverEnclosedBumpBedSupplement=[];statusText='No safe flat sections found. No terrain changed. See diagnostic log.';refreshWindow();riverWorkClose();return;}
+    if(!plan.sections.length){rwbHybridDiscardV09077('no eligible river sections');riverEnclosedBumpBedSupplement=[];statusText='No safe flat sections found. No terrain changed. See diagnostic log.';refreshWindow();riverWorkClose();return;}
     terrainBuildOriginalPath=riverPoints;
     terrainBuildQueue=plan.sections.slice();
     function next(){
@@ -10935,6 +11899,9 @@ function riverBuildFromWorkflow(precomputedBumps){
 
         generateRiver(section.tiles,function(success){
             if(!success){
+                if(rwbHybridRollbackV09038&&rwbHybridOwnerV09077===rwbHybridBuildSerialV09077)
+                    rwbHybridRestoreV09038();
+                rwbHybridDiscardV09077('section build stopped');
                 riverPoints=terrainBuildOriginalPath;
                 terrainBuildQueue=null;terrainBuildOriginalPath=null;riverPaintedBedExclusions=null;riverEnclosedBumpBedSupplement=[];
                 riverWorkClose();return;
@@ -10951,6 +11918,7 @@ function riverBuildFromWorkflow(precomputedBumps){
             if(surface){surface.baseHeight=c.base;surface.slope=c.slope;}
         }
         riverPaintedBedExclusions=null;riverEnclosedBumpBedSupplement=[];
+        rwbHybridDiscardV09077('spillover review cancelled');
         riverWorkClose();
         statusText='River construction cancelled; terrain unchanged.';
         refreshPathPreview();refreshWindow();
