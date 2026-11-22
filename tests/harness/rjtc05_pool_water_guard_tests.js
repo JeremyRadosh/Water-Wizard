@@ -73,7 +73,7 @@ function scenario(shoreAnchored){
     vm.createContext(vmContext);
     vm.runInContext(churn,vmContext,{timeout:5000});
     const plan={shoreAnchored,stages:[{type:'drop',fromZ:288,toZ:272,
-       tiles:[{x:59,y:66,edges:[0]},{x:60,y:67,edges:[0]},{x:61,y:68,edges:[0]}]}]};
+       tiles:[{x:59,y:66,edges:[3]},{x:60,y:67,edges:[3]},{x:61,y:68,edges:[3]}]}]};
     const candidate={geometry:{axis:'x',lowerMouth:{long:61},upperMouth:{long:59}}};
     let result=null;
     vmContext.waterfallChurnAtBase(plan,candidate,r=>{result=r;});
