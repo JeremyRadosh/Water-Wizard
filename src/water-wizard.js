@@ -4425,6 +4425,19 @@ function detectRiverWaterfallCandidates(sections,directOnly){
             candidates[c].first,candidates[c].last,component,'painted slope');
     });
     componentInfo.forEach(function(guide,componentIndex){
+        // A slope component already connected by an accepted painted-slope
+        // waterfall is not a new independent waterfall. Reusing that SAME
+        // guide to add every nearby pair of elevation regions produced four
+        // overlapping extra drops in Flatland_terrain Test Case 04.
+        // Other slope components without an accepted connection still use
+        // nearby-mouth recovery (necessary for bent/offset river mouths).
+        if(riverWaterfallCandidates.some(function(c){
+            return c.source==='painted slope'&&c.guideTiles===guide;
+        })){
+            log('WATERFALL SUPPLEMENTARY SKIP: slope component '+(componentIndex+1)+
+                ' already connects a waterfall; no duplicate nearby-mouth falls.');
+            return;
+        }
         var near=[];
         for(var r=1;r<=sections.length;r++){
             var match=nearRegionContact(guide,r,3);
