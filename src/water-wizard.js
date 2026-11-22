@@ -7281,7 +7281,7 @@ function waterfallPlanEnclosedPoolWaterV09079(changed,plan,authorized){
                         heights.push(h);
                     }
                     if(raised)continue;
-                    var score=0,safe=true;
+                    var score=0,safe=true,totalBefore=0,totalAfter=0;
                     for(d=0;d<4;d++){
                         var pair=edges[d],neighbor=next[d],beforeGap=0,afterGap=0;
                         for(var e=0;e<2;e++){
@@ -7289,12 +7289,18 @@ function waterfallPlanEnclosedPoolWaterV09079(changed,plan,authorized){
                             beforeGap+=Math.pow(corner(current,c)-nh,2);
                             afterGap+=Math.pow(heights[c]-nh,2);
                         }
-                        // Do not create or worsen ANY existing shared-edge
-                        // discontinuity merely to fill a pool.
-                        if(afterGap>beforeGap){safe=false;break;}
+                        // A fully submerged water tile may redistribute an
+                        // existing one-height underwater slope from one edge
+                        // to another. Each edge is bounded to a single
+                        // native step (two corner units), and the SUM of all
+                        // edge discontinuities must not increase. This
+                        // allows the real RJTC05 34/0xD -> 32/0xD repair:
+                        // preflight 8+0+8+0 becomes 0+8+0+8.
+                        if(afterGap>Math.max(8,beforeGap)){safe=false;break;}
+                        totalBefore+=beforeGap;totalAfter+=afterGap;
                         score+=16*afterGap;
                     }
-                    if(!safe)continue;
+                    if(!safe||totalAfter>totalBefore)continue;
                     for(cr=0;cr<4;cr++)
                         score+=0.4*Math.pow(heights[cr]-corner(current,cr),2);
                     if(score<bestCost){bestCost=score;best=candidate;}
@@ -7325,7 +7331,7 @@ function waterfallPlanEnclosedPoolWaterV09079(changed,plan,authorized){
         failed.slice(0,5).join(' | ')};
     log('WATERFALL ENCLOSED POOL REPAIR v0.9079: '+repaired.length+
         ' fully enclosed dry pocket(s) filled before mutation; '+
-        'no existing water changed, shared edges not worsened; '+repaired.join(' | '));
+        'no existing water changed, total shared-edge error not increased; '+repaired.join(' | '));
     return {count:repaired.length};
 }
 
