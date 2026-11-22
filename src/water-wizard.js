@@ -6022,6 +6022,7 @@ function waterfallWizardOrder(){
             a.geometry.upperMouth.long-b.geometry.upperMouth.long;
     });
     waterfallWizardIndex=0;waterfallWizardSelections=[];
+    waterfallWizardBatchActive=false;waterfallWizardBatchQueue=[];
     for(var i=0;i<riverWaterfallCandidates.length;i++)waterfallWizardSelections.push({steps:0,poolExtra:0,state:'pending'});
     waterfallRestoreTestSettings();
 }
