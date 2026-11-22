@@ -1,0 +1,85 @@
+'use strict';
+const fs=require('fs'),vm=require('vm'),assert=require('assert');
+const source=fs.readFileSync(process.argv[2]||'src/water-wizard.js','utf8');
+function extract(start,end){
+  const a=source.indexOf(start),b=source.indexOf(end,a+start.length);
+  assert(a>=0&&b>a,'missing function boundaries '+start);
+  return source.slice(a,b);
+}
+assert(source.includes('var PLUGIN_VERSION = "0.9081";'));
+assert(!source.includes('waterfallPreviewMode'));
+assert(!source.includes('Build waterfall & next'));
+assert(!source.includes("'Ready to build'"));
+const wizard=extract('function waterfallWizardNavigate(delta){','function rwbWaterfallPreviouslyBuiltV09040(index){');
+const uiSource=extract('function waterfallPreviewOpen(){','function waterfallBlendUnderwaterNewBeds(changed) {');
+assert(!uiSource.includes("text:'All'"));
+assert(!uiSource.includes("text:'Drops'"));
+assert(!uiSource.includes("text:'Pools'"));
+assert(uiSource.includes("text:'Build All'"));
+assert(uiSource.includes("text:'Previous'"));
+assert(uiSource.includes("text:'Next'"));
+assert(uiSource.includes("text:'Undo'"));
+assert(uiSource.includes("text:'Finish'"));
+let dialog=null,openCount=0,buildCalls=[],logged=[];
+const candidates=Array.from({length:4},(_,i)=>({
+ upper:{z:400-i*16},lower:{z:384-i*16},geometry:{axis:'x'},
+ stepPlan:{valid:true,heightLevels:2,span:2,steps:1,maxSteps:2,overlapWidth:2,
+   warnings:[],allTiles:[{x:i,y:1}],dropTiles:[],poolTiles:[]}
+}));
+const selections=Array.from({length:4},()=>({steps:0,poolExtra:0,state:'pending'}));
+const ctx={
+  waterfallWizardIndex:0,waterfallWizardSelections:selections,
+  riverWaterfallCandidates:candidates,waterfallWizardStarting:false,
+  waterfallWizardBusy:false,waterfallBuildBusy:false,generationInProgress:false,
+  waterfallTerrainFaultLocked:false,waterfallWizardBatchActive:false,
+  waterfallWizardBatchQueue:[],waterfallTestCaseActive:false,
+  waterfallPreviewOpen(){openCount++;},
+  waterfallWizardBuild(){buildCalls.push(ctx.waterfallWizardIndex);},
+  context:{setTimeout(fn){fn();}},
+  ui:{showError(title,message){dialog=[title,message];}},
+  log(s){logged.push(s);}
+};
+vm.createContext(ctx);vm.runInContext(wizard,ctx);
+ctx.waterfallWizardNavigate(1);
+assert.equal(ctx.waterfallWizardIndex,1,'Next navigates');
+assert.equal(selections[0].state,'pending','Next does not skip');
+ctx.waterfallWizardNavigate(-1);
+assert.equal(ctx.waterfallWizardIndex,0,'Previous navigates');
+ctx.waterfallWizardSetSkipped();
+assert.equal(selections[0].state,'skipped');
+ctx.waterfallWizardSetSkipped();
+assert.equal(selections[0].state,'pending','Include restores pending');
+ctx.waterfallWizardSetSkipped();
+ctx.waterfallWizardNavigate(2);
+selections[3].state='built';
+ctx.waterfallWizardBuildAll();
+assert.deepEqual(buildCalls,[2],'Build All starts at current pending waterfall');
+assert.equal(ctx.waterfallWizardBatchActive,true);
+assert.deepEqual(Array.from(ctx.waterfallWizardBatchQueue),[1],
+  'Build All skips explicitly deferred and built waterfalls, wraps to earlier pending');
+ctx.waterfallWizardNext('built');
+assert.equal(selections[2].state,'built','successful build records completion');
+assert.equal(ctx.waterfallWizardIndex,2,'batch waits rather than navigating before churn');
+ctx.waterfallWizardBatchContinue();
+assert.deepEqual(buildCalls,[2,1],'batch advances to next pending');
+ctx.waterfallWizardNext('built');
+ctx.waterfallWizardBatchContinue();
+assert.equal(ctx.waterfallWizardBatchActive,false,'batch finishes');
+assert.equal(ctx.waterfallWizardIndex,4,'batch closes after all pending are built');
+assert.equal(selections[0].state,'skipped','explicit skip untouched');
+ctx.waterfallWizardUndoPlaceholder();
+assert(dialog&&dialog[1].includes('not implemented'),'Undo shows no-op message');
+assert.equal(dialog[0],'Undo Waterfall');
+ctx.waterfallWizardIndex=0;
+ctx.waterfallWizardSetSkipped();
+assert.equal(selections[0].state,'pending');
+ctx.waterfallWizardFinish();
+assert.equal(ctx.waterfallWizardIndex,4,'Finish leaves pending waterfall unbuilt');
+assert.equal(selections[0].state,'pending');
+ctx.waterfallWizardIndex=0;
+ctx.waterfallWizardBuildAll();
+assert.deepEqual(buildCalls,[2,1,0],'deferred waterfall now included');
+ctx.waterfallWizardBatchStop('synthetic failure');
+assert.equal(ctx.waterfallWizardBatchActive,false,'failure stops batch');
+assert.equal(selections[0].state,'pending','failed job remains pending');
+console.log('PASS: waterfall wizard navigation, reversible skip, pending preservation, ordered Build All, Undo placeholder and failure stop');
