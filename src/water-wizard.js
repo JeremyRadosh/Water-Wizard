@@ -1,7 +1,7 @@
-// Water Wizard — test build v0.9076 (TC02 safe bent single-drop lip regression; TC07 retained).
+// Water Wizard — test build v0.9077 (fix cross-test hybrid rollback lifetime; preserve TC02/TC07).
 
 var PLUGIN_NAME = "River & Waterfall Builder";
-var PLUGIN_VERSION = "0.9076";
+var PLUGIN_VERSION = "0.9077";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // Shared concurrency guard for integrated waterfall construction.
 var waterfallBuildBusy = false;
@@ -10660,6 +10660,24 @@ function rwbDynamicWaterSegmentationV09038(points,strokeStarts,surfaceAt,options
 var rwbHybridProposalV09038=null;
 var rwbHybridSessionV09038=null;
 var rwbHybridRollbackV09038=null;
+// v0.9077: A hybrid terrain snapshot belongs to ONE river build. A successful
+// terrace join must discard it (without restoring terrain) before returning.
+// Otherwise a later river's finishing callback can replay the previous route
+// and restore land while leaving the earlier waterfall scenery orphaned.
+var rwbHybridBuildSerialV09077=0, rwbHybridOwnerV09077=0;
+function rwbHybridDiscardV09077(reason){
+    var hadSession=!!(rwbHybridSessionV09038||rwbHybridRollbackV09038||rwbThreeWayEndMask);
+    rwbHybridProposalV09038=null;
+    rwbHybridSessionV09038=null;
+    rwbHybridRollbackV09038=null;
+    rwbThreeWayEndMask=null;
+    rwbHybridOwnerV09077=0;
+    rwbTC05PartialApprovedV09036=false;
+    rwbTC05PartialSessionV09036=false;
+    rwbTC05BlockedHighlightV09036=[];
+    if(hadSession)log('HYBRID TRANSACTION v0.9077: '+reason+
+        '; stale/current snapshot DISCARDED, no terrain rollback and no scenery changes.');
+}
 function rwbHybridSnapshotV09038(route){
     var minx=1e9,miny=1e9,maxx=-1,maxy=-1,records=[],margin=riverDepth*3+8;
     for(var i=0;i<route.length;i++){var p=route[i];minx=Math.min(minx,p.x);miny=Math.min(miny,p.y);maxx=Math.max(maxx,p.x);maxy=Math.max(maxy,p.y);}
@@ -11322,6 +11340,11 @@ function rwbHybridRebuildSubmergedMouthV09046(hybrid){
 function rwbHybridFinishMouthsV09038(){
     var hybrid=rwbHybridSessionV09038;
     if(!hybrid)return true;
+    if(rwbHybridOwnerV09077!==rwbHybridBuildSerialV09077){
+        log('HYBRID TRANSACTION v0.9077: blocked foreign-build mouth join; no terrain restored.');
+        rwbHybridDiscardV09077('foreign-build transaction rejected');
+        return false;
+    }
     var saved=riverPoints,done=[],joined=false;
     try{
         for(var i=0;i<hybrid.mouths.length;i++){
@@ -11346,12 +11369,22 @@ function rwbHybridFinishMouthsV09038(){
         rwbHybridRebuildSubmergedMouthV09046(hybrid);
         joined=true;return true;
     }catch(e){log('HYBRID RJ v0.9038 exception: '+String(e));return false;}
-    finally{if(!joined)rwbHybridRestoreV09038();else rwbHybridRollbackV09038=null;riverPoints=saved;rwbHybridSessionV09038=null;rwbThreeWayEndMask=null;}
+    finally{
+        if(!joined)rwbHybridRestoreV09038();
+        riverPoints=saved;
+        rwbHybridDiscardV09077(joined?'hybrid join completed':'hybrid join rolled back');
+    }
 }
 var rwbTC05PartialApprovedV09036=false;
 var rwbTC05PartialSessionV09036=false;
 var rwbTC05BlockedHighlightV09036=[];
 function riverBuildFromWorkflow(precomputedBumps){
+    // Each invocation is a distinct user-authorized construction. Never let
+    // an older deferred hybrid snapshot survive into this new route. Ignore
+    // an overlapping invocation while the previous build is actually active.
+    if(generationInProgress||terrainBuildQueue)return;
+    rwbHybridBuildSerialV09077++;
+    rwbHybridDiscardV09077('new river construction '+rwbHybridBuildSerialV09077);
     if(riverAnalysisReady&&riverAnalysisSignature===riverPathSignature()&&generateWater){
         waterfallAuthorizedFootprint=null;
         waterfallWaterCorridor=null;
@@ -11368,6 +11401,7 @@ function riverBuildFromWorkflow(precomputedBumps){
                     rwbTC05PartialApprovedV09036=false;
                     rwbTC05PartialSessionV09036=true;
                     rwbHybridSessionV09038=rwbHybridProposalV09038;
+                    rwbHybridOwnerV09077=rwbHybridBuildSerialV09077;
                     rwbHybridRollbackV09038=rwbHybridSnapshotV09038(riverPoints);
                     rwbThreeWayEndMask=rwbHybridSessionV09038.mask;
                     log('HYBRID v0.9038 planned: '+rwbHybridSessionV09038.description+'; ' + Object.keys(rwbThreeWayEndMask).length+' protected mouth tiles.');
@@ -11557,6 +11591,7 @@ function riverBuildFromWorkflow(precomputedBumps){
             waterfallGetAuthorizedFootprint(),getPaintedRiverbedTiles());
         if(aj&&aj.mode==='terrace_join')tj=aj;
         else if(aj&&aj.attempted&&aj.error){
+            rwbHybridDiscardV09077('natural-gradient preflight stopped');
             statusText='Natural-gradient waterway preflight stopped: '+aj.error;
             addDiagnostic(statusText+' No terrain changed.',true);
             riverWorkClose();refreshWindow();return;
@@ -11564,6 +11599,10 @@ function riverBuildFromWorkflow(precomputedBumps){
     }
     if(tj&&tj.error)log('TERRACE JOIN v0.9032: preflight refused; established constructor retained: '+tj.error);
     if(tj&&tj.mode==='terrace_join'){
+        // A hybrid proposal may have taken a preliminary snapshot before the
+        // coordinated terrace planner found a better, complete solution.
+        // Do not leave that prior snapshot armed after a successful terrace.
+        rwbHybridDiscardV09077('coordinated terrace route selected');
         generationInProgress=true;
         riverWorkUpdate('Building river','Applying validated terrace terrain and water');
         context.setTimeout(function(){
@@ -11596,7 +11635,7 @@ function riverBuildFromWorkflow(precomputedBumps){
     riverPlanJunctionsV09001();
     riverSeamTraceCaptureV0889(lakeSectionsForBuild,plan.sections);
     riverPlanCombinedJunctionV09008(lakeSectionsForBuild,plan.sections);
-    if(!plan.sections.length){riverEnclosedBumpBedSupplement=[];statusText='No safe flat sections found. No terrain changed. See diagnostic log.';refreshWindow();riverWorkClose();return;}
+    if(!plan.sections.length){rwbHybridDiscardV09077('no eligible river sections');riverEnclosedBumpBedSupplement=[];statusText='No safe flat sections found. No terrain changed. See diagnostic log.';refreshWindow();riverWorkClose();return;}
     terrainBuildOriginalPath=riverPoints;
     terrainBuildQueue=plan.sections.slice();
     function next(){
@@ -11690,6 +11729,9 @@ function riverBuildFromWorkflow(precomputedBumps){
 
         generateRiver(section.tiles,function(success){
             if(!success){
+                if(rwbHybridRollbackV09038&&rwbHybridOwnerV09077===rwbHybridBuildSerialV09077)
+                    rwbHybridRestoreV09038();
+                rwbHybridDiscardV09077('section build stopped');
                 riverPoints=terrainBuildOriginalPath;
                 terrainBuildQueue=null;terrainBuildOriginalPath=null;riverPaintedBedExclusions=null;riverEnclosedBumpBedSupplement=[];
                 riverWorkClose();return;
@@ -11706,6 +11748,7 @@ function riverBuildFromWorkflow(precomputedBumps){
             if(surface){surface.baseHeight=c.base;surface.slope=c.slope;}
         }
         riverPaintedBedExclusions=null;riverEnclosedBumpBedSupplement=[];
+        rwbHybridDiscardV09077('spillover review cancelled');
         riverWorkClose();
         statusText='River construction cancelled; terrain unchanged.';
         refreshPathPreview();refreshWindow();
