@@ -7318,12 +7318,25 @@ function waterfallWizardSetControlsBusy(busy){
     try{
         var w=ui.getWindow(waterfallPreviewWindowClass);
         if(!w)return;
-        var names=['waterfallBuildAction','waterfallBuildAllAction','waterfallSkipAction',
-            'waterfallUndoAction','waterfallPreviousAction','waterfallNextAction',
-            'waterfallFinishAction'];
-        for(var i=0;i<names.length;i++){
-            var button=w.findWidget(names[i]);
-            if(button&&busy)button.isDisabled=true;
+        var index=waterfallWizardIndex,st=waterfallWizardSelections[index],
+            locked=busy||waterfallWizardBusy||waterfallWizardStarting||
+                waterfallBuildBusy||waterfallWizardBatchActive,
+            terminal=!st||st.state==='built'||st.state==='covered',
+            pending=waterfallWizardSelections.some(function(x){return x.state==='pending';}),
+            candidate=riverWaterfallCandidates[index],
+            valid=!!(candidate&&candidate.stepPlan&&candidate.stepPlan.valid);
+        var controls=[
+            ['waterfallBuildAction',locked||terminal||st.state==='skipped'||waterfallTerrainFaultLocked||!valid],
+            ['waterfallBuildAllAction',locked||waterfallTerrainFaultLocked||!pending],
+            ['waterfallSkipAction',locked||terminal],
+            ['waterfallUndoAction',locked],
+            ['waterfallPreviousAction',locked||index<=0],
+            ['waterfallNextAction',locked||index>=riverWaterfallCandidates.length-1],
+            ['waterfallFinishAction',locked]
+        ];
+        for(var i=0;i<controls.length;i++){
+            var button=w.findWidget(controls[i][0]);
+            if(button)button.isDisabled=controls[i][1];
         }
         var build=w.findWidget('waterfallBuildAction');
         if(build)build.text=busy?'Building...':'Build';
@@ -8070,11 +8083,14 @@ function waterfallWizardBuild(){
                 'Waterfall preparation failed; no terrain construction started.';
             waterfallWizardBusy=false;waterfallBuildBusy=false;
             refreshWindow();
+            waterfallWizardBatchStop('unexpected waterfall construction exception');
         }finally{
             waterfallWizardStarting=false;
             if(!waterfallWizardBusy&&!waterfallBuildBusy){
                 if(riverWorkPhase!=='Waterfall construction complete!')riverWorkClose();
                 waterfallWizardSetControlsBusy(false);
+                if(waterfallWizardBatchActive)
+                    waterfallWizardBatchStop('waterfall preflight did not start terrain construction');
             }else log('WATERFALL BUILD DISPATCH #'+ordinal+': terrain actions started after '+
                 Math.max(0,Date.now()-started)+'ms of preparation.');
         }
@@ -8229,6 +8245,7 @@ function waterfallWizardBuildCore(perf){
         log('WATERFALL SAFETY LOCK: '+terrainApplied.length+' terrain tiles may have changed. NO AUTOMATIC ROLLBACK: previous rollback caused additional damage. Reload original park and plugin before another construction test.');
         statusText='Waterfall stopped safely. Reload original park and plugin before retrying.';
         refreshWindow();waterfallPreviewOpen();
+        waterfallWizardBatchStop('terrain action/readback failure');
     }
     function terrainNext(n){
         if(n===0)waterfallWizardProgress("Building waterfalls","Shaping drops and pools (0 / "+changed.length+")");
@@ -8288,7 +8305,8 @@ function waterfallWizardBuildCore(perf){
                 riverWorkClose();
                 log('WATERFALL WATER PREFLIGHT FAILED: '+invalidWater.slice(0,12).join('; ')+'. No terrain changed.');
                 statusText='Invalid waterfall water targets; no terrain changed.';
-                refreshWindow();waterfallPreviewOpen();return;
+                refreshWindow();waterfallPreviewOpen();
+                waterfallWizardBatchStop('water preflight invalid');return;
             }
             log('WATERFALL WATER PREFLIGHT PASSED: '+changed.length+' planned targets validated before terrain mutation.');
             if(cornerPreflightItems.length)log('WATERFALL CORNER PREFLIGHT PASSED: '+
@@ -8307,7 +8325,8 @@ function waterfallWizardBuildCore(perf){
                         candidate.newSlope.toString(16)+'; result='+JSON.stringify(result)+
                         '. No terrain changed.');
                     statusText='Waterfall slope preflight failed; no terrain changed. See log.';
-                    refreshWindow();waterfallPreviewOpen();return;
+                    refreshWindow();waterfallPreviewOpen();
+                    waterfallWizardBatchStop('slope query rejected');return;
                 }
                 if((index+1)%16===0)context.setTimeout(function(){cornerPreflightNext(index+1);},1);
                 else cornerPreflightNext(index+1);
@@ -8318,6 +8337,7 @@ function waterfallWizardBuildCore(perf){
                 '. No terrain changed.');
             statusText='Waterfall slope preflight exception; no terrain changed.';
             refreshWindow();waterfallPreviewOpen();
+            waterfallWizardBatchStop('slope query exception');
         }
     }
 
@@ -8358,7 +8378,8 @@ function waterfallWizardBuildCore(perf){
         if(failed>0){
             riverWorkClose();
             statusText='Waterfall partially built: '+failed+' scenery failures. See diagnostic log.';
-            refreshWindow();waterfallPreviewOpen();return;
+            refreshWindow();waterfallPreviewOpen();
+            waterfallWizardBatchStop('wall scenery placement failed');return;
         }
         var moreFalls=waterfallWizardIndex+1<riverWaterfallCandidates.length;
         if(moreFalls)riverWorkClose();
@@ -8366,7 +8387,10 @@ function waterfallWizardBuildCore(perf){
         waterfallWizardNext('built');
         if(shouldChurn)waterfallChurnAtBase(churnPlan,churnCandidate,function(result){
             log('CHURN DECORATION FINISHED #'+perf.ordinal+': '+result);
+            if(waterfallWizardBatchActive)waterfallWizardBatchContinue();
         });
+        else if(waterfallWizardBatchActive)
+            context.setTimeout(waterfallWizardBatchContinue,1);
         var nextUiMs=Date.now()-nextAt;
         if(moreFalls){
             statusText='Waterfall constructed; choose the next waterfall.';refreshWindow();
