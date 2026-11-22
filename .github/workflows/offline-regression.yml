@@ -127,6 +127,10 @@ jobs:
           python export_park_terrain.py --park ../fixtures/Flatland_terrain.park --output replay_outputs/tc04-baseline.json
           python export_park_terrain.py --park ../fixtures/Flatland_terrain_TC04_success.park --output replay_outputs/tc04-accepted.json
           node ../harness/tc04_accepted_pool_regression.js ../../src/water-wizard.js replay_outputs/tc04-baseline.json replay_outputs/tc04-accepted.json ../fixtures/named-test-cases.json
+      - name: Reproduce TC06 sequential-water gradient preflight and verify hybrid fallback safety gate
+        run: |
+          python export_park_terrain.py --park ../fixtures/Flatland_terrain.park --output replay_outputs/tc06-baseline.json
+          node ../harness/tc06_hybrid_fallback_tests.js ../../src/water-wizard.js replay_outputs/tc06-baseline.json ../fixtures/named-test-cases.json
       - name: Replay exact TC07 PRE park with coordinated terrain planner
         run: |
           python export_park_terrain.py --park ../fixtures/Flatland_terrain_TC07_PRE.park --output replay_outputs/tc07-baseline.json
