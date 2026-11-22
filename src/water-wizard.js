@@ -1,7 +1,7 @@
-// Water Wizard — test build v0.9089 (preserve accepted stepped waterfall pool spacing).
+// Water Wizard — test build v0.9090 (TC06 safe transactional fallback on constrained gradient preflight).
 
 var PLUGIN_NAME = "River & Waterfall Builder";
-var PLUGIN_VERSION = "0.9089";
+var PLUGIN_VERSION = "0.9090";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // Shared concurrency guard for integrated waterfall construction.
 var waterfallBuildBusy = false;
@@ -342,6 +342,23 @@ function riverAnalyzeWithFeedback(){
         catch(e){statusText="Terrain analysis failed: "+String(e);addDiagnostic(statusText,true);refreshWindow();}
         finally{riverWorkClose();}
     },30);
+}
+function riverShowBuildFailureV09090(message){
+    // Only a genuine construction failure interrupts the user.
+    // Technical details always remain in the main Diagnostic Log.
+    var classification='rwb-build-failed';
+    if(ui.getWindow(classification))return;
+    ui.openWindow(riverWorkflowPlaceV09006({
+        classification:classification,title:'River construction stopped',
+        width:370,height:112,colours:[7,7,7],widgets:[
+            {type:'label',x:14,y:28,width:342,height:18,
+                text:message||'The river could not be constructed safely.'},
+            {type:'label',x:14,y:48,width:342,height:18,
+                text:'See Diagnostic Log for details.'},
+            {type:'button',x:133,y:76,width:104,height:23,text:'OK',
+                onClick:function(){var w=ui.getWindow(classification);if(w)w.close();}}
+        ]
+    }));
 }
 function riverBuildWithFeedback(){
     if(riverWorkActive||generationInProgress||terrainBuildQueue||riverSpillWizardBusy)return;
@@ -12026,10 +12043,30 @@ function riverBuildFromWorkflow(precomputedBumps){
             waterfallGetAuthorizedFootprint(),getPaintedRiverbedTiles());
         if(aj&&aj.mode==='terrace_join')tj=aj;
         else if(aj&&aj.attempted&&aj.error){
-            rwbHybridDiscardV09077('natural-gradient preflight stopped');
-            statusText='Natural-gradient waterway preflight stopped: '+aj.error;
-            addDiagnostic(statusText+' No terrain changed.',true);
-            riverWorkClose();refreshWindow();return;
+            // Natural-gradient construction is an optional fast path. TC06
+            // joins two pre-existing waterways through several terraces,
+            // and its bank-constrained optimizer can refuse a legal shape
+            // before any terrain is touched. If a SAME-build hybrid snapshot
+            // already protects the entire route, let the established hybrid
+            // constructor attempt its own independently verified operations.
+            // Keep all other rejected gradient plans fatal and unchanged.
+            var safeHybridFallback=aj.error.indexOf('shallower safe bank cannot hold water')===0 &&
+                !!rwbHybridSessionV09038 && !!rwbHybridRollbackV09038 &&
+                rwbHybridOwnerV09077===rwbHybridBuildSerialV09077;
+            if(safeHybridFallback){
+                log('TC06 SAFE HYBRID FALLBACK v0.9090: natural-gradient optimizer declined ('+
+                    aj.error+'); proceeding with transactional middle-river and shoreline-join '+
+                    'constructor; original '+rwbHybridRollbackV09038.length+
+                    ' surfaces backed up. Independent construction preflight and rollback remain active.');
+                tj=null;
+            }else{
+                rwbHybridDiscardV09077('natural-gradient preflight stopped');
+                statusText='Natural-gradient waterway preflight stopped: '+aj.error;
+                addDiagnostic(statusText+' No terrain changed.',true);
+                riverWorkClose();refreshWindow();
+                riverShowBuildFailureV09090('The river could not be built safely.');
+                return;
+            }
         }
     }
     if(tj&&tj.error)log('TERRACE JOIN v0.9032: preflight refused; established constructor retained: '+tj.error);
@@ -12126,7 +12163,8 @@ function riverBuildFromWorkflow(precomputedBumps){
             function finishOverlapReviewV09027(){
             if(!rwbHybridFinishMouthsV09038()){
                 statusText='Experimental hybrid join could not pass safety preflight; inspect diagnostic log.';
-                addDiagnostic(statusText,true);riverWorkClose();refreshWindow();return;
+                addDiagnostic(statusText,true);riverWorkClose();refreshWindow();
+                riverShowBuildFailureV09090('The waterway joins could not be completed safely.');return;
             }
             riverTraceLakeBankFocusV0885('AFTER-JOINT-BLEND');
             log('LAKE EDGE AFTER COORDINATED BLEND v0.886:');
