@@ -94,6 +94,10 @@ jobs:
         run: |
           python export_park_terrain.py --park ../fixtures/Flatland_terrain_TC07_PRE.park --output replay_outputs/tc07-baseline.json
           node ../harness/tc07_gradient_replay.js ../../src/water-wizard.js replay_outputs/tc07-baseline.json ../fixtures/tc07_case.json
+      - name: Replay CLIFFTC03 then CLIFFTC01 on same original real PARK
+        run: |
+          python export_park_terrain.py --park ../fixtures/Flatland_test.park --output replay_outputs/cliff-baseline.json
+          node ../harness/cliff_cross_test_transaction_tests.js ../../src/water-wizard.js replay_outputs/cliff-baseline.json ../fixtures/clifftc03_then_clifftc01.json
 
   test-build:
     needs: [offline-tests, static-analysis, historical-park-lab]
