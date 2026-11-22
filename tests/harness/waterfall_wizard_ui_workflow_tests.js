@@ -6,7 +6,7 @@ function extract(start,end){
   assert(a>=0&&b>a,'missing function boundaries '+start);
   return source.slice(a,b);
 }
-assert(source.includes('var PLUGIN_VERSION = "0.9084";'));
+assert(source.includes('var PLUGIN_VERSION = "0.9085";'));
 assert(!source.includes('waterfallPreviewMode'));
 assert(!source.includes('Build waterfall & next'));
 assert(!source.includes("'Ready to build'"));
@@ -40,12 +40,17 @@ assert(!uiSource.includes("text:'Skip'"));
 assert(!uiSource.includes("Save waterfall settings to test case"));
 assert(!source.includes("waterfallWizardSetSkipped"));
 const tintedButtons=(uiSource.match(/colour:actionButtonColour/g)||[]).length;
-assert.equal(tintedButtons,11,'all action buttons, arrows and View Log use tertiary palette slot');
+assert.equal(tintedButtons,10,'all waterfall action buttons and arrows use tertiary palette slot');
 assert(uiSource.includes('var actionButtonColour=2;'));
 assert(uiSource.includes("colours:[7,7,2]"));
-assert(uiSource.includes("name:'waterfallViewLog'"));
-assert(!uiSource.includes("text:!p.valid?'Cannot build: '"));
-assert(uiSource.includes("This waterfall layout cannot be built."));
+assert(!uiSource.includes("waterfallViewLog"));
+assert(!uiSource.includes("waterfallLayoutStatus"));
+assert(!uiSource.includes("Cannot build:"));
+assert(!uiSource.includes("This waterfall layout cannot be built."));
+assert(!uiSource.includes("View Log"));
+assert(source.includes("if(setting&&setting.state==='built'&&completed&&completed.stepPlan)"));
+assert(source.includes("return completed.stepPlan;"));
+assert(source.includes("if(st.state!=='built'&&!p.valid&&!c.invalidPlanLogged)"));
 assert(uiSource.includes("x:29,y:85,width:20,height:18"));
 assert(uiSource.includes("x:342,y:85,width:20,height:18"));
 assert(uiSource.includes("height:248"));
@@ -154,4 +159,4 @@ previewState.waterfallWizardDone=true;
 reopened.close();
 assert.equal(previewState.ui.current,null,'Done permits the wizard to close');
 
-console.log('PASS: v0.9084 in-button arrows, centered drop panel, correct palette index, friendly warnings, Done-only completion, Build All and failure stop');
+console.log('PASS: v0.9085 no wizard diagnostics, post-build cached plan, preserved arrow controls, Done-only completion, Build All and failure stop');
