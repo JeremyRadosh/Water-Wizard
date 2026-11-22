@@ -37,6 +37,8 @@ jobs:
         run: node tests/harness/rwb_routed_tests.js src/water-wizard.js
       - name: Full-mouth topology regression
         run: node tests/harness/rwb_topology_tests.js src/water-wizard.js
+      - name: TC02 bent single-drop and malformed-face regression
+        run: node tests/harness/tc02_bent_single_drop_tests.js src/water-wizard.js
 
   static-analysis:
     runs-on: ubuntu-latest
