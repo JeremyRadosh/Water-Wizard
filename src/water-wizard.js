@@ -1,7 +1,7 @@
-// Water Wizard — test build v0.9090 (TC06 safe transactional fallback on constrained gradient preflight).
+// Water Wizard — test build v0.9092 (CLIFFTC04 guarded steep painted-bed conversion).
 
 var PLUGIN_NAME = "River & Waterfall Builder";
-var PLUGIN_VERSION = "0.9090";
+var PLUGIN_VERSION = "0.9092";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // Shared concurrency guard for integrated waterfall construction.
 var waterfallBuildBusy = false;
@@ -8986,7 +8986,18 @@ function rwbWaterJoinV9012Plan(bedTiles,options){
             if(!okay){bad++;issues.push(['raise',rec.x,rec.y,lo,mask,heights,[rwbWJCorner(rec.base,rec.slope,0),rwbWJCorner(rec.base,rec.slope,1),rwbWJCorner(rec.base,rec.slope,2),rwbWJCorner(rec.base,rec.slope,3)]]);continue;}
             result[t]={base:lo,slope:rwbWJRotateSlope(mask)};
             if(lo!==rec.base||mask!==rec.slope){
-                if(!rec.safe||(rec.slope&16)){bad++;issues.push(['unsafe',rec.x,rec.y,lo,mask]);}
+                var mandatoryBed=!!bedSeen[rwbWJKey(rec.x,rec.y)];
+                var steep=(rec.slope&16)!==0;
+                // A steep surface may be excavated as a painted bed ONLY if
+                // it is owned, empty, no corner is raised and the global seam
+                // audit accepts the final physical corners. Unpainted steep
+                // cliff walls remain immutable; no safety test is disabled.
+                if(!rec.safe||(steep&&!mandatoryBed)){
+                    bad++;issues.push(['unsafe',rec.x,rec.y,lo,mask,
+                        rec.safe?'steep-unpainted':'occupied-or-unowned',
+                        rec.slope,mandatoryBed?'painted-bed':'bank',
+                        fall[t]?'reserved-face':'ordinary']);
+                }
                 changedCount++;if(lo<rec.base)lowered++;
             }
         }
@@ -9027,21 +9038,45 @@ function rwbWaterJoinV9012Plan(bedTiles,options){
             perimeterWorse:perimeterWorse,worsenedDetails:worsenedDetails,oldConflicts:oldConflicts,
             oldBoundaryPreserved:anchorAdjusted,perimeter:perimeter};
     }
-    var iteration=0,solved=null,peak=0;
+    // CLIFFTC04: optional bank shaping must not force impossible landforms.
+    // Keep unrepresentable non-bed cells unchanged; solve around their real corners.
+    var iteration=0,solved=null,peak=0,retiredBanks=0,retiredBankList=[];
+    var maxRetiredBanks=24,retiredBankMask=new Uint8Array(T);
     for(iteration=0;iteration<=60;iteration++){
         solved=solve();
-        if(solved.bad)break;
+        if(solved.bad){
+            var retiredThisPass=0;
+            for(var issueIndex=0;issueIndex<solved.issues.length;issueIndex++){
+                var issue=solved.issues[issueIndex];
+                if(issue[0]!=='shape'&&issue[0]!=='raise'&&issue[0]!=='unsafe')continue;
+                var issueX=issue[1],issueY=issue[2];
+                if(issueX<minx||issueX>maxx||issueY<miny||issueY>maxy)continue;
+                var issueCell=tid(issueX,issueY),issueKey=rwbWJKey(issueX,issueY);
+                if(!tile[issueCell]||!scope[issueCell]||fall[issueCell]||
+                    bedSeen[issueKey]||retiredBanks>=maxRetiredBanks)continue;
+                scope[issueCell]=0;
+                retiredBankMask[issueCell]=1;
+                waterTarget[issueCell]=0;
+                retiredBankList.push(issueKey+':'+issue[0]);
+                retiredBanks++;retiredThisPass++;
+            }
+            if(retiredThisPass)continue;
+            break;
+        }
         var grow=0;
         for(var pi=0;pi<solved.perimeter.length;pi++){
             var e=solved.perimeter[pi],outside=scope[e.a]?e.b:e.a;
             var t=tile[outside];
-            if(!t||fall[outside]||scope[outside]||bestDist[outside]>joinBankRadius||
+            if(!t||fall[outside]||scope[outside]||retiredBankMask[outside]||bestDist[outside]>joinBankRadius||
                 !authorized[rwbWJKey(t.x,t.y)]||!t.safe)continue;
             scope[outside]=1;grow++;
         }
         peak+=grow;
         if(!grow)break;
     }
+    if(retiredBanks)log('WATER JOIN GUARDED BANK RETRY: '+retiredBanks+
+        ' optional bank cells held at original profiles ('+
+        retiredBankList.join(' | ')+'); painted bed and strict seams preserved.');
     if(solved.bad)return {error:'Water-join slope construction encountered '+solved.bad+
         ' unrepresentable or unsafe tile(s), fixedImpossible='+solved.fixedImpossible+'; issues='+JSON.stringify(solved.issues)+'; no terrain changed.'};
     if((solved.severe||solved.worsenedSeams)&&!(options&&options.hybridMinorSeam&&solved.severe===0&&solved.worsenedSeams===1&&solved.worsenedDetails&&solved.worsenedDetails.length===1&&solved.worsenedDetails[0][5]<=2))return {error:'Water-join strict seam audit found '+
