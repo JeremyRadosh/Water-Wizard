@@ -84,7 +84,7 @@ function scenario(shoreAnchored){
           'RJTC05 water invariant failed at '+key+' for shoreAnchored='+shoreAnchored);
     }
     assert.ok(logs.some(x=>x.includes('CHURN TERMINAL NOTCH candidate 59,65')),
-       'the RJTC05 terminal-notch hazard was not reproduced');
+       'the RJTC05 terminal-notch hazard was not reproduced: '+logs.join(' | '));
     assert.ok(logs.some(x=>x.includes('CHURN WATER PRESERVED AFTER TRACK')),
        'native trackplace drainage was not noticed and repaired');
     const gotNotch=placements.some(([x,y])=>x===59&&y===65);
