@@ -93,6 +93,12 @@ for(let yy=60;yy<=72;yy++)for(let xx=54;xx<=67;xx++){
       partOfPlannedRows:planned.rows.some(row=>row.tiles.some(p=>p.x===xx&&p.y===yy))});
 }
 console.log('RJTC05 DRY WATER-ENCLOSED TILES '+JSON.stringify(isolated));
+assert.equal(original[67*w+57].w,0,'RJTC05 original fixture unexpectedly has water at 57,67');
+assert.equal(waterAfterRiver[67*w+57],0,'RJTC05 river planner should leave the original bank gap for waterfall planning');
+assert.equal(get(57,67).waterHeight,288,'RJTC05 waterfall must fill exact enclosed gap at 57,67');
+assert.ok(Math.max(...[0,1,2,3].map(c=>run('rwbWJCorner('+get(57,67).baseHeight+','+get(57,67).slope+','+c+')')))*8<288,
+   'repaired RJTC05 water tile must have all terrain corners below its water surface');
+assert.deepEqual(isolated,[],'no fully enclosed dry tile allowed near RJTC05 waterfall');
 const tiles=[];
 for(let y=61;y<=70;y++)for(let x=56;x<=64;x++){
  const i=y*w+x,t=cells[i],orig=original[i],rw=waterAfterRiver[i];
