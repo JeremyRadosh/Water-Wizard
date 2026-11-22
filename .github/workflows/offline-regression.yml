@@ -96,6 +96,17 @@ jobs:
           python -m pip install -r requirements.txt
       - name: Restore and checksum original PARK fixtures and plugin
         run: python restore_assets.py
+      - name: Export versioned TC04 reference parks for offline comparison
+        uses: actions/upload-artifact@v4
+        with:
+          name: tc04-reference-parks
+          path: |
+            tests/fixtures/Flatland_terrain.park
+            tests/fixtures/Flatland_terrain_TC04_9058.park
+            tests/fixtures/Flatland_terrain_TC04_success.park
+            tests/fixtures/named-test-cases.json
+            src/water-wizard.js
+          retention-days: 30
       - name: Run real-PARK regression self-tests
         run: python -m unittest -v test_rwb_regression.py
       - name: Replay historical plugin planner in offline simulation
