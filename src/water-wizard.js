@@ -1,7 +1,7 @@
-// Water Wizard — test build v0.9084 (in-button arrows, palette fix and concise layout diagnostics).
+// Water Wizard — test build v0.9085 (quiet waterfall wizard; preserve built plans and real error handling).
 
 var PLUGIN_NAME = "River & Waterfall Builder";
-var PLUGIN_VERSION = "0.9084";
+var PLUGIN_VERSION = "0.9085";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // Shared concurrency guard for integrated waterfall construction.
 var waterfallBuildBusy = false;
@@ -6033,6 +6033,12 @@ function waterfallWizardOrder(){
 function waterfallWizardPlan(){
     if(waterfallWizardIndex>=riverWaterfallCandidates.length)return null;
     var setting=waterfallWizardSelections[waterfallWizardIndex];
+    // An accepted build changes the original dry footprint into water.
+    // Re-planning that completed footprint is not a construction failure.
+    // Preserve its successfully verified plan for previews/navigation.
+    var completed=riverWaterfallCandidates[waterfallWizardIndex];
+    if(setting&&setting.state==='built'&&completed&&completed.stepPlan)
+        return completed.stepPlan;
     waterfallPreviewStepOverride=setting.steps;
     var c=riverWaterfallCandidates[waterfallWizardIndex];
     var p=c.directWetBoundary?waterfallPlanWetEdgeCandidate(c):waterfallPlanCandidate(c);
@@ -6231,9 +6237,9 @@ function waterfallPreviewRefresh(){
         var source=(!p.valid&&candidate&&candidate.tiles&&candidate.tiles.length)?
             candidate.tiles:p.allTiles;
         for(var j=0;j<source.length;j++)tiles.push({x:source[j].x*TILE_SIZE,y:source[j].y*TILE_SIZE});
-        if(!p.valid&&candidate)log('PARTIAL TEST PREVIEW: unbuildable waterfall #'+(waterfallWizardIndex+1)+
-            ' Z='+candidate.upper.z+' -> '+candidate.lower.z+'; highlighted '+tiles.length+
-            ' candidate tiles; construction disabled. '+p.warnings.join(' | '));
+        if(!p.valid&&candidate&&waterfallWizardSelections[waterfallWizardIndex].state!=='built')
+            log('WATERFALL PLANNER DETAIL #'+(waterfallWizardIndex+1)+
+                ': '+p.warnings.join(' | '));
     }
     ui.tileSelection.range=null;ui.tileSelection.tiles=tiles;
 }
@@ -6437,9 +6443,10 @@ function waterfallPreviewOpen(){
     }
     waterfallPreviewRefresh();
     var c=riverWaterfallCandidates[waterfallWizardIndex],p=c.stepPlan,st=waterfallWizardSelections[waterfallWizardIndex];
-    if(!p.valid&&!c.invalidPlanLogged){
-        log('WATERFALL UNBUILDABLE #'+(waterfallWizardIndex+1)+': upper Z='+c.upper.z+
-            ' lower Z='+c.lower.z+'; '+p.warnings.join(' | '));
+    if(st.state!=='built'&&!p.valid&&!c.invalidPlanLogged){
+        log('WATERFALL PLANNER UNBUILDABLE #'+(waterfallWizardIndex+1)+
+            ': upper Z='+c.upper.z+' lower Z='+c.lower.z+
+            '; '+p.warnings.join(' | '));
         c.invalidPlanLogged=true;
     }
     var locked=waterfallWizardBusy||waterfallWizardStarting||waterfallBuildBusy||
@@ -6485,20 +6492,10 @@ function waterfallPreviewOpen(){
                     if(waterfallWizardStarting||waterfallWizardBusy||waterfallWizardBatchActive||terminal)return;
                     st.poolExtra=index;waterfallPreviewOpen();
                 }},
-            // Keep technical planner diagnostics in the log. Never display raw
-            // warning strings on the popup; valid-plan warnings are informational.
-            {type:'label',name:'waterfallLayoutStatus',x:24,y:136,width:273,height:14,
-                text:!p.valid?'This waterfall layout cannot be built.':
-                    terminal?'Already '+(state==='built'?'built':'covered')+'.':''},
-            {type:'button',name:'waterfallViewLog',x:299,y:135,width:69,height:17,
-                colour:actionButtonColour,text:'View Log',isVisible:!p.valid,
-                onClick:function(){
-                    showDiagnosticText('Waterfall Layout Details',
-                        'Waterfall '+(waterfallWizardIndex+1)+' of '+riverWaterfallCandidates.length+
-                        '\\nPlanner diagnostics:\\n'+
-                        (p.warnings||[]).join('\\n')+
-                        '\\n\\n--- DIAGNOSTIC LOG ---\\n'+getDiagnosticText());
-                }},
+            // No diagnostics or status banners in the waterfall construction
+            // popup. Planner information remains in the main Diagnostic Log.
+            // Invalid layout simply disables Build. Real construction failures
+            // use the existing safe-abort/error path.
             {type:'button',name:'waterfallUndoAction',x:24,y:150,width:105,height:24,
                 colour:actionButtonColour,text:'Undo',isDisabled:locked,
                 onClick:waterfallWizardUndoPlaceholder},
