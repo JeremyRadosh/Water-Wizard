@@ -11112,6 +11112,14 @@ var rwbHybridRollbackV09038=null;
 // Otherwise a later river's finishing callback can replay the previous route
 // and restore land while leaving the earlier waterfall scenery orphaned.
 var rwbHybridBuildSerialV09077=0, rwbHybridOwnerV09077=0;
+// A rejected gradient proposal may only defer to the previously established
+// hybrid constructor when that SAME river build has a complete rollback.
+function rwbCanHybridFallbackV09090(reason){
+    return typeof reason==='string'&&
+        reason.indexOf('shallower safe bank cannot hold water')===0 &&
+        !!rwbHybridSessionV09038 && !!rwbHybridRollbackV09038 &&
+        rwbHybridOwnerV09077===rwbHybridBuildSerialV09077;
+}
 function rwbHybridDiscardV09077(reason,keepPartialReview){
     var hadSession=!!(rwbHybridSessionV09038||rwbHybridRollbackV09038||rwbThreeWayEndMask);
     rwbHybridProposalV09038=null;
@@ -12050,9 +12058,7 @@ function riverBuildFromWorkflow(precomputedBumps){
             // already protects the entire route, let the established hybrid
             // constructor attempt its own independently verified operations.
             // Keep all other rejected gradient plans fatal and unchanged.
-            var safeHybridFallback=aj.error.indexOf('shallower safe bank cannot hold water')===0 &&
-                !!rwbHybridSessionV09038 && !!rwbHybridRollbackV09038 &&
-                rwbHybridOwnerV09077===rwbHybridBuildSerialV09077;
+            var safeHybridFallback=rwbCanHybridFallbackV09090(aj.error);
             if(safeHybridFallback){
                 log('TC06 SAFE HYBRID FALLBACK v0.9090: natural-gradient optimizer declined ('+
                     aj.error+'); proceeding with transactional middle-river and shoreline-join '+
