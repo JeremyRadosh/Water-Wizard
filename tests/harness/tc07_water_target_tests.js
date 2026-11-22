@@ -33,7 +33,9 @@ const validate=new Function('faces',`
 `);
 const f=(x,y,edge)=>({x,y,edges:[edge]});
 assert(validate([f(4,2,2),f(4,3,2),f(4,4,2)]),'straight lip must pass');
-assert(!validate([f(4,2,2),f(4,3,2),f(5,3,1)]),'bent lip must fail');
+assert(validate([f(4,2,2),f(4,3,2),f(5,3,1)]),'connected bent lip must pass, fixing TC02');
 assert(!validate([f(4,2,2),f(4,4,2)]),'disconnected lip must fail');
-assert(!validate([{x:4,y:2,edges:[2,1]}]),'multi-edge lip must fail');
+assert(validate([{x:4,y:2,edges:[2,1]}]),'adjacent turning edges in one tile form a safe connected lip');
+assert(!validate([{x:4,y:2,edges:[0,2]}]),'opposite faces on one tile must fail');
+assert(!validate([f(4,2,2),f(4,3,2),f(5,3,3)]),'separate non-touching straight faces must fail');
 console.log('TC07 executable waterfall-face geometry regression passed');
