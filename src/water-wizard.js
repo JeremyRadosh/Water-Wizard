@@ -10665,18 +10665,23 @@ var rwbHybridRollbackV09038=null;
 // Otherwise a later river's finishing callback can replay the previous route
 // and restore land while leaving the earlier waterfall scenery orphaned.
 var rwbHybridBuildSerialV09077=0, rwbHybridOwnerV09077=0;
-function rwbHybridDiscardV09077(reason){
+function rwbHybridDiscardV09077(reason,keepPartialReview){
     var hadSession=!!(rwbHybridSessionV09038||rwbHybridRollbackV09038||rwbThreeWayEndMask);
     rwbHybridProposalV09038=null;
     rwbHybridSessionV09038=null;
     rwbHybridRollbackV09038=null;
     rwbThreeWayEndMask=null;
     rwbHybridOwnerV09077=0;
-    rwbTC05PartialApprovedV09036=false;
-    rwbTC05PartialSessionV09036=false;
-    rwbTC05BlockedHighlightV09036=[];
+    // A successfully completed genuine hybrid may still need to highlight
+    // deliberately skipped waterfalls in its current preview. Preserve that
+    // UI-only review state; discard it at the next distinct river build.
+    if(!keepPartialReview){
+        rwbTC05PartialApprovedV09036=false;
+        rwbTC05PartialSessionV09036=false;
+        rwbTC05BlockedHighlightV09036=[];
+    }
     if(hadSession)log('HYBRID TRANSACTION v0.9077: '+reason+
-        '; stale/current snapshot DISCARDED, no terrain rollback and no scenery changes.');
+        '; snapshot pointer discarded without additional terrain edits or scenery changes.');
 }
 function rwbHybridSnapshotV09038(route){
     var minx=1e9,miny=1e9,maxx=-1,maxy=-1,records=[],margin=riverDepth*3+8;
@@ -11372,7 +11377,7 @@ function rwbHybridFinishMouthsV09038(){
     finally{
         if(!joined)rwbHybridRestoreV09038();
         riverPoints=saved;
-        rwbHybridDiscardV09077(joined?'hybrid join completed':'hybrid join rolled back');
+        rwbHybridDiscardV09077(joined?'hybrid join completed':'hybrid join rolled back',joined);
     }
 }
 var rwbTC05PartialApprovedV09036=false;
