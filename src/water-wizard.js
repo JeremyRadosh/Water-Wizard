@@ -6477,7 +6477,8 @@ function waterfallPreviewOpen(){
         var leftCount=waterfallWizardSelections.filter(function(s){return s.state==='pending';}).length;
         log('WATERFALL WIZARD DONE: '+builtCount+' built, '+leftCount+
             ' left unbuilt, '+riverWaterfallCandidates.length+' candidates. No popup.');
-        if(builtCount>0&&leftCount===0&&!rwbTC05PartialSessionV09036)
+        if(builtCount>0&&builtCount===riverWaterfallCandidates.length&&
+            leftCount===0&&!rwbTC05PartialSessionV09036)
             rwbCaptureCompletedRouteV09093();
         // Done is a silent return to the main Water Wizard page, not an
         // extra work-progress or confirmation dialog.
