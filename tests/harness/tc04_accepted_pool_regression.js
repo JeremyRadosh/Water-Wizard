@@ -95,4 +95,21 @@ for(let y=125;y<=129;y++){
 }
 assert(result.dropTiles.some(t=>t.x===113));
 assert(result.poolTiles.some(t=>t.x===112));
-console.log('PASS TC04 accepted real PARK: 2 spillover approvals, 4 regions, stepped drop columns 110/113 and two-row pool 111/112, matches previously successful PARK');
+// The accepted PARK contains 46 unique wall-bearing coordinates, across
+// ALL waterfalls. Catch future changes to the global face footprint as well
+// as the specific intermediate-pool row regression.
+const wallBaseline=JSON.parse(fs.readFileSync(
+  path.join(path.dirname(args[3]||'tests/fixtures/named-test-cases.json'),
+     '../baselines/tc04_accepted_wall_tiles.json'),'utf8'));
+const got=new Set();
+for(let i=0;i<candidates.length;i++){
+  ctx.waterfallWizardIndex=i;
+  const candidatePlan=run('waterfallWizardPlan()');
+  assert(candidatePlan&&candidatePlan.valid,'TC04 candidate '+(i+1)+' invalid');
+  for(const t of candidatePlan.dropTiles)got.add(t.x+','+t.y);
+}
+const expected=new Set(wallBaseline.wallTiles.map(([x,y])=>x+','+y));
+assert.equal(expected.size,46,'TC04 accepted wall-face baseline was modified');
+assert.deepEqual([...got].sort(),[...expected].sort(),
+  'TC04 full waterfall wall-face footprint changed from accepted successful PARK');
+console.log('PASS TC04 accepted real PARK: 2 spillover approvals, 4 regions, stepped drop columns 110/113 and two-row pool 111/112, all 46 waterfall-face tiles match accepted PARK');
