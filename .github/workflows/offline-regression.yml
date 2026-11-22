@@ -17,6 +17,8 @@ jobs:
         run: node tests/harness/rwb_tab_removal_tests.js src/water-wizard.js
       - name: Churn shoreline regression
         run: node tests/harness/churn_shoreline_tests.js
+      - name: RJTC05 post-trackplace water preservation and shore terminal notch regression
+        run: node tests/harness/rjtc05_pool_water_guard_tests.js src/water-wizard.js
       - name: Stepped waterfall pool-edge regression
         run: node tests/harness/stepped_pool_edge_tests.js
       - name: Singular waterfall bank placement regression
