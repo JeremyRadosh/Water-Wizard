@@ -6397,6 +6397,8 @@ function waterfallPreviewOpen(){
             ' built; no additional terrain or scenery required.');
         waterfallWizardIndex++;
     }
+    if(waterfallWizardIndex>=riverWaterfallCandidates.length&&!waterfallWizardDone)
+        waterfallWizardIndex=Math.max(0,riverWaterfallCandidates.length-1);
     var existing=ui.getWindow(waterfallPreviewWindowClass);
     var defaultPosition=existing?null:
         (waterfallWizardLastPosition||riverWorkflowChildPositionV09020(396,248));
@@ -6510,6 +6512,10 @@ function waterfallPreviewOpen(){
                 colour:actionButtonColour,text:'Done',isDisabled:locked,
                 onClick:waterfallWizardFinish}
         ],
+        onUpdate:function(){
+            var current=ui.getWindow(waterfallPreviewWindowClass);
+            if(current)waterfallWizardLastPosition={x:current.x,y:current.y};
+        },
         onClose:function(){
             if(waterfallWizardRefreshClosing||waterfallWizardDone)return;
             // The native title-bar X is not removable through WindowDesc.
@@ -8397,7 +8403,7 @@ function waterfallWizardBuildCore(perf){
             waterfallWizardBatchStop('wall scenery placement failed');return;
         }
         var moreFalls=waterfallWizardIndex+1<riverWaterfallCandidates.length;
-        if(moreFalls)riverWorkClose();
+        riverWorkClose(); // Done alone completes/ends the wizard; work progress still closes after each build.
         var nextAt=Date.now();
         waterfallWizardNext('built');
         if(shouldChurn)waterfallChurnAtBase(churnPlan,churnCandidate,function(result){
@@ -8408,7 +8414,7 @@ function waterfallWizardBuildCore(perf){
             context.setTimeout(waterfallWizardBatchContinue,1);
         var nextUiMs=Date.now()-nextAt;
         if(moreFalls){
-            statusText='Waterfall constructed; choose the next waterfall.';refreshWindow();
+            statusText='Waterfall constructed; review or select the next waterfall.';refreshWindow();
         }
         var readyAt=Date.now();
         log('WATERFALL CLICK PERF #'+perf.ordinal+': controls='+(perf.controlsMs||0)+
