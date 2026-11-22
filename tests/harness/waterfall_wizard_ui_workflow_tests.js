@@ -106,4 +106,45 @@ assert.deepEqual(buildCalls,[2,0,1,0],'previously unbuilt waterfall now included
 ctx.waterfallWizardBatchStop('synthetic failure');
 assert.equal(ctx.waterfallWizardBatchActive,false,'failure stops batch');
 assert.equal(selections[0].state,'pending','failed job remains pending');
+
+const previewState={
+  waterfallWizardIndex:0,waterfallWizardSelections:[{steps:0,poolExtra:0,state:'pending'}],
+  riverWaterfallCandidates:[{upper:{z:320},lower:{z:304},geometry:{axis:'x'},
+    stepPlan:{valid:true,heightLevels:1,span:2,steps:1,maxSteps:1,
+      overlapWidth:2,warnings:[],allTiles:[],dropTiles:[],poolTiles:[]}}],
+  waterfallWizardBusy:false,waterfallWizardStarting:false,waterfallBuildBusy:false,
+  waterfallWizardBatchActive:false,waterfallTerrainFaultLocked:false,
+  waterfallWizardDone:false,waterfallWizardRefreshClosing:false,
+  waterfallWizardLastPosition:null,waterfallPreviewWindowClass:'test-waterfall',
+  waterfallWizardPlan(){return this.riverWaterfallCandidates[this.waterfallWizardIndex].stepPlan;},
+  rwbWaterfallPreviouslyBuiltV09040(){return null;},
+  waterfallPreviewRefresh(){},riverWorkflowChildPositionV09020(){return {x:22,y:35};},
+  riverWorkflowRememberV09006(){},log(){},waterfallWizardSetSteps(){},
+  waterfallWizardUndoPlaceholder(){},waterfallWizardBuild(){},waterfallWizardBuildAll(){},
+  waterfallWizardNavigate(){},waterfallWizardFinish(){},
+  ui:{current:null,tileSelection:{range:null,tiles:[]},
+    getWindow(){return this.current;},
+    openWindow(desc){
+      const current={x:desc.x||22,y:desc.y||35,desc,
+        close(){if(this===previewState.ui.current)previewState.ui.current=null;desc.onClose();}};
+      this.current=current;return current;
+    }}
+};
+previewState.context={setTimeout(callback){callback();}};
+previewState.riverWorkActive=false;
+vm.createContext(previewState);
+vm.runInContext(uiSource,previewState);
+previewState.waterfallPreviewOpen();
+assert.equal(previewState.ui.current.desc.title,'Waterfall Construction (1 of 1)');
+assert.equal(previewState.ui.current.desc.widgets.filter(x=>x.type==='label'&&x.textAlign==='centred').length,1);
+assert.equal(previewState.ui.current.desc.widgets.filter(x=>x.image==='arrow_up'||x.image==='arrow_down').length,2);
+const firstWindow=previewState.ui.current;
+firstWindow.close();
+assert(previewState.ui.current&&previewState.ui.current!==firstWindow,
+  'native title-bar close restores the active wizard');
+const reopened=previewState.ui.current;
+previewState.waterfallWizardDone=true;
+reopened.close();
+assert.equal(previewState.ui.current,null,'Done permits the wizard to close');
+
 console.log('PASS: v0.9083 framed centred drops, native arrow buttons, new palette, Done-only completion, Build All and failure stop');
