@@ -1,7 +1,7 @@
-// Water Wizard — test build v0.9075 (TC07 waterfall rock endcaps eliminate exposed water edges).
+// Water Wizard — test build v0.9076 (TC02 safe bent single-drop lip regression; TC07 retained).
 
 var PLUGIN_NAME = "River & Waterfall Builder";
-var PLUGIN_VERSION = "0.9075";
+var PLUGIN_VERSION = "0.9076";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // Shared concurrency guard for integrated waterfall construction.
 var waterfallBuildBusy = false;
@@ -5005,33 +5005,63 @@ function waterfallPlanTopologicalCandidate(candidate){
     // A waterfall face must be one continuous, straight bank-to-bank lip.
     // The topological graph can otherwise produce an L-shaped lip with
     // multiple falling edges per tile, yielding overlapping waterfall walls.
+    // v0.9076: The falling face is a single connected edge-path, not
+    // necessarily a straight row/column. An offset river can legitimately
+    // turn one corner (TC02 Z=304 -> 288). A connected dry/wet edge path
+    // allows that without reopening fragmented/branching/closed-loop faces.
     function coherentSingleDropFaceV09070(faces){
         if(!faces||!faces.length)return false;
-        var orientation=null,seen={},queue=[faces[0]],head=0;
-        for(var fi=0;fi<faces.length;fi++){
-            var f=faces[fi];
-            if(!f.edges||f.edges.length!==1)return false;
-            var edge=f.edges[0];
-            if(orientation===null)orientation=edge;
-            if(edge!==orientation)return false;
-            seen[key(f.x,f.y)]=f;
+        var adjacent={},edgesSeen={},tilesSeen={},edgeCount=0,vertexCount=0;
+        function vertex(x,y){
+            var id=x+','+y;
+            if(!adjacent[id]){adjacent[id]=[];vertexCount++;}
+            return id;
         }
-        var visited={};visited[key(queue[0].x,queue[0].y)]=true;
+        function addEdge(a,b){
+            var id=a<b?a+'|'+b:b+'|'+a;
+            if(edgesSeen[id])return false;
+            edgesSeen[id]=true;edgeCount++;
+            adjacent[a].push(b);adjacent[b].push(a);
+            return adjacent[a].length<=2&&adjacent[b].length<=2;
+        }
+        for(var i=0;i<faces.length;i++){
+            var face=faces[i],tileId=key(face.x,face.y),used={};
+            if(tilesSeen[tileId]||!face.edges||face.edges.length<1||face.edges.length>2)
+                return false;
+            tilesSeen[tileId]=true;
+            for(var j=0;j<face.edges.length;j++){
+                var side=face.edges[j],a,b;
+                if(!Number.isInteger(side)||side<0||side>3||used[side])return false;
+                used[side]=true;
+                // 0=west, 1=south, 2=east, 3=north (OpenRCT2 wall direction).
+                if(side===0){a=vertex(face.x,face.y);b=vertex(face.x,face.y+1);}
+                else if(side===1){a=vertex(face.x,face.y+1);b=vertex(face.x+1,face.y+1);}
+                else if(side===2){a=vertex(face.x+1,face.y);b=vertex(face.x+1,face.y+1);}
+                else {a=vertex(face.x,face.y);b=vertex(face.x+1,face.y);}
+                if(!addEdge(a,b))return false;
+            }
+            // Opposite falling faces on one tile form two separate water sheets.
+            if((used[0]&&used[2])||(used[1]&&used[3]))return false;
+        }
+        var vertices=Object.keys(adjacent),endpoints=[];
+        for(i=0;i<vertices.length;i++){
+            var degree=adjacent[vertices[i]].length;
+            if(degree===1)endpoints.push(vertices[i]);
+            else if(degree!==2)return false;
+        }
+        // Two distinct ends and one component: no isolated fragments,
+        // intersecting/T-shaped lips, or closed faces encircling a pool.
+        if(endpoints.length!==2||edgeCount!==vertexCount-1)return false;
+        var visited={},queue=[endpoints[0]],head=0;
+        visited[endpoints[0]]=true;
         while(head<queue.length){
-            var p=queue[head++];
-            for(var di=0;di<4;di++){
-                var nx=p.x+dirs[di][0],ny=p.y+dirs[di][1],id=key(nx,ny);
-                if(seen[id]&&!visited[id]){visited[id]=true;queue.push(seen[id]);}
+            var current=queue[head++],neighbors=adjacent[current];
+            for(j=0;j<neighbors.length;j++){
+                var n=neighbors[j];
+                if(!visited[n]){visited[n]=true;queue.push(n);}
             }
         }
-        if(queue.length!==faces.length)return false;
-        // All face tiles must share the same row or column.
-        for(fi=1;fi<faces.length;fi++){
-            if(orientation===0||orientation===2){
-                if(faces[fi].x!==faces[0].x)return false;
-            }else if(faces[fi].y!==faces[0].y)return false;
-        }
-        return true;
+        return queue.length===vertexCount;
     }
     function buildLowerShoreSingle(){
         var zone={},approach=[],fringe=[],faces=[],runout=[],sourceFed={},queue=[],head=0;
