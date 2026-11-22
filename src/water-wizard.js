@@ -397,6 +397,7 @@ function riverBuildWithFeedback(){
 function riverWorkFail(e){
     statusText="River construction failed: "+String(e);
     addDiagnostic(statusText,true);refreshWindow();riverWorkClose();
+    riverShowBuildFailureV09090('The river could not be constructed safely.');
 }
 var riverSelectionWorkClass="rwb-selection-working";
 function riverSelectionWorkShow(){
@@ -12213,7 +12214,11 @@ function riverBuildFromWorkflow(precomputedBumps){
                 rwbHybridDiscardV09077('section build stopped');
                 riverPoints=terrainBuildOriginalPath;
                 terrainBuildQueue=null;terrainBuildOriginalPath=null;riverPaintedBedExclusions=null;riverEnclosedBumpBedSupplement=[];
-                riverWorkClose();return;
+                statusText='River construction stopped. See Diagnostic Log for details.';
+                addDiagnostic('River section construction returned an unsuccessful result; remaining sections were not built.',true);
+                riverWorkClose();refreshWindow();
+                riverShowBuildFailureV09090('The river could not be completed safely.');
+                return;
             }
             next();
         },section.spill?{allowSpillover:true}:null);
