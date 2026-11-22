@@ -1,7 +1,7 @@
-// Water Wizard — test build v0.9088 (gray buttons, spillover cleanup and duplicate waterfall guard).
+// Water Wizard — test build v0.9089 (preserve accepted stepped waterfall pool spacing).
 
 var PLUGIN_NAME = "River & Waterfall Builder";
-var PLUGIN_VERSION = "0.9088";
+var PLUGIN_VERSION = "0.9089";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // Shared concurrency guard for integrated waterfall construction.
 var waterfallBuildBusy = false;
@@ -5999,10 +5999,25 @@ function waterfallPlanCandidate(candidate){
             var initialPoolRisk=poolEdgeExposure(result).risk;
             var initialFaceRisk=dropBankExposure(result);
             var bestPoolRisk=initialPoolRisk,bestFaceRisk=initialFaceRisk;
+            // The baseline layout's intermediate pool depth is part of the
+            // user's intended waterfall geometry, not expendable spacing.
+            // TC04's accepted two-row pool was incorrectly collapsed to one
+            // row when the bank-exposure optimizer moved the second drop.
+            // Never make an already viable pool shallower while optimizing
+            // banks. Single-row pools remain valid when initially necessary.
+            var baselinePoolMin=Infinity;
+            result.stages.forEach(function(stage){
+                if(stage.type==='pool')baselinePoolMin=Math.min(baselinePoolMin,stage.rows);
+            });
             var alternatives=candidateDropRows(n);
             for(var ai=0;ai<alternatives.length;ai++){
                 var alternate=makePlan(n,alternatives[ai]);
                 if(!alternate)continue;
+                var alternatePoolMin=Infinity;
+                alternate.stages.forEach(function(stage){
+                    if(stage.type==='pool')alternatePoolMin=Math.min(alternatePoolMin,stage.rows);
+                });
+                if(alternatePoolMin<baselinePoolMin)continue;
                 var faceRisk=dropBankExposure(alternate);
                 var poolRisk=poolEdgeExposure(alternate).risk;
                 // Prefer fully bank-contained faces first; then minimize
