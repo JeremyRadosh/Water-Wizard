@@ -1,7 +1,7 @@
-// Water Wizard — test build v0.9086 (clean text-only waterfall controls and centered drop count).
+// Water Wizard — test build v0.9087 (spillover dialog and quiet Done completion).
 
 var PLUGIN_NAME = "River & Waterfall Builder";
-var PLUGIN_VERSION = "0.9086";
+var PLUGIN_VERSION = "0.9087";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // Shared concurrency guard for integrated waterfall construction.
 var waterfallBuildBusy = false;
@@ -6422,23 +6422,15 @@ function waterfallPreviewOpen(){
             rwbTC05BlockedHighlightV09036.map(function(p){return {x:p.x*TILE_SIZE,y:p.y*TILE_SIZE};}):[];
         if(rwbTC05PartialSessionV09036&&rwbTC05BlockedHighlightV09036.length)
             log('TC05 PARTIAL END: unbuildable waterfall highlighted in park; do not save this experimental result over your original park.');
-        var count=waterfallWizardSelections.filter(function(s){return s.state==='built';}).length;
-        var skipped=waterfallWizardSelections.filter(function(s){return s.state==='skipped';}).length;
-        var coveredCount=waterfallWizardSelections.filter(function(s){return s.state==='covered';}).length;
-        var deferred=waterfallWizardSelections.filter(function(s){return s.state==='pending';}).length;
-        var completion='Waterfall construction complete!';
-        var detail=count+' built, '+skipped+' skipped, '+deferred+' left unbuilt'+
-            (coveredCount?', '+coveredCount+' already covered':'')+
-            '; '+riverWaterfallCandidates.length+' candidates.';
-        if(!riverWorkActive||!ui.getWindow(riverWorkWindowClass))riverWorkShow(completion);
-        riverWorkPhase=completion;
-        riverWorkUpdate(completion,detail);
-        statusText=completion+' '+detail;
+        var builtCount=waterfallWizardSelections.filter(function(s){return s.state==='built';}).length;
+        var leftCount=waterfallWizardSelections.filter(function(s){return s.state==='pending';}).length;
+        log('WATERFALL WIZARD DONE: '+builtCount+' built, '+leftCount+
+            ' left unbuilt, '+riverWaterfallCandidates.length+' candidates. No popup.');
+        // Done is a silent return to the main Water Wizard page, not an
+        // extra work-progress or confirmation dialog.
+        riverWorkClose();
+        statusText='';
         refreshWindow();
-        log('WATERFALL SESSION COMPLETE: '+detail+' No confirmation required.');
-        context.setTimeout(function(){
-            if(riverWorkActive&&riverWorkPhase===completion)riverWorkClose();
-        },1800);
         return;
     }
     waterfallPreviewRefresh();
@@ -8595,24 +8587,18 @@ function riverSpillWizard(plan,completed,cancelled){
             ui.tileSelection.tiles=c.edgeTiles.map(function(t){return {x:t.x*TILE_SIZE,y:t.y*TILE_SIZE};});
         }catch(e){log('SPILLOVER highlight unavailable: '+String(e));}
         ui.openWindow(riverWorkflowPlaceV09006({classification:riverSpillWizardWindowClass,
-            title:'River spillover '+(index+1)+' of '+candidates.length,
-            width:428,height:264,colours:[7,7,7],
+            title:'Water spillover ('+(index+1)+' of '+candidates.length+')',
+            width:428,height:145,colours:[7,7,7],
             widgets:[
-                {type:'label',x:16,y:29,width:395,height:16,
-                    text:'River section '+c.sectionNumber+'  |  elevation Z='+(c.z*8)},
-                {type:'label',x:16,y:49,width:395,height:16,
-                    text:'Painted riverbed: '+c.tiles.length+' tiles'},
-                {type:'label',x:16,y:69,width:395,height:16,
-                    text:'Downhill edge: '+c.edgeTiles.length+' highlighted tiles'},
-                {type:'label',x:16,y:89,width:395,height:16,
-                    text:'Normal banks cannot reach this cliff.'},
-                {type:'label',x:16,y:113,width:395,height:16,
-                    text:'Choose what to do with this river section:'},
-                {type:'button',x:16,y:153,width:190,height:30,text:'Preserve land / Skip',
-                    onClick:function(){select('land');}},
-                {type:'button',x:220,y:153,width:190,height:30,text:'Allow water spillover',
+                {type:'label',x:18,y:38,width:392,height:18,
+                    text:'The highlighted area is too small to contain the river.'},
+                {type:'label',x:18,y:61,width:392,height:18,
+                    text:'Should the Water Wizard allow water spillover?'},
+                {type:'button',x:18,y:99,width:120,height:26,text:'Yes',
                     onClick:function(){select('water');}},
-                {type:'button',x:137,y:204,width:154,height:28,text:'Cancel river build',onClick:cancel}
+                {type:'button',x:154,y:99,width:120,height:26,text:'No',
+                    onClick:function(){select('land');}},
+                {type:'button',x:290,y:99,width:120,height:26,text:'Cancel',onClick:cancel}
             ]
         }));
         riverWorkflowRememberV09006(ui.getWindow(riverSpillWizardWindowClass));
