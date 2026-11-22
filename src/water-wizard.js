@@ -6329,6 +6329,8 @@ function waterfallWizardBatchContinue(){
            waterfallWizardSelections[index].state!=='pending')continue;
         waterfallWizardIndex=index;
         waterfallPreviewOpen();
+        if(waterfallWizardIndex!==index ||
+           waterfallWizardSelections[index].state!=='pending')continue;
         if(!riverWaterfallCandidates[index].stepPlan.valid){
             waterfallWizardBatchStop('invalid layout at waterfall '+(index+1));
             return;
@@ -6470,7 +6472,8 @@ function waterfallPreviewOpen(){
                     terminal?'Already '+(state==='built'?'built':'covered')+'.':
                     state==='skipped'?'Skipped - click Include to restore.':''},
             {type:'button',x:24,y:220,width:344,height:22,text:'Save waterfall settings to test case',onClick:function(){
-                if(generationInProgress||waterfallWizardBusy||waterfallWizardStarting)return;
+                if(generationInProgress||waterfallWizardBusy||waterfallWizardStarting||
+                   waterfallWizardBatchActive)return;
                 try{
                     var data=getNamedRiverTestData();
                     if(!riverActiveTestName||!data.cases[riverActiveTestName]){
