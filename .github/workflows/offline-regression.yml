@@ -39,6 +39,8 @@ jobs:
         run: node tests/harness/rwb_topology_tests.js src/water-wizard.js
       - name: TC02 bent single-drop and malformed-face regression
         run: node tests/harness/tc02_bent_single_drop_tests.js src/water-wizard.js
+      - name: CLIFFTC01/02 direct wet-cliff real-park regression
+        run: node tests/harness/cliff_direct_wet_baseline_tests.js src/water-wizard.js
 
   static-analysis:
     runs-on: ubuntu-latest
