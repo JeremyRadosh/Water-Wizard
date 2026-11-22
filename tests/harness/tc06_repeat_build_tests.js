@@ -46,7 +46,7 @@ const build=src.indexOf('function riverBuildFromWorkflow(precomputedBumps){');
 assert(src.indexOf('rwbIsCompletedRouteReplayV09093()',build) <
     src.indexOf('rwbHybridBuildSerialV09077++;',build),
     'Replay guard must run before starting a hybrid transaction');
-assert(src.includes('if(builtCount>0&&leftCount===0&&!rwbTC05PartialSessionV09036)'),
+assert(src.includes('if(builtCount>0&&builtCount===riverWaterfallCandidates.length&&'),
     'Only complete, non-partial waterfall runs may establish proof');
 assert(src.includes('dismissCompletedRiverPreview();'),
     'Completed replay must clear highlighted preview');
