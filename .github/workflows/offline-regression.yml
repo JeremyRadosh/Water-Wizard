@@ -102,6 +102,10 @@ jobs:
         run: |
           python export_park_terrain.py --park Flatland_lake_test.park --output replay_outputs/rjtc05-baseline.json
           node ../harness/rjtc05_live_water_audit.js ../../src/water-wizard.js replay_outputs/rjtc05-baseline.json ../fixtures/rjtc05_pool_hole.json
+      - name: Replay Flatland terrain Test Case 04 for duplicate-waterfall regression
+        run: |
+          python export_park_terrain.py --park ../fixtures/Flatland_terrain.park --output replay_outputs/tc04-baseline.json
+          node ../harness/tc04_spillover_candidate_tests.js ../../src/water-wizard.js replay_outputs/tc04-baseline.json
       - name: Replay exact TC07 PRE park with coordinated terrain planner
         run: |
           python export_park_terrain.py --park ../fixtures/Flatland_terrain_TC07_PRE.park --output replay_outputs/tc07-baseline.json
