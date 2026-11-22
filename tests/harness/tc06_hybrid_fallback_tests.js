@@ -35,7 +35,7 @@ Object.assign(ctx,{
 });
 const run=(s)=>vm.runInContext(s,ctx,{timeout:30000});
 const lakes=run('riverLakeSections()');
-assert.deepEqual(lakes.map(x=>x.waterZ).sort((a,b)=>a-b),[96,592]);
+assert.deepEqual(Array.from(lakes,x=>x.waterZ).sort((a,b)=>a-b),[96,592]);
 const sections=run('planFlatRiverSections()');
 assert.equal(sections.sections.length,4);
 assert.equal(sections.spillCandidates.length,0);
