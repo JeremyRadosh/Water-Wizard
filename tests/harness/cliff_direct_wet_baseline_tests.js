@@ -57,7 +57,19 @@ for(const tc of cliffCases){
   Object.assign(sandbox,{riverPoints:tc.points.map(([x,y])=>({x,y})),
     riverStrokeStarts:[0],riverWidth:2,riverDepth:3,waterLevel:2,
     generateWater:true,selectedBankType:'gentle_slope'});
+  run('waterfallAuthorizedFootprint=null; waterfallWaterCorridor=null;');
+  // A clean CLIFFTC baseline is a DRY path across two elevations. The
+  // cliff's wet-to-wet lip is created during construction, not a hybrid
+  // lake join through existing water. An already-used park can trigger a
+  // wholly different hybrid rollback and is not a CLIFFTC baseline test.
+  const preExistingWet=tc.points.filter(([x,y])=>cells[y*width+x].waterHeight>0);
+  assert.equal(preExistingWet.length,0,tc.name+' baseline already contains built river water');
+  sandbox.__cleanAuthorized=run('waterfallGetAuthorizedFootprint()');
+  const hybridBefore=run('rwbHybridPartitionV09038(__cleanAuthorized)');
+  assert.equal(hybridBefore,null,tc.name+' clean cliff incorrectly enters hybrid waterway join');
   const painted=run('getPaintedRiverbedTiles()');
+  const cleanWaterJoin=run('rwbWaterJoinV9012Plan(getPaintedRiverbedTiles(),{allowedTiles:__cleanAuthorized})');
+  assert.equal(cleanWaterJoin,null,tc.name+' clean cliff incorrectly enters preexisting-lake join');
   const sections=run('planFlatRiverSections()'),lakes=run('riverLakeSections()');
   assert.equal(sections.sections.length,2,tc.name+' flat regions changed');
   assert.equal(lakes.length,0,tc.name+' unexpected lake regions');
@@ -120,5 +132,5 @@ for(const tc of cliffCases){
   results.push({name:tc.name,painted:painted.length,sections:sections.sections.length,
     terrainProfiles:profiled,cliffFaces:plan.dropTiles.length,fromZ:tc.fromZ,toZ:tc.toZ});
 }
-console.log('PASS real-PARK CLIFFTC01/02 current-source direct-cliff waterfall previews');
+console.log('PASS real-PARK clean CLIFFTC01/02 (no hybrid route) and direct-cliff waterfall previews');
 console.log(JSON.stringify({plugin:sandbox.PLUGIN_VERSION,results},null,2));
