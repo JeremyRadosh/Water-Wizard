@@ -1,7 +1,7 @@
-// Water Wizard — test build v0.9079 (RJTC05 fully enclosed dry pool pocket repair).
+// Water Wizard — test build v0.9080 (RJTC05 terminal dry-bank waterline crest).
 
 var PLUGIN_NAME = "River & Waterfall Builder";
-var PLUGIN_VERSION = "0.9079";
+var PLUGIN_VERSION = "0.9080";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // Shared concurrency guard for integrated waterfall construction.
 var waterfallBuildBusy = false;
@@ -7230,6 +7230,101 @@ var waterfallChurnEnabled=true;
 // middle of otherwise connected water (RJTC05 original PARK: 57,67).
 // Repair the omission IN THE PLAN, before landsetheight or water actions,
 // without ever changing an existing water level or modifying an unselected tile.
+// v0.9080: Restore one missing dry-bank crest at a shore-anchored fall terminal.
+// This never floods the bank or changes original water, lip scenery, or a wet tile.
+function waterfallPlanTerminalShoreCrestsV09080(changed,plan,authorized){
+    if(!plan||!plan.shoreAnchored||!plan.dropTiles||!plan.dropTiles.length)
+        return {count:0};
+    var key=function(x,y){return x+','+y;};
+    var dirs=[[1,0],[-1,0],[0,-1],[0,1]];
+    var pairs=[[[3,2],[0,1]],[[0,1],[3,2]],[[0,3],[1,2]],[[1,2],[0,3]]];
+    var legal=[0,1,2,4,8,3,6,9,12,7,11,13,14];
+    var staged={},i,d;
+    for(i=0;i<changed.length;i++)staged[key(changed[i].x,changed[i].y)]=changed[i];
+    function state(x,y){
+        var item=staged[key(x,y)];
+        if(item)return {b:item.newBase,m:item.newSlope||0,w:item.newWater,item:item};
+        var s=getSurface(x,y);
+        return s?{b:s.baseHeight,m:s.slope||0,w:s.waterHeight,item:null}:null;
+    }
+    function c(t,corner){return rwbWJCorner(t.b,t.m,corner);}
+    var visited={},fixes=[],outside=0;
+    for(var li=0;li<plan.dropTiles.length;li++){
+        var lip=plan.dropTiles[li];
+        for(var dx=-2;dx<=2;dx++)for(var dy=-2;dy<=2;dy++){
+            if(Math.abs(dx)+Math.abs(dy)>2)continue;
+            var x=lip.x+dx,y=lip.y+dy,id=key(x,y);
+            if(visited[id]||!isInsideMap(x,y))continue;
+            visited[id]=true;
+            var cur=state(x,y),sf=getSurface(x,y),tile=map.getTile(x,y);
+            if(!cur||cur.w||!sf||!tile||tile.numElements!==1||
+                !riverIsOwnedSurface(sf))continue;
+            if(!authorized[id]&&outside>=1)continue;
+            var adj=[],top=-1,bottom=Infinity,topDir=-1;
+            for(d=0;d<4;d++){
+                var n=state(x+dirs[d][0],y+dirs[d][1]);
+                adj.push(n);
+                if(n&&n.w>0){
+                    if(n.w>top){top=n.w;topDir=d;}
+                    if(n.w<bottom)bottom=n.w;
+                }
+            }
+            if(!isValidWaterWorldZ(top)||!isValidWaterWorldZ(bottom)||
+                top-bottom!==WATER_SURFACE_STEP_Z||topDir<0)continue;
+            var pair=pairs[topDir][0],waterBase=worldZToBaseHeight(top);
+            var h0=c(cur,pair[0]),h1=c(cur,pair[1]);
+            if(Math.max(h0,h1)!==waterBase||Math.min(h0,h1)!==waterBase-2)continue;
+            var choice=null;
+            for(var k=0;k<legal.length;k++){
+                var mask=legal[k],candidate={b:cur.b,m:mask},raises=0,valid=true;
+                for(var corner=0;corner<4;corner++){
+                    var old=c(cur,corner),next=c(candidate,corner);
+                    var facing=corner===pair[0]||corner===pair[1];
+                    if(facing){
+                        if(next!==waterBase||next<old||next-old>2){valid=false;break;}
+                    }else if(next!==old){valid=false;break;}
+                    if(next>old)raises++;
+                }
+                if(!valid||raises!==1)continue;
+                for(d=0;d<4&&valid;d++){
+                    var neighbor=adj[d];
+                    if(!neighbor){valid=false;break;}
+                    if(!neighbor.w || neighbor.w===top){
+                        var edge=pairs[d],before=0,after=0;
+                        for(var v=0;v<2;v++){
+                            var nc=c(neighbor,edge[1][v]);
+                            before=Math.max(before,Math.abs(c(cur,edge[0][v])-nc));
+                            after=Math.max(after,Math.abs(c(candidate,edge[0][v])-nc));
+                        }
+                        if(d!==topDir&&after>before)valid=false;
+                        if(d===topDir&&after>Math.max(2,before))valid=false;
+                    }
+                }
+                if(valid){choice=candidate;break;}
+            }
+            if(!choice)continue;
+            var item=cur.item;
+            if(!item){
+                item={x:x,y:y,surface:sf,oldBase:sf.baseHeight,
+                    oldSlope:sf.slope,oldWater:sf.waterHeight,
+                    newBase:choice.b,newSlope:choice.m,newWater:0,
+                    rowType:'waterfallTerminalDryCrest',cornerTransition:true};
+                changed.push(item);staged[id]=item;
+            }else{
+                item.newSlope=choice.m;
+                item.cornerTransition=true;
+            }
+            fixes.push(id+' '+cur.b+'/0x'+cur.m.toString(16)+
+                ' -> '+choice.b+'/0x'+choice.m.toString(16));
+            if(!authorized[id])outside++;
+        }
+    }
+    log('WATERFALL TERMINAL SHORE CREST v0.9080: '+fixes.length+
+        ' dry-bank lip(s) closed; water unchanged, no new water/face tiles; '+
+        'exterior shoulders='+outside+'; '+fixes.join(' | '));
+    return {count:fixes.length,exterior:outside};
+}
+
 function waterfallPlanEnclosedPoolWaterV09079(changed,plan,authorized){
     if(!plan||!plan.shoreAnchored||!plan.dropTiles||!plan.dropTiles.length)
         return {count:0};
@@ -7949,7 +8044,9 @@ function waterfallWizardBuildCore(perf){
             if(!tips.error){var finalRepair=waterfallPlanFinalGuardedCorners(changed,p,authorized);
                 if(finalRepair.error)errors.push(finalRepair.error);
                 else {var poolRepair=waterfallPlanEnclosedPoolWaterV09079(changed,p,authorized);
-                    if(poolRepair.error)errors.push(poolRepair.error);}}}
+                    if(poolRepair.error)errors.push(poolRepair.error);
+                    else {var crestRepair=waterfallPlanTerminalShoreCrestsV09080(changed,p,authorized);
+                        if(crestRepair.error)errors.push(crestRepair.error);}}}}
     }
     if(p.shoreAnchored){
         var oddTerrain=[];

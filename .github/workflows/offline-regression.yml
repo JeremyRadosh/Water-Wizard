@@ -21,6 +21,8 @@ jobs:
         run: node tests/harness/rjtc05_pool_water_guard_tests.js src/water-wizard.js
       - name: RJTC05 enclosed dry pocket geometry and safety regression
         run: node tests/harness/rjtc05_enclosed_pool_tests.js src/water-wizard.js
+      - name: RJTC05 terminal exposed edge regression
+        run: node tests/harness/rjtc05_terminal_crest_tests.js src/water-wizard.js
       - name: Stepped waterfall pool-edge regression
         run: node tests/harness/stepped_pool_edge_tests.js
       - name: Singular waterfall bank placement regression
