@@ -1,7 +1,7 @@
-// Water Wizard — test build v0.9090 (TC06 safe transactional fallback on constrained gradient preflight).
+// Water Wizard — test build v0.9091 (CLIFFTC04 guarded bank-only slope retry).
 
 var PLUGIN_NAME = "River & Waterfall Builder";
-var PLUGIN_VERSION = "0.9090";
+var PLUGIN_VERSION = "0.9091";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // Shared concurrency guard for integrated waterfall construction.
 var waterfallBuildBusy = false;
@@ -9027,10 +9027,30 @@ function rwbWaterJoinV9012Plan(bedTiles,options){
             perimeterWorse:perimeterWorse,worsenedDetails:worsenedDetails,oldConflicts:oldConflicts,
             oldBoundaryPreserved:anchorAdjusted,perimeter:perimeter};
     }
-    var iteration=0,solved=null,peak=0;
+    // CLIFFTC04: optional bank shaping must not force impossible landforms.
+    // Keep unrepresentable non-bed cells unchanged; solve around their real corners.
+    var iteration=0,solved=null,peak=0,retiredBanks=0,retiredBankList=[];
+    var maxRetiredBanks=24;
     for(iteration=0;iteration<=60;iteration++){
         solved=solve();
-        if(solved.bad)break;
+        if(solved.bad){
+            var retiredThisPass=0;
+            for(var issueIndex=0;issueIndex<solved.issues.length;issueIndex++){
+                var issue=solved.issues[issueIndex];
+                if(issue[0]!=='shape'&&issue[0]!=='raise'&&issue[0]!=='unsafe')continue;
+                var issueX=issue[1],issueY=issue[2];
+                if(issueX<minx||issueX>maxx||issueY<miny||issueY>maxy)continue;
+                var issueCell=tid(issueX,issueY),issueKey=rwbWJKey(issueX,issueY);
+                if(!tile[issueCell]||!scope[issueCell]||fall[issueCell]||
+                    bedSeen[issueKey]||retiredBanks>=maxRetiredBanks)continue;
+                scope[issueCell]=0;
+                waterTarget[issueCell]=0;
+                retiredBankList.push(issueKey+':'+issue[0]);
+                retiredBanks++;retiredThisPass++;
+            }
+            if(retiredThisPass)continue;
+            break;
+        }
         var grow=0;
         for(var pi=0;pi<solved.perimeter.length;pi++){
             var e=solved.perimeter[pi],outside=scope[e.a]?e.b:e.a;
@@ -9042,6 +9062,9 @@ function rwbWaterJoinV9012Plan(bedTiles,options){
         peak+=grow;
         if(!grow)break;
     }
+    if(retiredBanks)log('WATER JOIN GUARDED BANK RETRY: '+retiredBanks+
+        ' optional bank cells held at original profiles ('+
+        retiredBankList.join(' | ')+'); painted bed and strict seams preserved.');
     if(solved.bad)return {error:'Water-join slope construction encountered '+solved.bad+
         ' unrepresentable or unsafe tile(s), fixedImpossible='+solved.fixedImpossible+'; issues='+JSON.stringify(solved.issues)+'; no terrain changed.'};
     if((solved.severe||solved.worsenedSeams)&&!(options&&options.hybridMinorSeam&&solved.severe===0&&solved.worsenedSeams===1&&solved.worsenedDetails&&solved.worsenedDetails.length===1&&solved.worsenedDetails[0][5]<=2))return {error:'Water-join strict seam audit found '+
