@@ -117,6 +117,16 @@ assert.equal(run('riverWaterfallCandidates[0].directWetBoundary'),true,
     'CLIFFTC01 direct wet cliff route was lost');
 assert.ok(waterBefore.every((z,i)=>!z||z===cells[i].waterHeight),
     'existing water heights changed');
+// Review highlights belong to the successfully constructed hybrid's UI,
+// whereas its terrain rollback snapshot must expire immediately.
+run('rwbTC05PartialSessionV09036=true; rwbHybridSessionV09038={mode:"hybrid"}; rwbHybridRollbackV09038=[];');
+run('rwbHybridDiscardV09077("completed hybrid preview",true)');
+assert.equal(run('rwbHybridSessionV09038'),null,'completed hybrid must retire its snapshot');
+assert.equal(run('rwbTC05PartialSessionV09036'),true,
+    'completed hybrid must preserve skipped-waterfall review state');
+run('rwbHybridDiscardV09077("next unrelated build")');
+assert.equal(run('rwbTC05PartialSessionV09036'),false,
+    'new build must retire old skipped-waterfall preview state');
 console.log('PASS CLIFFTC03 -> CLIFFTC01 sequential real-PARK construction; '+
   protectedCells.length+' prior edited tiles preserved, 2 waterfall scenery items untouched');
 console.log(JSON.stringify({plugin:sandbox.PLUGIN_VERSION,firstStatus:status03,secondStatus:status01,
