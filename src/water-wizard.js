@@ -1,7 +1,7 @@
-// Water Wizard — test build v0.9092 (CLIFFTC04 guarded steep painted-bed conversion).
+// Water Wizard — test build v0.9094 (hybrid completed-route replay and visible results).
 
 var PLUGIN_NAME = "River & Waterfall Builder";
-var PLUGIN_VERSION = "0.9092";
+var PLUGIN_VERSION = "0.9094";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // Shared concurrency guard for integrated waterfall construction.
 var waterfallBuildBusy = false;
@@ -6477,6 +6477,17 @@ function waterfallPreviewOpen(){
         var leftCount=waterfallWizardSelections.filter(function(s){return s.state==='pending';}).length;
         log('WATERFALL WIZARD DONE: '+builtCount+' built, '+leftCount+
             ' left unbuilt, '+riverWaterfallCandidates.length+' candidates. No popup.');
+        // A finished hybrid route can retain the TC05 review-session flag even
+        // after the transaction has committed. Candidate completion, not that
+        // stale flag, determines whether the fully built route is replay-safe.
+        if(builtCount>0&&builtCount===riverWaterfallCandidates.length&&leftCount===0){
+            if(rwbCaptureCompletedRouteV09093())
+                log('TC06 REPLAY PROOF v0.9094: all waterfall candidates completed; hybrid review flag='+rwbTC05PartialSessionV09036+'.');
+            else
+                log('TC06 REPLAY PROOF v0.9094: full build completed, but selected terrain snapshot was unavailable.');
+            rwbTC05PartialSessionV09036=false;
+            rwbTC05PartialApprovedV09036=false;
+        }
         // Done is a silent return to the main Water Wizard page, not an
         // extra work-progress or confirmation dialog.
         riverWorkClose();
@@ -11874,11 +11885,72 @@ function rwbHybridFinishMouthsV09038(){
 var rwbTC05PartialApprovedV09036=false;
 var rwbTC05PartialSessionV09036=false;
 var rwbTC05BlockedHighlightV09036=[];
+// v0.9093: repeat-build proof is an exact, session-local post-build snapshot.
+// Never infer completion solely from wet tiles: an unfinished or independently
+// edited route can look wet. Replay succeeds only when the completed wizard's
+// route settings AND every selected surface still match their saved values.
+var rwbCompletedRouteProofV09093=null;
+function rwbRouteReplayKeyV09093(){
+    return riverPathSignature()+'|water='+waterLevel+'|generate='+generateWater+
+        '|bank='+selectedBankType+'|map='+map.size.x+','+map.size.y;
+}
+function rwbCaptureCompletedRouteV09093(){
+    var tiles=waterfallGetAuthorizedFootprint(),keys=Object.keys(tiles).sort(),samples=[];
+    if(!keys.length){log('TC06 REPLAY PROOF: no authorized selected cells; no snapshot.');return false;}
+    for(var i=0;i<keys.length;i++){
+        var a=keys[i].split(','),x=Number(a[0]),y=Number(a[1]),s=getSurface(x,y);
+        if(!s){log('TC06 REPLAY PROOF: missing selected surface '+keys[i]+'; no snapshot.');return false;}
+        samples.push({x:x,y:y,base:s.baseHeight,slope:s.slope,water:s.waterHeight});
+    }
+    rwbCompletedRouteProofV09093={key:rwbRouteReplayKeyV09093(),samples:samples};
+    log('TC06 REPLAY PROOF v0.9093: captured '+samples.length+
+        ' exact selected surfaces after completed waterfall wizard.');
+    return true;
+}
+function rwbIsCompletedRouteReplayV09093(){
+    var proof=rwbCompletedRouteProofV09093;
+    if(!proof||proof.key!==rwbRouteReplayKeyV09093())return false;
+    var a=proof.samples;
+    if(!a||!a.length)return false;
+    for(var i=0;i<a.length;i++){
+        var p=a[i],s=getSurface(p.x,p.y);
+        if(!s||s.baseHeight!==p.base||s.slope!==p.slope||s.waterHeight!==p.water)
+            return false;
+    }
+    return true;
+}
+// v0.9094: a replay skip is communicated visibly, not only in the log.
+function rwbShowAlreadyBuiltV09094(){
+    var classification='rwb-already-built';
+    if(ui.getWindow(classification))return;
+    ui.openWindow(riverWorkflowPlaceV09006({
+        classification:classification,title:'Water Wizard — Already built',
+        width:382,height:115,colours:[7,7,7],widgets:[
+            {type:'label',x:14,y:27,width:355,height:18,text:'This river and its waterfalls are already built.'},
+            {type:'label',x:14,y:49,width:355,height:18,text:'No changes were needed or made.'},
+            {type:'button',x:137,y:78,width:108,height:24,text:'OK',
+                onClick:function(){var w=ui.getWindow(classification);if(w)w.close();}}
+        ]
+    }));
+}
 function riverBuildFromWorkflow(precomputedBumps){
     // Each invocation is a distinct user-authorized construction. Never let
     // an older deferred hybrid snapshot survive into this new route. Ignore
     // an overlapping invocation while the previous build is actually active.
     if(generationInProgress||terrainBuildQueue)return;
+    if(riverAnalysisReady&&riverAnalysisSignature===riverPathSignature()&&
+        rwbIsCompletedRouteReplayV09093()){
+        log('TC06 REPLAY v0.9093: exact completed route and '+rwbCompletedRouteProofV09093.samples.length+
+            ' selected terrain/water surfaces unchanged; already built. No terrain, water or scenery edits.');
+        rwbHybridDiscardV09077('verified completed route replay');
+        dismissCompletedRiverPreview();
+        invalidateRiverAnalysis();
+        statusText='River and waterfalls already built; no changes needed.';
+        refreshWindow();
+        riverWorkClose();
+        rwbShowAlreadyBuiltV09094();
+        return;
+    }
     rwbHybridBuildSerialV09077++;
     rwbHybridDiscardV09077('new river construction '+rwbHybridBuildSerialV09077);
     if(riverAnalysisReady&&riverAnalysisSignature===riverPathSignature()&&generateWater){
@@ -11905,7 +11977,12 @@ function riverBuildFromWorkflow(precomputedBumps){
                     wjPlan=null;
                 }else{
                     statusText='Water-join preflight stopped: '+wjPlan.error;
-                    addDiagnostic(statusText,true);refreshWindow();riverWorkClose();return;
+                    addDiagnostic(statusText,true);
+                    dismissCompletedRiverPreview();
+                    refreshWindow();
+                    riverWorkClose();
+                    riverShowBuildFailureV09090('The river could not be built safely.');
+                    return;
                 }
             }
             if(wjPlan&&wjPlan.mode==='water_join_v9012'){
