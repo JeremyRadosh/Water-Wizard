@@ -9030,7 +9030,7 @@ function rwbWaterJoinV9012Plan(bedTiles,options){
     // CLIFFTC04: optional bank shaping must not force impossible landforms.
     // Keep unrepresentable non-bed cells unchanged; solve around their real corners.
     var iteration=0,solved=null,peak=0,retiredBanks=0,retiredBankList=[];
-    var maxRetiredBanks=24;
+    var maxRetiredBanks=24,retiredBankMask=new Uint8Array(T);
     for(iteration=0;iteration<=60;iteration++){
         solved=solve();
         if(solved.bad){
@@ -9044,6 +9044,7 @@ function rwbWaterJoinV9012Plan(bedTiles,options){
                 if(!tile[issueCell]||!scope[issueCell]||fall[issueCell]||
                     bedSeen[issueKey]||retiredBanks>=maxRetiredBanks)continue;
                 scope[issueCell]=0;
+                retiredBankMask[issueCell]=1;
                 waterTarget[issueCell]=0;
                 retiredBankList.push(issueKey+':'+issue[0]);
                 retiredBanks++;retiredThisPass++;
@@ -9055,7 +9056,7 @@ function rwbWaterJoinV9012Plan(bedTiles,options){
         for(var pi=0;pi<solved.perimeter.length;pi++){
             var e=solved.perimeter[pi],outside=scope[e.a]?e.b:e.a;
             var t=tile[outside];
-            if(!t||fall[outside]||scope[outside]||bestDist[outside]>joinBankRadius||
+            if(!t||fall[outside]||scope[outside]||retiredBankMask[outside]||bestDist[outside]>joinBankRadius||
                 !authorized[rwbWJKey(t.x,t.y)]||!t.safe)continue;
             scope[outside]=1;grow++;
         }
