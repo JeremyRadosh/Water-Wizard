@@ -1,7 +1,7 @@
-// Water Wizard — test build v0.9080 (RJTC05 terminal dry-bank waterline crest).
+// Water Wizard — test build v0.9081 (waterfall wizard navigation, skip and Build All).
 
 var PLUGIN_NAME = "River & Waterfall Builder";
-var PLUGIN_VERSION = "0.9080";
+var PLUGIN_VERSION = "0.9081";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // Shared concurrency guard for integrated waterfall construction.
 var waterfallBuildBusy = false;
@@ -4542,9 +4542,10 @@ function detectRiverWaterfallCandidates(sections,directOnly){
     }
 }
 var waterfallPreviewStepOverride=0; // 0 = automatic, per waterfall
-var waterfallPreviewMode='all';
 var waterfallWizardIndex=0;
 var waterfallWizardSelections=[];
+var waterfallWizardBatchActive=false;
+var waterfallWizardBatchQueue=[];
 var waterfallTestCaseProfile=[];
 var waterfallTestCaseActive=false;
 function waterfallCandidateIdentity(c){
@@ -6222,8 +6223,8 @@ function waterfallPreviewRefresh(){
     var p=waterfallWizardPlan(),tiles=[];
     if(p){
         var candidate=riverWaterfallCandidates[waterfallWizardIndex];
-        var source=(!p.valid&&candidate&&candidate.tiles&&candidate.tiles.length)?candidate.tiles:
-            (waterfallPreviewMode==='drops'?p.dropTiles:waterfallPreviewMode==='pools'?p.poolTiles:p.allTiles);
+        var source=(!p.valid&&candidate&&candidate.tiles&&candidate.tiles.length)?
+            candidate.tiles:p.allTiles;
         for(var j=0;j<source.length;j++)tiles.push({x:source[j].x*TILE_SIZE,y:source[j].y*TILE_SIZE});
         if(!p.valid&&candidate)log('PARTIAL TEST PREVIEW: unbuildable waterfall #'+(waterfallWizardIndex+1)+
             ' Z='+candidate.upper.z+' -> '+candidate.lower.z+'; highlighted '+tiles.length+
@@ -6268,19 +6269,97 @@ function waterfallWizardLog(plan){
     }
     for(var w=0;w<p.warnings.length;w++)log('WATERFALL WIZARD WARNING: '+p.warnings[w]);
 }
+// Navigation never alters the decision to build, defer or skip a waterfall.
+function waterfallWizardNavigate(delta){
+    if(waterfallWizardStarting||waterfallWizardBusy||waterfallBuildBusy||
+       waterfallWizardBatchActive)return;
+    var target=waterfallWizardIndex+delta;
+    if(target<0||target>=riverWaterfallCandidates.length)return;
+    waterfallWizardIndex=target;
+    waterfallPreviewOpen();
+}
+function waterfallWizardSetSkipped(){
+    if(waterfallWizardStarting||waterfallWizardBusy||waterfallBuildBusy||
+       waterfallWizardBatchActive)return;
+    var st=waterfallWizardSelections[waterfallWizardIndex];
+    if(!st||st.state==='built'||st.state==='covered')return;
+    st.state=st.state==='skipped'?'pending':'skipped';
+    waterfallTestCaseActive=true;
+    log('WATERFALL #'+(waterfallWizardIndex+1)+' '+(st.state==='skipped'?'DEFERRED':'REINCLUDED'));
+    waterfallPreviewOpen();
+}
+function waterfallWizardFinish(){
+    if(waterfallWizardStarting||waterfallWizardBusy||waterfallBuildBusy||
+       waterfallWizardBatchActive)return;
+    // Pending items deliberately remain unbuilt and retain their saved settings.
+    waterfallWizardIndex=riverWaterfallCandidates.length;
+    waterfallPreviewOpen();
+}
 function waterfallWizardNext(state){
     if(waterfallWizardStarting||waterfallWizardBusy)return;
-    waterfallWizardSelections[waterfallWizardIndex].state=state;
+    var index=waterfallWizardIndex,st=waterfallWizardSelections[index];
+    if(!st)return;
+    st.state=state;
     waterfallTestCaseActive=true;
-    if(state==='skipped'){var sc=riverWaterfallCandidates[waterfallWizardIndex],sp=sc&&sc.stepPlan;
-        if(rwbTC05PartialSessionV09036&&sp&&!sp.valid&&sc&&sc.tiles){
-            rwbTC05BlockedHighlightV09036=sc.tiles.slice();
-            log('TC05 UNBUILDABLE WATERFALL SKIPPED: kept '+sc.tiles.length+' candidate cells highlighted for inspection; Z='+sc.upper.z+' -> '+sc.lower.z);
-        }
-        log('WATERFALL SKIP DETAIL #'+(waterfallWizardIndex+1)+': '+(sp&&!sp.valid?sp.warnings.join(' | '):'User chose Skip on valid layout'));}
-    log('WATERFALL '+(waterfallWizardIndex+1)+' '+state.toUpperCase());
-    waterfallWizardIndex++;
+    log('WATERFALL '+(index+1)+' '+state.toUpperCase());
+    if(waterfallWizardBatchActive)return; // Batch dispatcher advances only after churn finishes.
+    var target=-1,i;
+    for(i=index+1;i<riverWaterfallCandidates.length;i++)
+        if(waterfallWizardSelections[i].state==='pending'){target=i;break;}
+    if(target<0)for(i=0;i<index;i++)
+        if(waterfallWizardSelections[i].state==='pending'){target=i;break;}
+    waterfallWizardIndex=target>=0?target:riverWaterfallCandidates.length;
     waterfallPreviewOpen();
+}
+function waterfallWizardBatchStop(reason){
+    if(!waterfallWizardBatchActive)return;
+    log('WATERFALL BUILD ALL STOPPED: '+reason+'; remaining '+waterfallWizardBatchQueue.length+
+        ' pending waterfall(s) preserved.');
+    waterfallWizardBatchActive=false;
+    waterfallWizardBatchQueue=[];
+    if(!waterfallWizardBusy&&!waterfallBuildBusy&&!waterfallWizardStarting)
+        waterfallPreviewOpen();
+}
+function waterfallWizardBatchContinue(){
+    if(!waterfallWizardBatchActive)return;
+    if(waterfallWizardStarting||waterfallWizardBusy||waterfallBuildBusy)return;
+    while(waterfallWizardBatchQueue.length){
+        var index=waterfallWizardBatchQueue.shift();
+        if(!waterfallWizardSelections[index]||
+           waterfallWizardSelections[index].state!=='pending')continue;
+        waterfallWizardIndex=index;
+        waterfallPreviewOpen();
+        if(!riverWaterfallCandidates[index].stepPlan.valid){
+            waterfallWizardBatchStop('invalid layout at waterfall '+(index+1));
+            return;
+        }
+        // Yield to the game UI before dispatch; normal waterfall safety checks apply.
+        context.setTimeout(function(){if(waterfallWizardBatchActive)waterfallWizardBuild();},1);
+        return;
+    }
+    waterfallWizardBatchActive=false;
+    waterfallWizardIndex=riverWaterfallCandidates.length;
+    waterfallPreviewOpen();
+}
+function waterfallWizardBuildAll(){
+    if(waterfallWizardStarting||waterfallWizardBusy||waterfallBuildBusy||
+       generationInProgress||waterfallTerrainFaultLocked||waterfallWizardBatchActive)return;
+    waterfallWizardBatchQueue=[];
+    // Start from the currently selected waterfall, then wrap to pending
+    // earlier waterfalls so navigating past one never silently discards it.
+    for(var n=0;n<riverWaterfallCandidates.length;n++){
+        var index=(waterfallWizardIndex+n)%riverWaterfallCandidates.length;
+        if(waterfallWizardSelections[index].state==='pending')
+            waterfallWizardBatchQueue.push(index);
+    }
+    if(!waterfallWizardBatchQueue.length)return;
+    waterfallWizardBatchActive=true;
+    log('WATERFALL BUILD ALL: '+waterfallWizardBatchQueue.length+
+        ' pending waterfall(s) queued; skipped and built waterfall(s) excluded.');
+    waterfallWizardBatchContinue();
+}
+function waterfallWizardUndoPlaceholder(){
+    ui.showError('Undo Waterfall','Undo is not implemented yet. No changes were made.');
 }
 function rwbWaterfallPreviouslyBuiltV09040(index){
     var current=riverWaterfallCandidates[index];
@@ -6321,7 +6400,7 @@ function waterfallPreviewOpen(){
         waterfallWizardIndex++;
     }
     var existing=ui.getWindow(waterfallPreviewWindowClass);
-    var defaultPosition=existing?null:riverWorkflowChildPositionV09020(396,359);
+    var defaultPosition=existing?null:riverWorkflowChildPositionV09020(396,341);
     var oldX=existing?existing.x:(defaultPosition?defaultPosition.x:null),
         oldY=existing?existing.y:(defaultPosition?defaultPosition.y:null);
     if(existing){riverWorkflowRememberV09006(existing);existing.close();}
@@ -6334,8 +6413,9 @@ function waterfallPreviewOpen(){
         var count=waterfallWizardSelections.filter(function(s){return s.state==='built';}).length;
         var skipped=waterfallWizardSelections.filter(function(s){return s.state==='skipped';}).length;
         var coveredCount=waterfallWizardSelections.filter(function(s){return s.state==='covered';}).length;
+        var deferred=waterfallWizardSelections.filter(function(s){return s.state==='pending';}).length;
         var completion='Waterfall construction complete!';
-        var detail=count+' built, '+skipped+' skipped'+
+        var detail=count+' built, '+skipped+' skipped, '+deferred+' left unbuilt'+
             (coveredCount?', '+coveredCount+' already covered':'')+
             '; '+riverWaterfallCandidates.length+' candidates.';
         if(!riverWorkActive||!ui.getWindow(riverWorkWindowClass))riverWorkShow(completion);
@@ -6356,24 +6436,40 @@ function waterfallPreviewOpen(){
             ' lower Z='+c.lower.z+'; '+p.warnings.join(' | '));
         c.invalidPlanLogged=true;
     }
-    var uiArgs={classification:waterfallPreviewWindowClass,title:'Waterfall '+(waterfallWizardIndex+1)+' of '+riverWaterfallCandidates.length+' - Construction',
-        width:396,height:297,colours:[7,7,7],widgets:[
+    var locked=waterfallWizardBusy||waterfallWizardStarting||waterfallBuildBusy||
+        waterfallWizardBatchActive;
+    var state=st.state,terminal=state==='built'||state==='covered';
+    var pendingCount=waterfallWizardSelections.filter(function(w){return w.state==='pending';}).length;
+    var uiArgs={classification:waterfallPreviewWindowClass,
+        title:'Waterfall '+(waterfallWizardIndex+1)+' of '+riverWaterfallCandidates.length+' - Construction',
+        width:396,height:341,colours:[7,7,7],widgets:[
             {type:'groupbox',x:12,y:19,width:372,height:85,text:'River connection'},
             {type:'label',x:24,y:41,width:340,height:18,text:'Upper Z='+c.upper.z+'  ->  Lower Z='+c.lower.z+'  ('+p.heightLevels+' height levels)'},
             {type:'label',x:24,y:61,width:340,height:18,text:'Separation '+p.span+' tiles; '+(p.directWet?'direct wet-to-wet spill edge':p.routed?'routed / turning channel':'straight overlap '+p.overlapWidth+' tiles')},
             {type:'label',x:24,y:81,width:340,height:16,text:'Drop count '+p.steps+'  |  Intermediate pools '+Math.max(0,p.steps-1)},
             {type:'groupbox',x:12,y:110,width:372,height:94,text:'Layout for this waterfall'},
-            {type:'button',x:24,y:132,width:100,height:24,text:'Fewer drops',isDisabled:(waterfallWizardBusy||waterfallWizardStarting)||p.steps<=1,onClick:function(){waterfallWizardSetSteps(-1);}},
-            {type:'button',x:135,y:132,width:103,height:24,text:'More drops',isDisabled:(waterfallWizardBusy||waterfallWizardStarting)||p.steps>=p.maxSteps,onClick:function(){waterfallWizardSetSteps(1);}},
-            {type:'button',x:250,y:132,width:119,height:24,text:'Auto / max',isDisabled:waterfallWizardBusy||waterfallWizardStarting,onClick:function(){if(waterfallWizardStarting||waterfallWizardBusy)return;st.steps=0;waterfallPreviewOpen();}},
+            {type:'button',x:24,y:132,width:100,height:24,text:'Fewer drops',
+                isDisabled:locked||terminal||p.steps<=1,onClick:function(){waterfallWizardSetSteps(-1);}},
+            {type:'button',x:135,y:132,width:103,height:24,text:'More drops',
+                isDisabled:locked||terminal||p.steps>=p.maxSteps,onClick:function(){waterfallWizardSetSteps(1);}},
+            {type:'button',x:250,y:132,width:119,height:24,text:'Auto / max',
+                isDisabled:locked||terminal,onClick:function(){
+                    if(waterfallWizardStarting||waterfallWizardBusy||waterfallWizardBatchActive||terminal)return;
+                    st.steps=0;waterfallPreviewOpen();
+                }},
             {type:'label',x:24,y:169,width:105,height:17,text:'Pool width:'},
-            {type:'dropdown',x:137,y:164,width:231,height:24,items:['Natural','Wider (+1 tile/side)','Wider (+2 tiles/side)'],selectedIndex:st.poolExtra,isDisabled:waterfallWizardBusy||waterfallWizardStarting,
-                onChange:function(index){if(waterfallWizardStarting||waterfallWizardBusy)return;st.poolExtra=index;waterfallPreviewOpen();}},
-            {type:'label',x:14,y:215,width:375,height:18,text:p.valid?'Highlight: All = entire channel; Drops = falling faces; Pools = still water':'Cannot build: '+(p.warnings[0]||'invalid geometry')},
-            {type:'button',x:24,y:236,width:105,height:24,text:'All',isPressed:waterfallPreviewMode==='all',onClick:function(){waterfallPreviewMode='all';waterfallPreviewOpen();}},
-            {type:'button',x:144,y:236,width:105,height:24,text:'Drops',isPressed:waterfallPreviewMode==='drops',onClick:function(){waterfallPreviewMode='drops';waterfallPreviewOpen();}},
-            {type:'button',x:264,y:236,width:105,height:24,text:'Pools',isPressed:waterfallPreviewMode==='pools',onClick:function(){waterfallPreviewMode='pools';waterfallPreviewOpen();}},
-            {type:'button',x:24,y:267,width:344,height:22,text:'Save waterfall settings to test case',onClick:function(){
+            {type:'dropdown',x:137,y:164,width:231,height:24,
+                items:['Natural','Wider (+1 tile/side)','Wider (+2 tiles/side)'],
+                selectedIndex:st.poolExtra,isDisabled:locked||terminal,
+                onChange:function(index){
+                    if(waterfallWizardStarting||waterfallWizardBusy||waterfallWizardBatchActive||terminal)return;
+                    st.poolExtra=index;waterfallPreviewOpen();
+                }},
+            {type:'label',x:24,y:205,width:344,height:14,
+                text:!p.valid?'Cannot build: '+(p.warnings[0]||'invalid geometry'):
+                    terminal?'Already '+(state==='built'?'built':'covered')+'.':
+                    state==='skipped'?'Skipped - click Include to restore.':''},
+            {type:'button',x:24,y:220,width:344,height:22,text:'Save waterfall settings to test case',onClick:function(){
                 if(generationInProgress||waterfallWizardBusy||waterfallWizardStarting)return;
                 try{
                     var data=getNamedRiverTestData();
@@ -6391,15 +6487,27 @@ function waterfallPreviewOpen(){
                     refreshWindow();
                 }catch(err){statusText='Could not save waterfall settings: '+String(err);refreshWindow();}
             }},
-            {type:'label',name:'waterfallProgressLabel',x:24,y:297,width:350,height:18,
-                text:waterfallWizardBusy||waterfallWizardStarting?'Preparing waterfall...':'Ready to build'},
-            {type:'button',name:'waterfallSkipAction',x:15,y:266,width:119,height:24,text:'Skip this one',isDisabled:waterfallWizardBusy||waterfallWizardStarting,onClick:function(){waterfallWizardNext('skipped');}},
-            {type:'button',name:'waterfallBuildAction',x:150,y:266,width:224,height:24,text:waterfallWizardBusy||waterfallWizardStarting?'Building...':(waterfallTerrainFaultLocked?'Build locked':'Build waterfall & next'),isDisabled:waterfallWizardBusy||waterfallWizardStarting||waterfallTerrainFaultLocked||!p.valid,onClick:waterfallWizardBuild}
+            {type:'button',name:'waterfallPreviousAction',x:24,y:254,width:105,height:23,
+                text:'Previous',isDisabled:locked||waterfallWizardIndex===0,
+                onClick:function(){waterfallWizardNavigate(-1);}},
+            {type:'button',name:'waterfallNextAction',x:144,y:254,width:105,height:23,
+                text:'Next',isDisabled:locked||waterfallWizardIndex===riverWaterfallCandidates.length-1,
+                onClick:function(){waterfallWizardNavigate(1);}},
+            {type:'button',name:'waterfallFinishAction',x:264,y:254,width:105,height:23,
+                text:'Finish',isDisabled:locked,onClick:waterfallWizardFinish},
+            {type:'button',name:'waterfallSkipAction',x:24,y:288,width:80,height:24,
+                text:state==='skipped'?'Include':'Skip',isDisabled:locked||terminal,
+                onClick:waterfallWizardSetSkipped},
+            {type:'button',name:'waterfallUndoAction',x:112,y:288,width:80,height:24,
+                text:'Undo',isDisabled:locked,onClick:waterfallWizardUndoPlaceholder},
+            {type:'button',name:'waterfallBuildAction',x:200,y:288,width:80,height:24,
+                text:waterfallWizardStarting||waterfallWizardBusy?'Building...':'Build',
+                isDisabled:locked||terminal||state==='skipped'||waterfallTerrainFaultLocked||!p.valid,
+                onClick:waterfallWizardBuild},
+            {type:'button',name:'waterfallBuildAllAction',x:288,y:288,width:80,height:24,
+                text:'Build All',isDisabled:locked||waterfallTerrainFaultLocked||!pendingCount,
+                onClick:waterfallWizardBuildAll}
         ]};
-    uiArgs.height=359;
-    uiArgs.widgets[uiArgs.widgets.length-3].y=296; // progress label
-    uiArgs.widgets[uiArgs.widgets.length-2].y=321; // skip
-    uiArgs.widgets[uiArgs.widgets.length-1].y=321; // build
     if(oldX!==null&&oldY!==null){uiArgs.x=oldX;uiArgs.y=oldY;}
     ui.openWindow(uiArgs);
     riverWorkflowRememberV09006(ui.getWindow(waterfallPreviewWindowClass));
@@ -7210,16 +7318,15 @@ function waterfallWizardSetControlsBusy(busy){
     try{
         var w=ui.getWindow(waterfallPreviewWindowClass);
         if(!w)return;
-        var build=w.findWidget('waterfallBuildAction');
-        if(build){
-            build.isDisabled=busy||waterfallTerrainFaultLocked;
-            build.text=busy?'Building...':(waterfallTerrainFaultLocked?'Build locked':'Build waterfall & next');
-            try{build.isPressed=false;}catch(_ignored){}
+        var names=['waterfallBuildAction','waterfallBuildAllAction','waterfallSkipAction',
+            'waterfallUndoAction','waterfallPreviousAction','waterfallNextAction',
+            'waterfallFinishAction'];
+        for(var i=0;i<names.length;i++){
+            var button=w.findWidget(names[i]);
+            if(button&&busy)button.isDisabled=true;
         }
-        var skip=w.findWidget('waterfallSkipAction');if(skip)skip.isDisabled=busy;
-        var label=w.findWidget('waterfallProgressLabel');
-        if(label)label.text=busy?'Starting waterfall construction...':
-            (waterfallTerrainFaultLocked?'Construction blocked — see Diagnostic Log':'Ready to build');
+        var build=w.findWidget('waterfallBuildAction');
+        if(build)build.text=busy?'Building...':'Build';
     }catch(e){log('WATERFALL UI feedback: '+String(e));}
 }
 
