@@ -1,7 +1,7 @@
-// Water Wizard — test build v0.9083 (framed drops, arrow controls and Done-only wizard closing).
+// Water Wizard — test build v0.9084 (in-button arrows, palette fix and concise layout diagnostics).
 
 var PLUGIN_NAME = "River & Waterfall Builder";
-var PLUGIN_VERSION = "0.9083";
+var PLUGIN_VERSION = "0.9084";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // Shared concurrency guard for integrated waterfall construction.
 var waterfallBuildBusy = false;
@@ -6446,34 +6446,34 @@ function waterfallPreviewOpen(){
         waterfallWizardBatchActive;
     var state=st.state,terminal=state==='built'||state==='covered';
     var pendingCount=waterfallWizardSelections.filter(function(w){return w.state==='pending';}).length;
-    // OpenRCT2 uses the window's tertiary palette for these buttons only.
-    // Colour 2 is a muted light grey; the title bar and groupbox remain blue.
-    var actionButtonColour=8; // trial: light sky-blue, replacing grey
+    // Widget colour is an INDEX (0,1,2) into WindowDesc.colours, not
+    // a palette color number. Use tertiary slot 2 for light-gray buttons.
+    var actionButtonColour=2;
     var uiArgs={classification:waterfallPreviewWindowClass,
         title:'Waterfall Construction ('+(waterfallWizardIndex+1)+' of '+riverWaterfallCandidates.length+')',
-        width:396,height:248,colours:[7,7,8],widgets:[
+        width:396,height:248,colours:[7,7,2],widgets:[
             {type:'groupbox',x:12,y:19,width:372,height:163,
                 text:'Build Waterfall '+(waterfallWizardIndex+1)+' of '+riverWaterfallCandidates.length},
             // Small framed panel: native groupbox border with centred prominent text.
             {type:'groupbox',name:'waterfallDropFrame',x:73,y:39,width:250,height:33,text:''},
-            {type:'label',name:'waterfallDropCount',x:80,y:48,width:236,height:18,
+            {type:'label',name:'waterfallDropCount',x:80,y:46,width:236,height:18,
                 textAlign:'centred',
                 text:'Create '+p.steps+' waterfall drop'+(p.steps===1?'':'s')},
-            // Adjacent native sprite buttons form a compound arrow + text control;
-            // image + text cannot reliably coexist on a single native button.
-            {type:'button',name:'waterfallFewerArrow',x:24,y:82,width:25,height:24,
-                colour:actionButtonColour,image:'arrow_down',tooltip:'Fewer drops',
-                isDisabled:locked||terminal||p.steps<=1,
-                onClick:function(){waterfallWizardSetSteps(-1);}},
-            {type:'button',name:'waterfallFewerText',x:49,y:82,width:141,height:24,
+            // Arrow image buttons overlay the edges of the same broad text
+            // buttons; both areas are interactive and visually one control.
+            {type:'button',name:'waterfallFewerText',x:24,y:82,width:166,height:24,
                 colour:actionButtonColour,text:'Fewer drops',
                 isDisabled:locked||terminal||p.steps<=1,
                 onClick:function(){waterfallWizardSetSteps(-1);}},
-            {type:'button',name:'waterfallMoreText',x:202,y:82,width:141,height:24,
+            {type:'button',name:'waterfallMoreText',x:202,y:82,width:166,height:24,
                 colour:actionButtonColour,text:'More drops',
                 isDisabled:locked||terminal||p.steps>=p.maxSteps,
                 onClick:function(){waterfallWizardSetSteps(1);}},
-            {type:'button',name:'waterfallMoreArrow',x:343,y:82,width:25,height:24,
+            {type:'button',name:'waterfallFewerArrow',x:29,y:85,width:20,height:18,
+                colour:actionButtonColour,image:'arrow_down',tooltip:'Fewer drops',
+                isDisabled:locked||terminal||p.steps<=1,
+                onClick:function(){waterfallWizardSetSteps(-1);}},
+            {type:'button',name:'waterfallMoreArrow',x:342,y:85,width:20,height:18,
                 colour:actionButtonColour,image:'arrow_up',tooltip:'More drops',
                 isDisabled:locked||terminal||p.steps>=p.maxSteps,
                 onClick:function(){waterfallWizardSetSteps(1);}},
@@ -6485,10 +6485,20 @@ function waterfallPreviewOpen(){
                     if(waterfallWizardStarting||waterfallWizardBusy||waterfallWizardBatchActive||terminal)return;
                     st.poolExtra=index;waterfallPreviewOpen();
                 }},
-            {type:'label',x:24,y:136,width:344,height:14,
-                text:!p.valid?'Cannot build: '+(p.warnings[0]||'invalid geometry'):
-                    terminal?'Already '+(state==='built'?'built':'covered')+'.':
-                    state==='skipped'?'Previously skipped - not selected for Build All.':''},
+            // Keep technical planner diagnostics in the log. Never display raw
+            // warning strings on the popup; valid-plan warnings are informational.
+            {type:'label',name:'waterfallLayoutStatus',x:24,y:136,width:273,height:14,
+                text:!p.valid?'This waterfall layout cannot be built.':
+                    terminal?'Already '+(state==='built'?'built':'covered')+'.':''},
+            {type:'button',name:'waterfallViewLog',x:299,y:135,width:69,height:17,
+                colour:actionButtonColour,text:'View Log',isVisible:!p.valid,
+                onClick:function(){
+                    showDiagnosticText('Waterfall Layout Details',
+                        'Waterfall '+(waterfallWizardIndex+1)+' of '+riverWaterfallCandidates.length+
+                        '\\nPlanner diagnostics:\\n'+
+                        (p.warnings||[]).join('\\n')+
+                        '\\n\\n--- DIAGNOSTIC LOG ---\\n'+getDiagnosticText());
+                }},
             {type:'button',name:'waterfallUndoAction',x:24,y:150,width:105,height:24,
                 colour:actionButtonColour,text:'Undo',isDisabled:locked,
                 onClick:waterfallWizardUndoPlaceholder},
