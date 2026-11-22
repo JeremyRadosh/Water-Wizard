@@ -1,7 +1,7 @@
-// Water Wizard — test build v0.9087 (spillover dialog and quiet Done completion).
+// Water Wizard — test build v0.9088 (gray buttons, spillover cleanup and duplicate waterfall guard).
 
 var PLUGIN_NAME = "River & Waterfall Builder";
-var PLUGIN_VERSION = "0.9087";
+var PLUGIN_VERSION = "0.9088";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // Shared concurrency guard for integrated waterfall construction.
 var waterfallBuildBusy = false;
@@ -4264,6 +4264,13 @@ function waterfallCheckAuthorizedPlan(candidate,plan){
         ' outside; '+(plan.valid?'PASS':'BLOCKED')+'.');
     return plan;
 }
+// A completed painted slope is one physical waterfall guide. Nearby-mouth
+// recovery is only for guides that could not otherwise connect a waterfall.
+function waterfallHasAcceptedSlopeGuideV09088(candidates,guide){
+    return candidates.some(function(c){
+        return c.source==='painted slope'&&c.guideTiles===guide;
+    });
+}
 function detectRiverWaterfallCandidates(sections,directOnly){
     riverWaterfallCandidates=[];riverWaterfallCandidateTiles=[];
     waterfallAuthorizedFootprint=null;
@@ -4431,9 +4438,7 @@ function detectRiverWaterfallCandidates(sections,directOnly){
         // overlapping extra drops in Flatland_terrain Test Case 04.
         // Other slope components without an accepted connection still use
         // nearby-mouth recovery (necessary for bent/offset river mouths).
-        if(riverWaterfallCandidates.some(function(c){
-            return c.source==='painted slope'&&c.guideTiles===guide;
-        })){
+        if(waterfallHasAcceptedSlopeGuideV09088(riverWaterfallCandidates,guide)){
             log('WATERFALL SUPPLEMENTARY SKIP: slope component '+(componentIndex+1)+
                 ' already connects a waterfall; no duplicate nearby-mouth falls.');
             return;
@@ -6458,11 +6463,12 @@ function waterfallPreviewOpen(){
         waterfallWizardBatchActive;
     var state=st.state,terminal=state==='built'||state==='covered';
     var pendingCount=waterfallWizardSelections.filter(function(w){return w.state==='pending';}).length;
-    // Native text-only buttons use the regular window theme. Widget-specific
-    // colour overrides were ineffective visually and have been removed.
+    // Native buttons explicitly select WindowDesc.colours[2] using the
+    // OpenRCT2 widget colour selector 3 (selectors are 1-based).
+    // The tertiary palette is light grey; primary/secondary stay blue.
     var uiArgs={classification:waterfallPreviewWindowClass,
         title:'Waterfall Construction ('+(waterfallWizardIndex+1)+' of '+riverWaterfallCandidates.length+')',
-        width:396,height:248,colours:[7,7,7],widgets:[
+        width:396,height:248,colours:[7,7,2],widgets:[
             {type:'groupbox',x:12,y:19,width:372,height:163,
                 text:'Build Waterfall '+(waterfallWizardIndex+1)+' of '+riverWaterfallCandidates.length},
             // Small framed panel: native groupbox border with centred prominent text.
@@ -6473,11 +6479,11 @@ function waterfallPreviewOpen(){
             // Plain text symbols read clearly at all UI zoom levels; no
             // native arrow sprite graphics or per-button palette overrides.
             {type:'button',name:'waterfallFewerText',x:24,y:82,width:166,height:24,
-                text:'- Fewer drops',
+                colour:3,text:'- Fewer drops',
                 isDisabled:locked||terminal||p.steps<=1,
                 onClick:function(){waterfallWizardSetSteps(-1);}},
             {type:'button',name:'waterfallMoreText',x:202,y:82,width:166,height:24,
-                text:'+ More drops',
+                colour:3,text:'+ More drops',
                 isDisabled:locked||terminal||p.steps>=p.maxSteps,
                 onClick:function(){waterfallWizardSetSteps(1);}},
             {type:'label',x:24,y:115,width:105,height:17,text:'Pool width:'},
@@ -6493,26 +6499,26 @@ function waterfallPreviewOpen(){
             // Invalid layout simply disables Build. Real construction failures
             // use the existing safe-abort/error path.
             {type:'button',name:'waterfallUndoAction',x:24,y:150,width:105,height:24,
-                text:'Undo',isDisabled:locked,
+                colour:3,text:'Undo',isDisabled:locked,
                 onClick:waterfallWizardUndoPlaceholder},
             {type:'button',name:'waterfallBuildAction',x:144,y:150,width:105,height:24,
-                text:waterfallWizardStarting||waterfallWizardBusy?'Building...':'Build',
+                colour:3,text:waterfallWizardStarting||waterfallWizardBusy?'Building...':'Build',
                 isDisabled:locked||terminal||state==='skipped'||waterfallTerrainFaultLocked||!p.valid,
                 onClick:waterfallWizardBuild},
             {type:'button',name:'waterfallBuildAllAction',x:264,y:150,width:105,height:24,
-                text:'Build All',
+                colour:3,text:'Build All',
                 isDisabled:locked||waterfallTerrainFaultLocked||!pendingCount,
                 onClick:waterfallWizardBuildAll},
             {type:'button',name:'waterfallPreviousAction',x:24,y:199,width:105,height:24,
-                text:'<< Previous',
+                colour:3,text:'<< Previous',
                 isDisabled:locked||waterfallWizardIndex===0,
                 onClick:function(){waterfallWizardNavigate(-1);}},
             {type:'button',name:'waterfallNextAction',x:144,y:199,width:105,height:24,
-                text:'Next >>',
+                colour:3,text:'Next >>',
                 isDisabled:locked||waterfallWizardIndex===riverWaterfallCandidates.length-1,
                 onClick:function(){waterfallWizardNavigate(1);}},
             {type:'button',name:'waterfallFinishAction',x:264,y:199,width:105,height:24,
-                text:'Done',isDisabled:locked,
+                colour:3,text:'Done',isDisabled:locked,
                 onClick:waterfallWizardFinish}
         ],
         onUpdate:function(){
@@ -8601,17 +8607,17 @@ function riverSpillWizard(plan,completed,cancelled){
         }catch(e){log('SPILLOVER highlight unavailable: '+String(e));}
         ui.openWindow(riverWorkflowPlaceV09006({classification:riverSpillWizardWindowClass,
             title:'Water spillover ('+(index+1)+' of '+candidates.length+')',
-            width:428,height:145,colours:[7,7,7],
+            width:428,height:145,colours:[7,7,2],
             widgets:[
                 {type:'label',x:18,y:38,width:392,height:18,
                     text:'The highlighted area is too small to contain the river.'},
                 {type:'label',x:18,y:61,width:392,height:18,
                     text:'Should the Water Wizard allow water spillover?'},
-                {type:'button',x:18,y:99,width:120,height:26,text:'Yes',
+                {type:'button',x:18,y:99,width:120,height:26,colour:3,text:'Yes',
                     onClick:function(){select('water');}},
-                {type:'button',x:154,y:99,width:120,height:26,text:'No',
+                {type:'button',x:154,y:99,width:120,height:26,colour:3,text:'No',
                     onClick:function(){select('land');}},
-                {type:'button',x:290,y:99,width:120,height:26,text:'Cancel',onClick:cancel}
+                {type:'button',x:290,y:99,width:120,height:26,colour:3,text:'Cancel',onClick:cancel}
             ]
         }));
         riverWorkflowRememberV09006(ui.getWindow(riverSpillWizardWindowClass));
