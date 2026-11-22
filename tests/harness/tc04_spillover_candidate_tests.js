@@ -2,7 +2,7 @@
 const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
 const source=fs.readFileSync(process.argv[2]||'src/water-wizard.js','utf8');
 const file=JSON.parse(fs.readFileSync(process.argv[3]||'tests/legacy-park-lab/replay_outputs/tc04-baseline.json','utf8'));
-const fixture=JSON.parse(fs.readFileSync('tests/fixtures/named-test-cases.json','utf8')).cases['Test Case 04'];
+const fixture=JSON.parse(fs.readFileSync('../fixtures/named-test-cases.json','utf8')).cases['Test Case 04'];
 const width=file.width,height=file.height;
 assert.equal(width,fixture.mapWidth);assert.equal(height,fixture.mapHeight);
 const cells=file.baseHeight.map((baseHeight,i)=>({
