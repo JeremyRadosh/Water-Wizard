@@ -1,7 +1,7 @@
-// Water Wizard — test build v0.9082 (waterfall popup layout cleanup and gray buttons).
+// Water Wizard — test build v0.9083 (framed drops, arrow controls and Done-only wizard closing).
 
 var PLUGIN_NAME = "River & Waterfall Builder";
-var PLUGIN_VERSION = "0.9082";
+var PLUGIN_VERSION = "0.9083";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // Shared concurrency guard for integrated waterfall construction.
 var waterfallBuildBusy = false;
@@ -4546,6 +4546,9 @@ var waterfallWizardIndex=0;
 var waterfallWizardSelections=[];
 var waterfallWizardBatchActive=false;
 var waterfallWizardBatchQueue=[];
+var waterfallWizardDone=false;
+var waterfallWizardRefreshClosing=false;
+var waterfallWizardLastPosition=null;
 var waterfallTestCaseProfile=[];
 var waterfallTestCaseActive=false;
 function waterfallCandidateIdentity(c){
@@ -6023,6 +6026,7 @@ function waterfallWizardOrder(){
     });
     waterfallWizardIndex=0;waterfallWizardSelections=[];
     waterfallWizardBatchActive=false;waterfallWizardBatchQueue=[];
+    waterfallWizardDone=false;waterfallWizardRefreshClosing=false;waterfallWizardLastPosition=null;
     for(var i=0;i<riverWaterfallCandidates.length;i++)waterfallWizardSelections.push({steps:0,poolExtra:0,state:'pending'});
     waterfallRestoreTestSettings();
 }
@@ -6283,6 +6287,7 @@ function waterfallWizardFinish(){
     if(waterfallWizardStarting||waterfallWizardBusy||waterfallBuildBusy||
        waterfallWizardBatchActive)return;
     // Pending items deliberately remain unbuilt and retain their saved settings.
+    waterfallWizardDone=true;
     waterfallWizardIndex=riverWaterfallCandidates.length;
     waterfallPreviewOpen();
 }
@@ -6299,7 +6304,7 @@ function waterfallWizardNext(state){
         if(waterfallWizardSelections[i].state==='pending'){target=i;break;}
     if(target<0)for(i=0;i<index;i++)
         if(waterfallWizardSelections[i].state==='pending'){target=i;break;}
-    waterfallWizardIndex=target>=0?target:riverWaterfallCandidates.length;
+    waterfallWizardIndex=target>=0?target:index;
     waterfallPreviewOpen();
 }
 function waterfallWizardBatchStop(reason){
@@ -6331,7 +6336,7 @@ function waterfallWizardBatchContinue(){
         return;
     }
     waterfallWizardBatchActive=false;
-    waterfallWizardIndex=riverWaterfallCandidates.length;
+    // A completed Build All retains the wizard for review. Only Done ends it.
     waterfallPreviewOpen();
 }
 function waterfallWizardBuildAll(){
@@ -6393,10 +6398,16 @@ function waterfallPreviewOpen(){
         waterfallWizardIndex++;
     }
     var existing=ui.getWindow(waterfallPreviewWindowClass);
-    var defaultPosition=existing?null:riverWorkflowChildPositionV09020(396,262);
+    var defaultPosition=existing?null:
+        (waterfallWizardLastPosition||riverWorkflowChildPositionV09020(396,248));
     var oldX=existing?existing.x:(defaultPosition?defaultPosition.x:null),
         oldY=existing?existing.y:(defaultPosition?defaultPosition.y:null);
-    if(existing){riverWorkflowRememberV09006(existing);existing.close();}
+    if(existing){
+        waterfallWizardLastPosition={x:existing.x,y:existing.y};
+        riverWorkflowRememberV09006(existing);
+        waterfallWizardRefreshClosing=true;
+        try{existing.close();}finally{waterfallWizardRefreshClosing=false;}
+    }
     if(waterfallWizardIndex>=riverWaterfallCandidates.length){
         ui.tileSelection.range=null;
         ui.tileSelection.tiles=rwbTC05PartialSessionV09036?
@@ -6435,56 +6446,85 @@ function waterfallPreviewOpen(){
     var pendingCount=waterfallWizardSelections.filter(function(w){return w.state==='pending';}).length;
     // OpenRCT2 uses the window's tertiary palette for these buttons only.
     // Colour 2 is a muted light grey; the title bar and groupbox remain blue.
-    var greyButtonColour=2;
+    var actionButtonColour=8; // trial: light sky-blue, replacing grey
     var uiArgs={classification:waterfallPreviewWindowClass,
         title:'Waterfall Construction ('+(waterfallWizardIndex+1)+' of '+riverWaterfallCandidates.length+')',
-        width:396,height:262,colours:[7,7,2],widgets:[
-            {type:'groupbox',x:12,y:19,width:372,height:190,
+        width:396,height:248,colours:[7,7,8],widgets:[
+            {type:'groupbox',x:12,y:19,width:372,height:163,
                 text:'Build Waterfall '+(waterfallWizardIndex+1)+' of '+riverWaterfallCandidates.length},
-            {type:'label',x:24,y:42,width:340,height:18,
+            // Small framed panel: native groupbox border with centred prominent text.
+            {type:'groupbox',name:'waterfallDropFrame',x:73,y:39,width:250,height:33,text:''},
+            {type:'label',name:'waterfallDropCount',x:80,y:48,width:236,height:18,
+                textAlign:'centred',
                 text:'Create '+p.steps+' waterfall drop'+(p.steps===1?'':'s')},
-            {type:'button',x:24,y:70,width:166,height:24,colour:greyButtonColour,
-                text:'Fewer drops',isDisabled:locked||terminal||p.steps<=1,
+            // Adjacent native sprite buttons form a compound arrow + text control;
+            // image + text cannot reliably coexist on a single native button.
+            {type:'button',name:'waterfallFewerArrow',x:24,y:82,width:25,height:24,
+                colour:actionButtonColour,image:'arrow_down',tooltip:'Fewer drops',
+                isDisabled:locked||terminal||p.steps<=1,
                 onClick:function(){waterfallWizardSetSteps(-1);}},
-            {type:'button',x:202,y:70,width:166,height:24,colour:greyButtonColour,
-                text:'More drops',isDisabled:locked||terminal||p.steps>=p.maxSteps,
+            {type:'button',name:'waterfallFewerText',x:49,y:82,width:141,height:24,
+                colour:actionButtonColour,text:'Fewer drops',
+                isDisabled:locked||terminal||p.steps<=1,
+                onClick:function(){waterfallWizardSetSteps(-1);}},
+            {type:'button',name:'waterfallMoreText',x:202,y:82,width:141,height:24,
+                colour:actionButtonColour,text:'More drops',
+                isDisabled:locked||terminal||p.steps>=p.maxSteps,
                 onClick:function(){waterfallWizardSetSteps(1);}},
-            {type:'label',x:24,y:110,width:105,height:17,text:'Pool width:'},
-            {type:'dropdown',x:137,y:105,width:231,height:24,
+            {type:'button',name:'waterfallMoreArrow',x:343,y:82,width:25,height:24,
+                colour:actionButtonColour,image:'arrow_up',tooltip:'More drops',
+                isDisabled:locked||terminal||p.steps>=p.maxSteps,
+                onClick:function(){waterfallWizardSetSteps(1);}},
+            {type:'label',x:24,y:115,width:105,height:17,text:'Pool width:'},
+            {type:'dropdown',x:137,y:110,width:231,height:24,
                 items:['Natural','Wider (+1 tile/side)','Wider (+2 tiles/side)'],
                 selectedIndex:st.poolExtra,isDisabled:locked||terminal,
                 onChange:function(index){
                     if(waterfallWizardStarting||waterfallWizardBusy||waterfallWizardBatchActive||terminal)return;
                     st.poolExtra=index;waterfallPreviewOpen();
                 }},
-            {type:'label',x:24,y:137,width:344,height:18,
+            {type:'label',x:24,y:136,width:344,height:14,
                 text:!p.valid?'Cannot build: '+(p.warnings[0]||'invalid geometry'):
                     terminal?'Already '+(state==='built'?'built':'covered')+'.':
                     state==='skipped'?'Previously skipped - not selected for Build All.':''},
-            {type:'button',name:'waterfallUndoAction',x:24,y:167,width:105,height:25,
-                colour:greyButtonColour,text:'Undo',isDisabled:locked,
+            {type:'button',name:'waterfallUndoAction',x:24,y:150,width:105,height:24,
+                colour:actionButtonColour,text:'Undo',isDisabled:locked,
                 onClick:waterfallWizardUndoPlaceholder},
-            {type:'button',name:'waterfallBuildAction',x:144,y:167,width:105,height:25,
-                colour:greyButtonColour,text:waterfallWizardStarting||waterfallWizardBusy?'Building...':'Build',
+            {type:'button',name:'waterfallBuildAction',x:144,y:150,width:105,height:24,
+                colour:actionButtonColour,text:waterfallWizardStarting||waterfallWizardBusy?'Building...':'Build',
                 isDisabled:locked||terminal||state==='skipped'||waterfallTerrainFaultLocked||!p.valid,
                 onClick:waterfallWizardBuild},
-            {type:'button',name:'waterfallBuildAllAction',x:264,y:167,width:105,height:25,
-                colour:greyButtonColour,text:'Build All',
+            {type:'button',name:'waterfallBuildAllAction',x:264,y:150,width:105,height:24,
+                colour:actionButtonColour,text:'Build All',
                 isDisabled:locked||waterfallTerrainFaultLocked||!pendingCount,
                 onClick:waterfallWizardBuildAll},
-            {type:'button',name:'waterfallPreviousAction',x:24,y:222,width:105,height:24,
-                colour:greyButtonColour,text:'Previous',
+            {type:'button',name:'waterfallPreviousAction',x:24,y:199,width:105,height:24,
+                colour:actionButtonColour,text:'Previous',
                 isDisabled:locked||waterfallWizardIndex===0,
                 onClick:function(){waterfallWizardNavigate(-1);}},
-            {type:'button',name:'waterfallNextAction',x:144,y:222,width:105,height:24,
-                colour:greyButtonColour,text:'Next',
+            {type:'button',name:'waterfallNextAction',x:144,y:199,width:105,height:24,
+                colour:actionButtonColour,text:'Next',
                 isDisabled:locked||waterfallWizardIndex===riverWaterfallCandidates.length-1,
                 onClick:function(){waterfallWizardNavigate(1);}},
-            {type:'button',name:'waterfallFinishAction',x:264,y:222,width:105,height:24,
-                colour:greyButtonColour,text:'Close',isDisabled:locked,
+            {type:'button',name:'waterfallFinishAction',x:264,y:199,width:105,height:24,
+                colour:actionButtonColour,text:'Done',isDisabled:locked,
                 onClick:waterfallWizardFinish}
-        ]};
+        ],
+        onClose:function(){
+            if(waterfallWizardRefreshClosing||waterfallWizardDone)return;
+            // The native title-bar X is not removable through WindowDesc.
+            // Reopen after an accidental X; only Done finalizes the session.
+            var closedIndex=waterfallWizardIndex;
+            log('WATERFALL WIZARD: title-bar close intercepted; use Done to finish.');
+            context.setTimeout(function(){
+                if(!waterfallWizardDone&&waterfallWizardIndex===closedIndex&&
+                   !ui.getWindow(waterfallPreviewWindowClass))
+                    waterfallPreviewOpen();
+            },1);
+        }
+    };
     if(oldX!==null&&oldY!==null){uiArgs.x=oldX;uiArgs.y=oldY;}
+    if(oldX!==null&&oldY!==null)waterfallWizardLastPosition={x:oldX,y:oldY};
     ui.openWindow(uiArgs);
     riverWorkflowRememberV09006(ui.getWindow(waterfallPreviewWindowClass));
 }
