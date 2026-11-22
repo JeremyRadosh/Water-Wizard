@@ -104,6 +104,18 @@ for(const tc of cliffCases){
   assert.equal(plan.steps,1,tc.name+' direct cliff should be a singular scenery drop');
   assert.equal(plan.directWet,true);
   assert.ok(plan.dropTiles.every(t=>t.edges.length===1),tc.name+' degenerate cliff face');
+
+  // Exercise the actual UI wizard planner and source-support validator,
+  // not merely the low-level direct wet-edge detection helper.
+  const idx=candidates.indexOf(match);
+  assert.ok(idx>=0);
+  sandbox.__wizardCandidateIndex=idx;
+  run('waterfallWizardIndex=__wizardCandidateIndex; waterfallWizardSelections=riverWaterfallCandidates.map(function(){return {steps:0,poolExtra:0,state:"pending"};})');
+  const wizardPlan=run('waterfallWizardPlan()');
+  assert.ok(wizardPlan&&wizardPlan.valid,tc.name+' wizard disabled an otherwise valid direct cliff: '+(wizardPlan&&wizardPlan.warnings||[]).join(' / '));
+  assert.ok(wizardPlan.directWet,tc.name+' wizard changed route away from scenery-only waterfall');
+  assert.equal(wizardPlan.dropTiles.length,tc.edges,tc.name+' wizard trimmed the authentic cliff mouth');
+
   assert.ok(cells.every((c,i)=>originalWater[i]===0||c.waterHeight===originalWater[i]),tc.name+' changed original water');
   results.push({name:tc.name,painted:painted.length,sections:sections.sections.length,
     terrainProfiles:profiled,cliffFaces:plan.dropTiles.length,fromZ:tc.fromZ,toZ:tc.toZ});
