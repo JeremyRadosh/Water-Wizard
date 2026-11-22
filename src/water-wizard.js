@@ -1,7 +1,7 @@
-// Water Wizard — test build v0.9077 (fix cross-test hybrid rollback lifetime; preserve TC02/TC07).
+// Water Wizard — test build v0.9078 (RJTC05 shore-anchor churn water invariant).
 
 var PLUGIN_NAME = "River & Waterfall Builder";
-var PLUGIN_VERSION = "0.9077";
+var PLUGIN_VERSION = "0.9078";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // Shared concurrency guard for integrated waterfall construction.
 var waterfallBuildBusy = false;
@@ -7574,6 +7574,16 @@ function waterfallChurnAtBase(plan,candidate,done){
     }
     var proximityRejected=0;
     ordered=ordered.filter(function(p){
+        // v0.9078: A terminal notch is optional decorative track, not part of
+        // the true falling lip. On shore-anchored falls (RJTC05), this one-
+        // tile extension can cut a hole in an established pool at the mouth.
+        // Keep the genuine falling-face and corner churn; omit only this
+        // speculative side tile. Original lake/river water is immutable.
+        if(p.terminalNotch && plan.shoreAnchored){
+            log('CHURN SHORE TERMINAL NOTCH OMITTED '+p.x+','+p.y+
+                ' (protect pre-existing pool water at a shore-anchored fall)');
+            return false;
+        }
         if(p.endCap){
             var adjacentRealLip=false;
             for(var ddx=-1;ddx<=1&&!adjacentRealLip;ddx++)
@@ -7623,12 +7633,51 @@ function waterfallChurnAtBase(plan,candidate,done){
                     " (cannot safely submerge terrain without worsening adjacent corners)");
                 next();return;
             }
+            // Track-place is an engine GameAction, not a passive scenery
+            // sprite. Check the wet 3x3 around each track, since a successful
+            // track result alone does not guarantee that water was preserved.
+            var priorWater=[];
+            for(var bx=-1;bx<=1;bx++)for(var by=-1;by<=1;by++){
+                var ss=getSurface(p.x+bx,p.y+by);
+                if(ss&&ss.waterHeight>0)priorWater.push({
+                    x:p.x+bx,y:p.y+by,z:ss.waterHeight
+                });
+            }
             var args={x:p.x*32,y:p.y*32,z:p.z,direction:p.direction,ride:id,
                 trackType:RWB_CHURN_TRACK_TYPE,rideType:RWB_CHURN_RIDE_TYPE,
                 brakeSpeed:0,colour:0,seatRotation:0,trackPlaceFlags:0,isFromTrackDesign:false};
             try{context.queryAction("trackplace",args,function(q){
                 if(!ok(q)){failed++;log("CHURN REJECTED "+p.x+","+p.y+" Z="+p.z+" dir="+p.direction+" "+JSON.stringify(q));next();return;}
                 context.executeAction("trackplace",args,function(r){
+                    // v0.9078 water invariant: after a native track mutation,
+                    // restore only water that was present IMMEDIATELY BEFORE
+                    // this specific action. Never flood an originally dry tile.
+                    var lost=[],unrestored=[];
+                    for(var wi=0;wi<priorWater.length;wi++){
+                        var previous=priorWater[wi],sf=getSurface(previous.x,previous.y);
+                        if(!sf){unrestored.push(previous.x+','+previous.y+' absent');continue;}
+                        if(sf.waterHeight===previous.z)continue;
+                        var observed=sf.waterHeight;
+                        try{sf.waterHeight=previous.z;}catch(restoreError){
+                            log('CHURN WATER RESTORE ERROR '+previous.x+','+previous.y+
+                                ': '+String(restoreError));
+                        }
+                        if(sf.waterHeight!==previous.z)
+                            unrestored.push(previous.x+','+previous.y+' now='+sf.waterHeight+
+                                ' expected='+previous.z);
+                        else lost.push(previous.x+','+previous.y+' '+observed+' -> '+previous.z);
+                    }
+                    if(lost.length)log('CHURN WATER PRESERVED AFTER TRACK '+
+                        p.x+','+p.y+': '+lost.join(' | '));
+                    if(unrestored.length){
+                        failed++;
+                        log('CHURN WATER INVARIANT FAILED '+p.x+','+p.y+
+                            ': '+unrestored.join(' | ')+
+                            '; stop further decorative track placement.');
+                        // Do not conceal water loss behind a successful track
+                        // action. Leave terrain/water safety diagnosis visible.
+                        at=ordered.length;next();return;
+                    }
                     if(ok(r)&&hasTrack(p,id)){placed++;log("CHURN PLACED "+p.x+","+p.y+" Z="+p.z+" dir="+p.direction);}
                     else{failed++;log("CHURN FAILED "+p.x+","+p.y+" "+JSON.stringify(r));}
                     next();
@@ -7913,6 +7962,9 @@ function waterfallWizardBuildCore(perf){
                 var w=changed[wi];
                 if(w.newWater!==0&&!isValidWaterWorldZ(w.newWater))
                     invalidWater.push(w.x+','+w.y+'='+w.newWater);
+                if(w.oldWater>0 && w.oldWater!==w.newWater)
+                    invalidWater.push(w.x+','+w.y+' would change existing water '+
+                        w.oldWater+' -> '+w.newWater);
             }
             if(invalidWater.length){
                 waterfallWizardBusy=false;waterfallBuildBusy=false;
