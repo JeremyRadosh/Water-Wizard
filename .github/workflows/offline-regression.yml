@@ -23,6 +23,8 @@ jobs:
         run: node tests/harness/rjtc05_enclosed_pool_tests.js src/water-wizard.js
       - name: RJTC05 terminal exposed edge regression
         run: node tests/harness/rjtc05_terminal_crest_tests.js src/water-wizard.js
+      - name: Waterfall wizard navigation and Build All regression
+        run: node tests/harness/waterfall_wizard_ui_workflow_tests.js src/water-wizard.js
       - name: Stepped waterfall pool-edge regression
         run: node tests/harness/stepped_pool_edge_tests.js
       - name: Singular waterfall bank placement regression
