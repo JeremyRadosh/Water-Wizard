@@ -10,6 +10,21 @@ assert(source.includes('var PLUGIN_VERSION = "0.9085";'));
 assert(!source.includes('waterfallPreviewMode'));
 assert(!source.includes('Build waterfall & next'));
 assert(!source.includes("'Ready to build'"));
+
+// Verify a previously built waterfall uses its successful plan without
+// rerunning geometry against the newly wet construction footprint.
+const builtPlan={valid:true,steps:4,allTiles:[{x:60,y:65}],warnings:[]};
+const builtCtx={
+  waterfallWizardIndex:0,
+  waterfallWizardSelections:[{state:'built',steps:4,poolExtra:0}],
+  riverWaterfallCandidates:[{stepPlan:builtPlan}]
+};
+vm.createContext(builtCtx);
+vm.runInContext(extract('function waterfallWizardPlan(){',
+  'function waterfallValidateSourceFedFaces(candidate,plan){'),builtCtx);
+assert.strictEqual(builtCtx.waterfallWizardPlan(),builtPlan,
+  'successful built plan is reused even if original dry terrain is now wet');
+
 const wizard=extract('function waterfallWizardNavigate(delta){','function rwbWaterfallPreviouslyBuiltV09040(index){');
 const uiSource=extract('function waterfallPreviewOpen(){','function waterfallBlendUnderwaterNewBeds(changed) {');
 assert(!uiSource.includes("text:'All'"));
