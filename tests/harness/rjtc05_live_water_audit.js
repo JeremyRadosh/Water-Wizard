@@ -80,6 +80,19 @@ console.log('RJTC05 PLAN '+JSON.stringify({valid:planned&&planned.valid,
 if(!planned||!planned.valid){console.log(logs.slice(-55).join('\n'));process.exit(1);}
 run('waterfallWizardBuildCore({ordinal:1,click:Date.now(),controlsMs:0,workUiMs:0})');
 console.log('RJTC05 WATERFALL STATUS '+run('statusText'));
+const auth=run('waterfallGetAuthorizedFootprint()'),wetAllowed=run('waterfallGetWaterCorridor()');
+const isolated=[];
+for(let yy=60;yy<=72;yy++)for(let xx=54;xx<=67;xx++){
+ const t=get(xx,yy);if(!t||t.waterHeight!==0)continue;
+ const neighbors=[[1,0],[-1,0],[0,1],[0,-1]].map(([dx,dy])=>get(xx+dx,yy+dy));
+ const water=neighbors.map(n=>n&&n.waterHeight);
+ if(water[0]&&water.every(v=>v===water[0]))
+    isolated.push({x:xx,y:yy,original:original[yy*w+xx],
+      afterRiver:waterAfterRiver[yy*w+xx],final:{base:t.baseHeight,slope:t.slope,water:t.waterHeight},
+      adjoiningWater:water[0],authorized:!!auth[xx+','+yy],wetAllowed:!!wetAllowed[xx+','+yy],
+      partOfPlannedRows:planned.rows.some(row=>row.tiles.some(p=>p.x===xx&&p.y===yy))});
+}
+console.log('RJTC05 DRY WATER-ENCLOSED TILES '+JSON.stringify(isolated));
 const tiles=[];
 for(let y=61;y<=70;y++)for(let x=56;x<=64;x++){
  const i=y*w+x,t=cells[i],orig=original[i],rw=waterAfterRiver[i];
