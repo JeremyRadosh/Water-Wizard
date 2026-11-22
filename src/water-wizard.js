@@ -1,7 +1,7 @@
-// Water Wizard — test build v0.9078 (RJTC05 shore-anchor churn water invariant).
+// Water Wizard — test build v0.9079 (RJTC05 fully enclosed dry pool pocket repair).
 
 var PLUGIN_NAME = "River & Waterfall Builder";
-var PLUGIN_VERSION = "0.9078";
+var PLUGIN_VERSION = "0.9079";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // Shared concurrency guard for integrated waterfall construction.
 var waterfallBuildBusy = false;
@@ -7224,6 +7224,111 @@ function waterfallWizardSetControlsBusy(busy){
 }
 
 var waterfallChurnEnabled=true;
+// v0.9079: A new shore-anchored waterfall can encircle an originally dry
+// tile with four equal-height pool cells. The late shoreline solver may shape
+// that tile as a dry bank, but leaving it dry creates a one-tile island in the
+// middle of otherwise connected water (RJTC05 original PARK: 57,67).
+// Repair the omission IN THE PLAN, before landsetheight or water actions,
+// without ever changing an existing water level or modifying an unselected tile.
+function waterfallPlanEnclosedPoolWaterV09079(changed,plan,authorized){
+    if(!plan||!plan.shoreAnchored||!plan.dropTiles||!plan.dropTiles.length)
+        return {count:0};
+    var byKey={},dirs=[[1,0],[-1,0],[0,-1],[0,1]];
+    // OpenRCT2 native physical corner mapping for E,W,N,S shared edges.
+    var edges=[[[3,2],[0,1]],[[0,1],[3,2]],[[0,3],[1,2]],[[1,2],[0,3]]];
+    var legal=[0,1,2,4,8,3,6,9,12,7,11,13,14];
+    var key=function(x,y){return x+','+y;};
+    for(var ci=0;ci<changed.length;ci++)
+        byKey[key(changed[ci].x,changed[ci].y)]=changed[ci];
+    function state(x,y){
+        var item=byKey[key(x,y)];
+        if(item)return {b:item.newBase,m:item.newSlope||0,w:item.newWater,item:item};
+        var surf=getSurface(x,y);
+        return surf?{b:surf.baseHeight,m:surf.slope||0,w:surf.waterHeight,item:null}:null;
+    }
+    function corner(t,c){return rwbWJCorner(t.b,t.m,c);}
+    var examined={},repaired=[],failed=[];
+    for(var lipIndex=0;lipIndex<plan.dropTiles.length;lipIndex++){
+        var lip=plan.dropTiles[lipIndex];
+        for(var dx=-4;dx<=4;dx++)for(var dy=-4;dy<=4;dy++){
+            if(Math.abs(dx)+Math.abs(dy)>4)continue;
+            var x=lip.x+dx,y=lip.y+dy,id=key(x,y);
+            if(examined[id]||!authorized[id]||!isInsideMap(x,y))continue;
+            examined[id]=true;
+            var current=state(x,y);
+            if(!current||current.w>0)continue;
+            var tile=map.getTile(x,y),surface=getSurface(x,y);
+            if(!surface||!tile||tile.numElements!==1||!riverIsOwnedSurface(surface))continue;
+            var next=[],level=0,valid=true;
+            for(var d=0;d<4;d++){
+                var nx=x+dirs[d][0],ny=y+dirs[d][1],n=state(nx,ny);
+                if(!n||!n.w||(level&&level!==n.w)){valid=false;break;}
+                level=n.w;next.push(n);
+            }
+            if(!valid||!level||!isValidWaterWorldZ(level))continue;
+            var wetBase=worldZToBaseHeight(level),best=null,bestCost=Infinity;
+            // Only lower existing planned terrain. A legal profile must be
+            // entirely beneath the surface, including every raised corner.
+            // No existing or other tile's water level may be changed.
+            for(var base=current.b-4;base<=current.b;base+=2){
+                if(base<2||base>254||(base&1))continue;
+                for(var maskIndex=0;maskIndex<legal.length;maskIndex++){
+                    var candidate={b:base,m:legal[maskIndex]};
+                    var heights=[],raised=false;
+                    for(var cr=0;cr<4;cr++){
+                        var h=corner(candidate,cr),before=corner(current,cr);
+                        if(h>=wetBase||h>before)raised=true;
+                        heights.push(h);
+                    }
+                    if(raised)continue;
+                    var score=0,safe=true;
+                    for(d=0;d<4;d++){
+                        var pair=edges[d],neighbor=next[d],beforeGap=0,afterGap=0;
+                        for(var e=0;e<2;e++){
+                            var c=pair[0][e],nc=pair[1][e],nh=corner(neighbor,nc);
+                            beforeGap+=Math.pow(corner(current,c)-nh,2);
+                            afterGap+=Math.pow(heights[c]-nh,2);
+                        }
+                        // Do not create or worsen ANY existing shared-edge
+                        // discontinuity merely to fill a pool.
+                        if(afterGap>beforeGap){safe=false;break;}
+                        score+=16*afterGap;
+                    }
+                    if(!safe)continue;
+                    for(cr=0;cr<4;cr++)
+                        score+=0.4*Math.pow(heights[cr]-corner(current,cr),2);
+                    if(score<bestCost){bestCost=score;best=candidate;}
+                }
+            }
+            if(!best){
+                failed.push(id+' (no non-worsening submerged slope)');
+                continue;
+            }
+            var entry=current.item;
+            if(!entry){
+                entry={x:x,y:y,surface:surface,oldBase:surface.baseHeight,
+                    oldSlope:surface.slope,oldWater:surface.waterHeight,
+                    newBase:best.b,newSlope:best.m,newWater:level,
+                    rowType:'isolatedPoolRepair'};
+                changed.push(entry);byKey[id]=entry;
+            }else{
+                entry.newBase=best.b;entry.newSlope=best.m;entry.newWater=level;
+                entry.rowType='isolatedPoolRepair';
+            }
+            entry.cornerTransition=best.m!==0;
+            repaired.push(id+' '+current.b+'/0x'+current.m.toString(16)+
+                ' -> '+best.b+'/0x'+best.m.toString(16)+' water='+level);
+            if(repaired.length>12)return {error:'Too many isolated water gaps in waterfall pool'};
+        }
+    }
+    if(failed.length)return {error:'Unable to safely close isolated waterfall water pocket: '+
+        failed.slice(0,5).join(' | ')};
+    log('WATERFALL ENCLOSED POOL REPAIR v0.9079: '+repaired.length+
+        ' fully enclosed dry pocket(s) filled before mutation; '+
+        'no existing water changed, shared edges not worsened; '+repaired.join(' | '));
+    return {count:repaired.length};
+}
+
 var RWB_CHURN_NAME="_waterfall_churn_river_rapids";
 var RWB_CHURN_RIDE_TYPE=24, RWB_CHURN_TRACK_TYPE=113, RWB_CHURN_INVISIBLE=54;
 
@@ -7836,7 +7941,9 @@ function waterfallWizardBuildCore(perf){
         if(!downstream.error){var tips=waterfallPlanNearLipWaterlineTips(changed,p,authorized);
             if(tips.error)errors.push(tips.error);
             if(!tips.error){var finalRepair=waterfallPlanFinalGuardedCorners(changed,p,authorized);
-                if(finalRepair.error)errors.push(finalRepair.error);}}
+                if(finalRepair.error)errors.push(finalRepair.error);
+                else {var poolRepair=waterfallPlanEnclosedPoolWaterV09079(changed,p,authorized);
+                    if(poolRepair.error)errors.push(poolRepair.error);}}}
     }
     if(p.shoreAnchored){
         var oddTerrain=[];
