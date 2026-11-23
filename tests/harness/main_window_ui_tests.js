@@ -1,22 +1,22 @@
 // Main-window UI regression — node tests/harness/main_window_ui_tests.js
-// Inspects the actual v0.9096 UI construction without requiring OpenRCT2.
+// Inspects the actual v0.9097 UI construction without requiring OpenRCT2.
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const src=fs.readFileSync(path.join(__dirname,'../../src/water-wizard.js'),'utf8');
 assert.doesNotThrow(()=>new Function(src));
-assert.match(src,/var PLUGIN_VERSION = "0\.9096"/);
+assert.match(src,/var PLUGIN_VERSION = "0\.9097"/);
 assert.match(src,/var PLUGIN_NAME = "Water Wizard"/);
 assert(!src.includes('River & Waterfall Builder'),'Old user-facing branding must be gone');
 const windows=[];
 const mockUI={getWindow:()=>null,openWindow:(config)=>windows.push(config)};
 const version=new Function('ui','registerPlugin',src+
     '\nopenMainWindow();activeTab="info";openMainWindow();return PLUGIN_VERSION;')(mockUI,()=>{});
-assert.equal(version,'0.9096');
+assert.equal(version,'0.9097');
 assert.equal(windows.length,2);
 const river=windows[0],info=windows[1];
 assert.equal(river.title,'Water Wizard');
 assert.equal(info.title,'Water Wizard');
-assert.equal(river.height,442);
+assert.equal(river.height,415);
 assert.equal(info.height,314);
 function get(text){return river.widgets.filter(w=>w.text===text)}
 for(const group of ['Options','Create Waterway','River Bank Type','Landscaping'])
@@ -54,4 +54,4 @@ assert(src.includes("function addDiagnostic(message,isError)"),'Keep console dia
 assert(!src.includes('function riverShowLogPage('),'Remove paged log viewer');
 assert(!src.includes('function showRiverConstructionReport('),'Remove report-only handler');
 assert(!src.includes('function riverAuditStart('),'Remove report-only audit pass');
-console.log('v0.9096 main-window UI checks passed');
+console.log('v0.9097 main-window UI checks passed');
