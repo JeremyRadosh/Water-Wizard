@@ -1,7 +1,7 @@
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const src=fs.readFileSync('src/water-wizard.js','utf8');
 new Function(src);
-assert(src.includes('var PLUGIN_VERSION = "0.9102"'));
+assert(src.includes('var PLUGIN_VERSION = "0.9103"'));
 const begin=src.indexOf('function waterfallPlanCandidate(candidate){');
 const end=src.indexOf('function waterfallWizardOrder()',begin);
 assert(begin>=0&&end>begin,'Extract the real waterfall planner');
