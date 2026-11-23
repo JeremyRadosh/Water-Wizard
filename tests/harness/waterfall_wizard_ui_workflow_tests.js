@@ -6,7 +6,7 @@ function extract(start,end){
   assert(a>=0&&b>a,'missing function boundaries '+start);
   return source.slice(a,b);
 }
-assert(source.includes('var PLUGIN_VERSION = "0.9098";'));
+assert(source.includes('var PLUGIN_VERSION = "0.9099";'));
 assert(!source.includes('waterfallPreviewMode'));
 assert(!source.includes('Build waterfall & next'));
 assert(!source.includes("'Ready to build'"));
