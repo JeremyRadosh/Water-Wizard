@@ -11,6 +11,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Main-promotion documentation guard unit tests
+        run: node tests/harness/main_promotion_docs_tests.js
       - name: JavaScript syntax
         run: node --check src/water-wizard.js
       - name: Obsolete Waterfall tab regression

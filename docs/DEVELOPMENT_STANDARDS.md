@@ -4,7 +4,7 @@
 
 ## Source of truth
 
-- The GitHub repository is authoritative for code, development standards, architecture, and enduring requirements.
+- The GitHub repository is authoritative for code, development standards, relevant technical design notes, and enduring requirements. A standalone architecture document is optional, not a prerequisite for current development.
 - GitHub Issues are authoritative for bugs, planned features, investigations, and verification tasks. Do not maintain a duplicate backlog Markdown list.
 - One GitHub Projects board tracks Water Wizard and supporting tools (including Park Object Inventory Probe, or POIP).
 - Conversation memory is supplementary. Review relevant repository documents and open Issues before changes.
@@ -12,7 +12,7 @@
 
 ## Naming and versioning
 
-- The main product is **Water Wizard**; its plugin source filename is `water-wizard.js` (planned name; adopt when source is imported).
+- The main product is **Water Wizard**; its plugin source filename is `water-wizard.js`.
 - The diagnostic tool is **Park Object Inventory Probe (POIP)**; its single source filename in release ZIPs is `park-object-inventory-probe.js`.
 - **POIP versions use three digits after the decimal point:** `v0.001`, `v0.002`, …, `v0.005`. Do not abbreviate as `v0.5`.
 - POIP's ZIP filename includes its version, for example `park-object-inventory-probe-v0.005.zip`; the JavaScript filename *inside* does not.
@@ -41,17 +41,17 @@
 - Use one project board for main plugin and supporting tools.
 - Suggested board states (to configure/verify): **Backlog → Ready → In Progress → Testing → Done**, with **Blocked** as a special state if supported.
 - Suggested issue classification: component (Water Wizard, POIP, Testing Infrastructure, Documentation) and work type (Bug, Feature, Investigation, Verification).
-- Every meaningful code release should update `CHANGELOG.md` and relevant persistent documentation. Public `README.md` should be updated as releases are published.
+- Every PR targeting `main` must include meaningful updates to both root `CHANGELOG.md` and `README.md` reflecting the accepted release. The `Main promotion documentation` CI workflow automatically checks that both files changed. The author updates the content before merge; CI does not generate release claims. Keep `main` unchanged without explicit owner acceptance.
 - The support tools may be retired when no longer necessary, but retain automated tests that protect against regressions.
 
 ## Release checklist
 
-- [ ] Read current requirements, architecture, development standards, and relevant Issues.
+- [ ] Read current requirements, development standards, relevant technical notes, and Issues.
 - [ ] Confirm scope, version increment, and rollback base.
 - [ ] Implement and run syntax/static checks.
 - [ ] Run applicable offline regression tests and record results.
 - [ ] Inspect ZIP structure and check all version strings.
-- [ ] Update changelog and relevant documents.
+- [ ] Before any merge to `main`, update both root `CHANGELOG.md` and `README.md` with verified information and pass the main-promotion documentation check.
 - [ ] Record any required in-game testing as **pending** until the user confirms it.
 - [ ] Link release, commit, and relevant Issues.
 
