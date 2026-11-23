@@ -3,7 +3,7 @@
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const src=fs.readFileSync('src/water-wizard.js','utf8');
 assert.doesNotThrow(()=>new Function(src));
-assert(src.includes('var PLUGIN_VERSION = "0.9100"'));
+assert(src.includes('var PLUGIN_VERSION = "0.9101"'));
 const start=src.indexOf('function waterfallPlanCandidate(candidate){');
 const finish=src.indexOf('function waterfallWizardOrder()',start);
 assert(start>=0&&finish>start);
