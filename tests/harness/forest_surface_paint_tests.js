@@ -1,0 +1,68 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const src=fs.readFileSync('src/water-wizard.js','utf8');
+function segment(a,b){const i=src.indexOf(a),j=src.indexOf(b,i+a.length);assert(i>=0&&j>i,'Missing production anchors '+a);return src.slice(i,j);}
+const code=segment('function riverForestObjectIndexV09102(id){','function generateRiver(');
+function makeWorld(){
+ const surfaces={},loaded=[
+   {identifier:'rct2.terrain_surface.grass',index:0},
+   {identifier:'rct2.terrain_surface.grass_clumps',index:6},
+   {identifier:'rct2.terrain_surface.rock',index:9}];
+ function put(x,y,water=0,style=0,owned=true){
+  surfaces[x+','+y]={type:'surface',baseHeight:24,slope:0,waterHeight:water,edgeStyle:3,surfaceStyle:style,hasOwnership:owned};
+ }
+ const ctx={Number,landscapingOptions:{lushVegetation:true,sandyShore:false},
+   objectManager:{getAllObjects(type){assert.equal(type,'terrain_surface');return loaded;}},
+   network:{mode:'none'},getSurface(x,y){return surfaces[x+','+y]||null;},
+   riverIsOwnedSurface(s){return s.hasOwnership;},addDiagnostic(){}};
+ vm.createContext(ctx);vm.runInContext(code,ctx);
+ return {put,surfaces,loaded,ctx};
+}
+const {put,surfaces,loaded,ctx}=makeWorld();
+const bed=[],bank=[];
+for(let x=1;x<=48;x++){
+ put(x,5,16);bed.push({x,y:5});
+ for(let y=6;y<=10;y++){put(x,y);bank.push({x,y});}
+}
+put(60,60);put(61,61,16);put(3,4,0,0,false);
+const r=ctx.riverPaintForestV09102(bed,bank,false);
+assert(!r.error&&!r.skipped,JSON.stringify(r));
+assert.equal(surfaces['3,5'].surfaceStyle,6,'Underwater bed must become dirty grass');
+assert.equal(surfaces['1,6'].surfaceStyle===6||surfaces['1,6'].surfaceStyle===9,true,'First bank ring painted');
+assert.equal(surfaces['1,7'].surfaceStyle===6||surfaces['1,7'].surfaceStyle===9,true,'Second bank ring painted');
+assert.equal(surfaces['1,8'].surfaceStyle,0,'Third bank ring untouched');
+assert.equal(surfaces['60,60'].surfaceStyle,0,'Outside river untouched');
+assert.equal(surfaces['3,4'].surfaceStyle,0,'Unowned surface untouched');
+assert.equal(surfaces['3,5'].waterHeight,16,'Water height preserved');
+assert.equal(surfaces['3,5'].baseHeight,24,'Land height preserved');
+assert.equal(surfaces['3,5'].edgeStyle,3,'Land edge texture preserved');
+assert(r.rock>0,'Rock outcrop expected on long bank');
+assert(r.patches>0,'At least one rock patch expected');
+const outcrops=[];
+for(let x=1;x<=48;x++)for(let y=6;y<=7;y++)
+ if(surfaces[x+','+y'].surfaceStyle===9)outcrops.push(x+','+y);
+assert.equal(outcrops.length,r.rock,'Rock accounting must match actual painted cells');
+assert(r.rock>=3&&r.rock<=r.patches*5,'3/5 tile rock patches only');
+const again=ctx.riverPaintForestV09102(bed,bank,false);
+assert.equal(again.painted,0,'Deterministic forest painting idempotent');
+loaded.pop();
+const absent=ctx.riverPaintForestV09102([{x:60,y:60}],[],false);
+assert.match(absent.skipped,/both Dirt/);
+assert.equal(surfaces['60,60'].surfaceStyle,0,'No partial change if Rock object missing');
+loaded.push({identifier:'rct2.terrain_surface.rock',index:9});
+put(80,80,16,0);put(81,80,16,0);put(82,80,0,0);
+const join=ctx.riverPaintForestV09102(
+ [{x:80,y:80,oldWater:0},{x:81,y:80,oldWater:16}],
+ [{x:82,y:80,oldWater:0}],true);
+assert.equal(surfaces['80,80'].surfaceStyle,6,'New join water painted');
+assert.equal(surfaces['81,80'].surfaceStyle,0,'Pre-existing wet river preserved');
+assert.equal(surfaces['82,80'].surfaceStyle,6,'New join bank painted');
+assert(!join.error&&!join.skipped);
+ctx.landscapingOptions.lushVegetation=false;
+assert.equal(ctx.riverPaintForestV09102(bed,bank,false).skipped,'option disabled');
+ctx.landscapingOptions.lushVegetation=true;ctx.network.mode='client';
+assert.match(ctx.riverPaintForestV09102(bed,bank,false).skipped,/single-player/);
+assert(src.includes('text:"Forest",isChecked:landscapingOptions.lushVegetation'),'UI must say Forest');
+assert(src.includes("if(isChecked&&optionName==='lushVegetation')landscapingOptions.sandyShore=false"),'Forest/Sand exclusivity missing');
+assert(src.includes("if(landscapingOptions.lushVegetation)\n        return riverPaintForestV09102(changes,waters,true);"),'Join paint integration missing');
+console.log('PASS: Forest riverbed + two shore rings, rock outcrops, invariants, idempotence, water joins and option exclusivity');
