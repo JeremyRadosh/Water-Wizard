@@ -15,6 +15,8 @@ jobs:
         run: node tests/harness/main_promotion_docs_tests.js
       - name: Sandy Shore terrain surface experiment regression
         run: node tests/harness/sandy_shore_surface_tests.js
+      - name: Fast opposite-corner bank slope regression
+        run: node tests/harness/river_fast_opposite_corners_tests.js
       - name: JavaScript syntax
         run: node --check src/water-wizard.js
       - name: Obsolete Waterfall tab regression
@@ -154,10 +156,10 @@ jobs:
           mkdir -p dist/staging
           cp src/water-wizard.js dist/staging/water-wizard.js
           cd dist/staging
-          zip -q ../water-wizard-v0.9099-sandy-experiment.zip water-wizard.js
-          unzip -l ../water-wizard-v0.9099-sandy-experiment.zip
+          zip -q ../water-wizard-v0.9100-sandy-fast-fix.zip water-wizard.js
+          unzip -l ../water-wizard-v0.9100-sandy-fast-fix.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: water-wizard-v0.9099-sandy-experiment
-          path: dist/water-wizard-v0.9099-sandy-experiment.zip
+          name: water-wizard-v0.9100-sandy-fast-fix
+          path: dist/water-wizard-v0.9100-sandy-fast-fix.zip
           retention-days: 14
