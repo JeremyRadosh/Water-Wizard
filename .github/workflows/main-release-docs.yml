@@ -1,0 +1,24 @@
+name: Main promotion documentation
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  verify-main-docs:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test release-documentation guard
+        run: node tests/harness/main_promotion_docs_tests.js
+      - name: Require README and CHANGELOG changes before main promotion
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node tools/check-main-promotion-docs.js "$BASE_SHA" HEAD

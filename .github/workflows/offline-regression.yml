@@ -11,6 +11,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Main-promotion documentation guard unit tests
+        run: node tests/harness/main_promotion_docs_tests.js
+      - name: Sandy Shore terrain surface experiment regression
+        run: node tests/harness/sandy_shore_surface_tests.js
+      - name: Sandy Shore water-join painting regression
+        run: node tests/harness/sandy_shore_water_join_tests.js
+      - name: Fast opposite-corner bank slope regression
+        run: node tests/harness/river_fast_opposite_corners_tests.js
       - name: JavaScript syntax
         run: node --check src/water-wizard.js
       - name: Obsolete Waterfall tab regression
@@ -150,10 +158,10 @@ jobs:
           mkdir -p dist/staging
           cp src/water-wizard.js dist/staging/water-wizard.js
           cd dist/staging
-          zip -q ../water-wizard-tc07-test.zip water-wizard.js
-          unzip -l ../water-wizard-tc07-test.zip
+          zip -q ../water-wizard-v0.9101-sandy-joins.zip water-wizard.js
+          unzip -l ../water-wizard-v0.9101-sandy-joins.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: water-wizard-tc07-test
-          path: dist/water-wizard-tc07-test.zip
+          name: water-wizard-v0.9101-sandy-joins
+          path: dist/water-wizard-v0.9101-sandy-joins.zip
           retention-days: 14
