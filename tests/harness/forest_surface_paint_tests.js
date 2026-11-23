@@ -40,7 +40,7 @@ assert(r.rock>0,'Rock outcrop expected on long bank');
 assert(r.patches>0,'At least one rock patch expected');
 const outcrops=[];
 for(let x=1;x<=48;x++)for(let y=6;y<=7;y++)
- if(surfaces[x+','+y'].surfaceStyle===9)outcrops.push(x+','+y);
+ if(surfaces[x+','+y].surfaceStyle===9)outcrops.push(x+','+y);
 assert.equal(outcrops.length,r.rock,'Rock accounting must match actual painted cells');
 assert(r.rock>=3&&r.rock<=r.patches*5,'3/5 tile rock patches only');
 const again=ctx.riverPaintForestV09102(bed,bank,false);
