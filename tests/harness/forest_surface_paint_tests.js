@@ -65,4 +65,39 @@ assert.match(ctx.riverPaintForestV09102(bed,bank,false).skipped,/single-player/)
 assert(src.includes('text:"Forest",isChecked:landscapingOptions.lushVegetation'),'UI must say Forest');
 assert(src.includes("if(isChecked&&optionName==='lushVegetation')landscapingOptions.sandyShore=false"),'Forest/Sand exclusivity missing');
 assert(src.includes("if(landscapingOptions.lushVegetation)\n        return riverPaintForestV09102(changes,waters,true);"),'Join paint integration missing');
-console.log('PASS: Forest riverbed + two shore rings, rock outcrops, invariants, idempotence, water joins and option exclusivity');
+// v0.9103: a straight bank must not be misclassified as a protrusion.
+// With a large uncomplicated shoreline, patch density rises 50% from the
+// previous floor(dry/28) rule whenever there is available space.
+const straight=makeWorld(),longBed=[],longBank=[];
+for(let x=1;x<=180;x++){
+ straight.put(x,5,16);longBed.push({x,y:5});
+ for(let y=6;y<=7;y++){straight.put(x,y);longBank.push({x,y});}
+}
+const regular=straight.ctx.riverPaintForestV09102(longBed,longBank,false);
+assert.equal(regular.tips,0,'Straight shoreline is not a protrusion');
+const formerBudget=Math.floor(longBank.length/28);
+assert(regular.patches>=Math.ceil(formerBudget*1.5),
+ 'Expected at least 50% more rocky outcrops with ample free shoreline');
+assert.equal(regular.rock<=regular.patches*5,true,'Rock outcrops remain 3 or 5 cells');
+
+// A pointed dry peninsula with water along its top and both ends should
+// receive guaranteed rock regardless of the random outcrop ranking.
+const tip=makeWorld(),tipBed=[],tipBank=[];
+for(let x=1;x<=80;x++){
+ tip.put(x,4,16);tipBed.push({x,y:4});
+ tip.put(x,5,x>=38&&x<=42?0:16);
+ if(x>=38&&x<=42)tipBank.push({x,y:5});
+ else tipBed.push({x,y:5});
+ for(let y=6;y<=7;y++){tip.put(x,y);tipBank.push({x,y});}
+}
+const tipped=tip.ctx.riverPaintForestV09102(tipBed,tipBank,false);
+assert(tipped.tips>=2,'Water-surrounded land peninsula should be detected as tip');
+assert(tipped.tipsPainted>=2,'Both peninsula-facing tip tiles should receive rock');
+assert.equal(tip.surfaces['38,5'].surfaceStyle,9,
+ 'Left land protrusion must be painted with Rock');
+assert.equal(tip.surfaces['42,5'].surfaceStyle,9,
+ 'Right land protrusion must be painted with Rock');
+assert.equal(tip.surfaces['40,4'].surfaceStyle,6,'Water remains grassy');
+assert.equal(tip.surfaces['38,5'].waterHeight,0,'Rock painting does not create water');
+
+console.log('PASS: Forest protrusion-priority and 50% denser rock outcrops; riverbed + two shore rings, rock outcrops, invariants, idempotence, water joins and option exclusivity');
