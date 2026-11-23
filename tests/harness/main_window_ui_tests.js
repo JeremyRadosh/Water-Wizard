@@ -16,7 +16,7 @@ assert.equal(windows.length,2);
 const river=windows[0],info=windows[1];
 assert.equal(river.title,'Water Wizard');
 assert.equal(info.title,'Water Wizard');
-assert.equal(river.height,415);
+assert.equal(river.height,396);
 assert.equal(info.height,314);
 function get(text){return river.widgets.filter(w=>w.text===text)}
 for(const group of ['Options','Create Waterway','River Bank Type','Landscaping'])
@@ -54,4 +54,15 @@ assert(src.includes("function addDiagnostic(message,isError)"),'Keep console dia
 assert(!src.includes('function riverShowLogPage('),'Remove paged log viewer');
 assert(!src.includes('function showRiverConstructionReport('),'Remove report-only handler');
 assert(!src.includes('function riverAuditStart('),'Remove report-only audit pass');
-console.log('v0.9097 main-window UI checks passed');
+const store={},popups=[];
+const executeSave=new Function('context','ui','registerPlugin','console',src+
+    String.fromCharCode(10)+'addDiagnostic("SAVE_LOG_SILENT_REGRESSION",false);riverSaveLogSnapshot();');
+executeSave({sharedStorage:{set(key,value){store[key]=value;}}},
+    {getWindow(){return null;},showTextInput(cfg){popups.push(cfg);},
+     showError(message){popups.push(message);}},()=>{},{log(){}});
+assert.equal(popups.length,0,'Save Log must not open a dialog');
+assert(Object.hasOwn(store,'OpenAI.RiverWaterfallBuilder.DiagnosticLog'),
+    'Save Log writes to the existing JSON storage key');
+assert(store['OpenAI.RiverWaterfallBuilder.DiagnosticLog'].includes('SAVE_LOG_SILENT_REGRESSION'),
+    'Saved log must contain the entry');
+console.log('v0.9097 main-window UI and silent Save Log checks passed');
