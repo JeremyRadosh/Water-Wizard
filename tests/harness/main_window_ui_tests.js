@@ -1,22 +1,22 @@
 // Main-window UI regression — node tests/harness/main_window_ui_tests.js
-// Inspects the actual v0.9095 UI construction without requiring OpenRCT2.
+// Inspects the actual v0.9096 UI construction without requiring OpenRCT2.
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const src=fs.readFileSync(path.join(__dirname,'../../src/water-wizard.js'),'utf8');
 assert.doesNotThrow(()=>new Function(src));
-assert.match(src,/var PLUGIN_VERSION = "0\.9095"/);
+assert.match(src,/var PLUGIN_VERSION = "0\.9096"/);
 assert.match(src,/var PLUGIN_NAME = "Water Wizard"/);
 assert(!src.includes('River & Waterfall Builder'),'Old user-facing branding must be gone');
 const windows=[];
 const mockUI={getWindow:()=>null,openWindow:(config)=>windows.push(config)};
 const version=new Function('ui','registerPlugin',src+
     '\nopenMainWindow();activeTab="info";openMainWindow();return PLUGIN_VERSION;')(mockUI,()=>{});
-assert.equal(version,'0.9095');
+assert.equal(version,'0.9096');
 assert.equal(windows.length,2);
 const river=windows[0],info=windows[1];
 assert.equal(river.title,'Water Wizard');
 assert.equal(info.title,'Water Wizard');
-assert.equal(river.height,510);
+assert.equal(river.height,442);
 assert.equal(info.height,314);
 function get(text){return river.widgets.filter(w=>w.text===text)}
 for(const group of ['Options','Create Waterway','River Bank Type','Landscaping'])
@@ -25,8 +25,17 @@ for(const label of ['Riverbed Width:','River Depth:','Water Level:'])
     assert.equal(get(label).length,1,'Required label: '+label);
 for(const obsolete of ['River/Waterfall Properties','River Creation','Status',
     'Diagnostics','Analysis Report','Construction Report','View Log','Error',
-    'Save Log','Clear Log','Previous Log Page','Next Log Page'])
+    'Clear Log','Previous Log Page','Next Log Page'])
     assert.equal(get(obsolete).length,0,'Removed main-window control: '+obsolete);
+const saveLog=get('Save Log')[0];
+const saveTest=get('Save Test Data')[0],loadTest=get('Load Test Data')[0];
+assert(saveLog && typeof saveLog.onClick==='function','Save Log restored');
+assert.equal(saveLog.y,saveTest.y,'Save Log beside Save Test Data');
+assert.equal(saveLog.y,loadTest.y,'All three data/log actions share a row');
+assert(saveTest.x+saveTest.width<=loadTest.x&&loadTest.x+loadTest.width<=saveLog.x,
+    'No overlap between three buttons');
+assert(src.includes('function riverSaveLogSnapshot('),'Snapshot handler preserved');
+assert(src.includes("OpenAI.RiverWaterfallBuilder.DiagnosticLog"),'Original sharedStorage key preserved');
 const total=river.widgets.find(w=>w.name==='totalWidthLabel');
 assert(total&&total.text==='Total River Width: 8 tiles');
 assert.equal(total.textAlign,'centred');
@@ -41,8 +50,8 @@ assert(labels.every(w=>w.y>=0&&w.y+w.height<river.height),'Labels fit the main w
 for(const w of river.widgets)
     assert(w.y>=0&&w.y+(w.height||0)<=river.height,'Widget fits: '+w.text);
 assert.equal(info.widgets.find(w=>w.text==='Plugin Information').type,'groupbox');
-assert(src.includes("function addDiagnostic(message, isError)"),'Keep console diagnostics');
+assert(src.includes("function addDiagnostic(message,isError)"),'Keep console diagnostics');
 assert(!src.includes('function riverShowLogPage('),'Remove paged log viewer');
 assert(!src.includes('function showRiverConstructionReport('),'Remove report-only handler');
 assert(!src.includes('function riverAuditStart('),'Remove report-only audit pass');
-console.log('v0.9095 main-window UI checks passed');
+console.log('v0.9096 main-window UI checks passed');
