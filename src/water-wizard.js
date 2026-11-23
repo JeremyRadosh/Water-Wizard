@@ -13997,7 +13997,7 @@ function openMainWindow() {
         
             ]).concat([
                 {type:"button",name:"saveUserSettingsButton",x:123,
-                    y:activeTab==="river"?409:274,
+                    y:activeTab==="river"?405:274,
                     width:144,height:27,text:"Save Settings",onClick:saveUserSettings}
             ]),
 
