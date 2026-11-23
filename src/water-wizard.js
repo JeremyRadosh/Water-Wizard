@@ -192,14 +192,14 @@ function riverWorkflowMainAnchorV09019(){
     return (win && typeof win.x==='number' && isFinite(win.x) &&
         typeof win.y==='number' && isFinite(win.y)) ?
         {x:win.x,y:win.y,width:typeof win.width==='number'?win.width:390,
-         height:typeof win.height==='number'?win.height:415} : null;
+         height:typeof win.height==='number'?win.height:396} : null;
 }
 function riverWorkflowRememberV09006(win){
     var main=riverWorkflowMainAnchorV09019();
     if(main){riverWorkflowPositionV09006=main;return;}
     if(!riverWorkflowPositionV09006&&win&&typeof win.x==='number'&&isFinite(win.x)&&
         typeof win.y==='number'&&isFinite(win.y))
-        riverWorkflowPositionV09006={x:win.x,y:win.y,width:390,height:415};
+        riverWorkflowPositionV09006={x:win.x,y:win.y,width:390,height:396};
 }
 function riverWorkflowCurrentV09006(){
     var main=riverWorkflowMainAnchorV09019();
@@ -13930,80 +13930,80 @@ function openMainWindow() {
         y: position ? position.y : undefined,
         title: PLUGIN_NAME,
         width: 390,
-        height: activeTab === "info" ? 314 : 415,
+        height: activeTab === "info" ? 314 : 396,
         colours: [7, 7, 7],
         widgets: [
             { type: "groupbox", x: 10, y: 52, width: 370,
-                height: activeTab === "river" ? 325 : 201, text: "" },
+                height: activeTab === "river" ? 304 : 201, text: "" },
             { type: "button", x: 18, y: 28, width: 114, height: 24,
                 text: "River", isPressed: activeTab === "river", onClick: function () { switchTab("river"); } },
             { type: "button", x: 139, y: 28, width: 114, height: 24,
                 text: "Info", isPressed: activeTab === "info", onClick: function () { switchTab("info"); } }
         ].concat(activeTab === "river" ? [
-            { type:"groupbox",x:16,y:65,width:358,height:100,text:"Options" },
+            { type:"groupbox",x:16,y:65,width:358,height:90,text:"Options" },
             // Bordered and centred, matching the waterfall drop-count readout.
-            { type:"groupbox",x:27,y:79,width:336,height:25,text:"" },
-            { type:"label",name:"totalWidthLabel",x:33,y:84,width:324,height:16,
+            { type:"groupbox",x:27,y:77,width:336,height:24,text:"" },
+            { type:"label",name:"totalWidthLabel",x:33,y:82,width:324,height:16,
                 textAlign:"centred",text:"Total River Width: "+getCalculatedTotalWidth()+" tiles" },
-            { type:"label",x:24,y:108,width:95,height:16,text:"Riverbed Width:" },
-            { type:"dropdown",x:120,y:104,width:70,height:20,
+            { type:"label",x:24,y:106,width:95,height:16,text:"Riverbed Width:" },
+            { type:"dropdown",x:120,y:102,width:70,height:20,
                 items:["1 tile","2 tiles","3 tiles","4 tiles","5 tiles","6 tiles","8 tiles","10 tiles"],
                 selectedIndex:[1,2,3,4,5,6,8,10].indexOf(riverWidth),
                 onChange:function(i){riverWidth=[1,2,3,4,5,6,8,10][i]||4;riverHighlightCache=null;invalidateRiverAnalysis();refreshPathPreview();refreshWindow();} },
-            { type:"label",x:204,y:108,width:79,height:16,text:"River Depth:" },
-            { type:"dropdown",x:291,y:104,width:73,height:20,
+            { type:"label",x:204,y:106,width:79,height:16,text:"River Depth:" },
+            { type:"dropdown",x:291,y:102,width:73,height:20,
                 items:["1 level","2 levels","3 levels","4 levels","5 levels","6 levels","8 levels"],
                 selectedIndex:[1,2,3,4,5,6,8].indexOf(riverDepth),
                 onChange:function(i){riverDepth=[1,2,3,4,5,6,8][i]||2;if(waterLevel>riverDepth)waterLevel=riverDepth;riverHighlightCache=null;invalidateRiverAnalysis();refreshPathPreview();refreshWindow();} },
-            { type:"label",x:24,y:134,width:94,height:16,text:"Water Level:" },
-            { type:"dropdown",name:"waterLevelDropdown",x:120,y:130,width:70,height:20,
+            { type:"label",x:24,y:128,width:94,height:16,text:"Water Level:" },
+            { type:"dropdown",name:"waterLevelDropdown",x:120,y:124,width:70,height:20,
                 items:getWaterLevelItems(),selectedIndex:Math.max(0,waterLevel-1),isDisabled:false,
                 onChange:function(i){waterLevel=Math.min(riverDepth,i+1);refreshWindow();} },
-            { type:"checkbox",name:"waterfallChurnOption",x:204,y:131,width:162,height:18,
+            { type:"checkbox",name:"waterfallChurnOption",x:204,y:125,width:162,height:18,
                 text:"Add waterfall churn",isChecked:waterfallChurnEnabled,
                 onChange:function(checked){
                     waterfallChurnEnabled=!!checked;
                     log("Waterfall churn "+(checked?"enabled":"disabled")+".");
                 } },
 
-            { type:"groupbox",x:16,y:169,width:358,height:95,text:"Create Waterway" },
-            { type:"button",x:24,y:187,width:175,height:22,text:"Select River Path",onClick:startDrawingTool },
-            { type:"button",x:205,y:187,width:76,height:22,text:"Undo Last",onClick:undoPoint },
-            { type:"button",x:287,y:187,width:77,height:22,text:"Clear All",onClick:clearPath },
-            { type:"button",name:"generateButton",x:24,y:212,width:340,height:23,
+            { type:"groupbox",x:16,y:159,width:358,height:88,text:"Create Waterway" },
+            { type:"button",x:24,y:177,width:175,height:20,text:"Select River Path",onClick:startDrawingTool },
+            { type:"button",x:205,y:177,width:76,height:20,text:"Undo Last",onClick:undoPoint },
+            { type:"button",x:287,y:177,width:77,height:20,text:"Clear All",onClick:clearPath },
+            { type:"button",name:"generateButton",x:24,y:200,width:340,height:20,
                 text:"Build River",isDisabled:riverPoints.length<2,
                 onClick:riverBuildWithFeedback },
-            { type:"button",x:24,y:239,width:108,height:21,text:"Save Test Data",onClick:saveRiverTestSelection },
-            { type:"button",x:140,y:239,width:108,height:21,text:"Load Test Data",onClick:showLoadRiverTestData },
-            { type:"button",x:256,y:239,width:108,height:21,text:"Save Log",onClick:riverSaveLogSnapshot },
+            { type:"button",x:24,y:223,width:108,height:21,text:"Save Test Data",onClick:saveRiverTestSelection },
+            { type:"button",x:140,y:223,width:108,height:21,text:"Load Test Data",onClick:showLoadRiverTestData },
+            { type:"button",x:256,y:223,width:108,height:21,text:"Save Log",onClick:riverSaveLogSnapshot },
 
-            { type:"groupbox",x:16,y:270,width:175,height:105,text:"River Bank Type" },
-            { type:"checkbox",name:"gentleSlopeOption",x:24,y:287,width:161,height:16,
+            { type:"groupbox",x:16,y:252,width:175,height:101,text:"River Bank Type" },
+            { type:"checkbox",name:"gentleSlopeOption",x:24,y:268,width:161,height:16,
                 text:"Gentle Slope",isChecked:selectedBankType==="gentle_slope",
                 onChange:function(c){if(c)selectBankType("gentle_slope");else refreshWindow();} },
-            { type:"checkbox",name:"riverwalkOption",x:24,y:307,width:161,height:16,
+            { type:"checkbox",name:"riverwalkOption",x:24,y:285,width:161,height:16,
                 text:"Riverwalk",isChecked:selectedBankType==="riverwalk",
                 onChange:function(c){if(c)selectBankType("riverwalk");else refreshWindow();} },
-            { type:"checkbox",name:"bankCliffsOption",x:24,y:327,width:161,height:16,
+            { type:"checkbox",name:"bankCliffsOption",x:24,y:302,width:161,height:16,
                 text:"Cliffs",isChecked:selectedBankType==="cliffs",
                 onChange:function(c){if(c)selectBankType("cliffs");else refreshWindow();} },
-            { type:"checkbox",name:"beachOption",x:24,y:347,width:161,height:16,
+            { type:"checkbox",name:"beachOption",x:24,y:319,width:161,height:16,
                 text:"Beach",isChecked:selectedBankType==="beach",
                 onChange:function(c){if(c)selectBankType("beach");else refreshWindow();} },
-            { type:"groupbox",x:199,y:270,width:175,height:105,text:"Landscaping" },
-            { type:"checkbox",name:"lushVegetationOption",x:207,y:287,width:159,height:16,
+            { type:"groupbox",x:199,y:252,width:175,height:101,text:"Landscaping" },
+            { type:"checkbox",name:"lushVegetationOption",x:207,y:268,width:159,height:16,
                 text:"Lush Vegetation",isChecked:landscapingOptions.lushVegetation,
                 onChange:function(c){setLandscapingOption("lushVegetation",c);} },
-            { type:"checkbox",name:"rockyShoreOption",x:207,y:304,width:159,height:16,
+            { type:"checkbox",name:"rockyShoreOption",x:207,y:284,width:159,height:16,
                 text:"Rocky Shore",isChecked:landscapingOptions.rockyShore,
                 onChange:function(c){setLandscapingOption("rockyShore",c);} },
-            { type:"checkbox",name:"pathwaysWallsOption",x:207,y:321,width:159,height:16,
+            { type:"checkbox",name:"pathwaysWallsOption",x:207,y:300,width:159,height:16,
                 text:"Pathways and Walls",isChecked:landscapingOptions.pathwaysWalls,
                 onChange:function(c){setLandscapingOption("pathwaysWalls",c);} },
-            { type:"checkbox",name:"sandyShoreOption",x:207,y:338,width:159,height:16,
+            { type:"checkbox",name:"sandyShoreOption",x:207,y:316,width:159,height:16,
                 text:"Sandy Shore",isChecked:landscapingOptions.sandyShore,
                 onChange:function(c){setLandscapingOption("sandyShore",c);} },
-            { type:"checkbox",name:"cliffsOption",x:207,y:355,width:159,height:16,
+            { type:"checkbox",name:"cliffsOption",x:207,y:332,width:159,height:16,
                 text:"Cliffs",isChecked:landscapingOptions.cliffs,
                 onChange:function(c){setLandscapingOption("cliffs",c);} }
             ] : [
@@ -14017,7 +14017,7 @@ function openMainWindow() {
         
             ]).concat([
                 {type:"button",name:"saveUserSettingsButton",x:123,
-                    y:activeTab==="river"?380:274,
+                    y:activeTab==="river"?359:274,
                     width:144,height:27,text:"Save Settings",onClick:saveUserSettings}
             ]),
 
