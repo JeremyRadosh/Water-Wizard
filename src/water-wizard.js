@@ -3874,66 +3874,11 @@ function riverEnclosedPrepareAsyncV09021(done,fail){
 }
 
 var riverPaintedBedExclusions = null;
-var riverConstructionAudit = "No v0.820 construction audit has run yet.";
-function riverAuditKey(t){return t.x+","+t.y;}
-function riverAuditSet(tiles){var out={};for(var i=0;i<tiles.length;i++)out[riverAuditKey(tiles[i])]=true;return out;}
-function riverAuditCoords(tiles,limit){var a=[];for(var i=0;i<tiles.length&&i<limit;i++)a.push("("+tiles[i].x+","+tiles[i].y+")");return a.join(" ")+(tiles.length>limit?" ... "+(tiles.length-limit)+" more":"");}
-function riverAuditStart(plan,bumps){
-    var expected=[],seen={},i,j,t;
-    for(i=0;i<riverStrokeStarts.length;i++){
-        var from=riverStrokeStarts[i],to=i+1<riverStrokeStarts.length?riverStrokeStarts[i+1]:riverPoints.length;
-        if(to-from<2)continue;
-        var old=riverPoints;riverPoints=old.slice(from,to);
-        var stroke=buildRiverTileList(riverWidth,true);
-        riverPoints=old;
-        for(j=0;j<stroke.length;j++){t=stroke[j];if(!seen[riverAuditKey(t)]){seen[riverAuditKey(t)]=true;expected.push(t);}}
-    }
-    var planned=[],plannedSet={},bankSet={},groups=[];
-    for(i=0;i<plan.sections.length;i++){
-        var section=plan.sections[i],sectionKeys={};
-        for(j=0;j<section.tiles.length;j++){
-            t=section.tiles[j];var k=riverAuditKey(t);plannedSet[k]=true;sectionKeys[k]=true;planned.push(t);
-        }
-        groups.push({z:section.z*8,bed:section.tiles.length,keys:sectionKeys});
-        var oldPoints=riverPoints;riverPoints=section.points;
-        var terrain=buildRiverTerrainPlan(section.tiles,riverPaintedBedExclusions,section.spill?{allowSpillover:true}:null);riverPoints=oldPoints;
-        if(!terrain.error)for(j=0;j<(terrain.banks||[]).length;j++)bankSet[riverAuditKey(terrain.banks[j])]=true;
-    }
-    var missing=[],missingFlat=[],missingSloped=[],missingRaised=[],coveredByBank=[];
-    for(i=0;i<expected.length;i++){
-        t=expected[i];var key=riverAuditKey(t);if(plannedSet[key])continue;
-        var surface=riverSurfaceSample(t.x,t.y);
-        missing.push(t);
-        if(bankSet[key])coveredByBank.push(t);
-        if(!surface)continue;
-        if(surface.slope!==0)missingSloped.push(t);
-        else {
-            var neighbor=false;
-            for(var dx=-1;dx<=1&&!neighbor;dx++)for(var dy=-1;dy<=1;dy++){
-                if(dx===0&&dy===0)continue;
-                var ns=riverSurfaceSample(t.x+dx,t.y+dy);
-                if(ns&&ns.slope===0&&ns.base<surface.base)neighbor=true;
-            }
-            if(neighbor)missingRaised.push(t);else missingFlat.push(t);
-        }
-    }
-    var out=["WATER WIZARD v"+PLUGIN_VERSION,"CONSTRUCTION FOOTPRINT AUDIT", "v0.823: 2D painted-bed union, enclosed landform supplement and bank clipping.","", "Painted bed tiles (all strokes, including slopes): "+expected.length,
-        "Planned riverbed tiles: "+Object.keys(plannedSet).length,
-        "Painted bed tiles absent from plan: "+missing.length,
-        "  Sloped: "+missingSloped.length+" (expected at waterfall gaps)",
-        "  Flat/other: "+missingFlat.length,"  Elevated relative to a flat neighbor: "+missingRaised.length,
-        "  Assigned to a bank instead of riverbed: "+coveredByBank.length,
-        "Detected enclosed elevated tiles: "+bumps.length,
-        "Planned flat regions: "+groups.length,"Skipped regions/runs: "+plan.skipped.length,"", "PLANNED REGIONS:"];
-    for(i=0;i<groups.length;i++)out.push("  Region "+(i+1)+": Z="+groups[i].z+", bed="+groups[i].bed);
-    out.push("", "MISSING FLAT/OTHER COORDINATES:",riverAuditCoords(missingFlat,140),
-        "", "MISSING ELEVATED COORDINATES:",riverAuditCoords(missingRaised,140),
-        "", "MISSING SLOPED COORDINATES (WATERFALL CANDIDATES):",riverAuditCoords(missingSloped,100),
-        "", "PAINTED BED TILES PLANNED AS BANKS:",riverAuditCoords(coveredByBank,140),
-        "", "SKIPPED:",plan.skipped.join(" | ")||"None",
-        "", "NOTE: These are pre-construction plan omissions. They do not prove which terrain actions succeeded.");
-    riverConstructionAudit=out.join("\n");
-    log("FOOTPRINT AUDIT: "+expected.length+" painted bed tiles, "+Object.keys(plannedSet).length+" planned bed tiles, "+missing.length+" absent ("+missingSloped.length+" sloped, "+missingFlat.length+" flat/other, "+missingRaised.length+" elevated-neighbor candidates, "+coveredByBank.length+" treated as banks). See Construction Report.");
+// Shared with the river planner's painted-footprint and bump protection.
+function riverAuditSet(tiles){
+    var out={};
+    for(var i=0;i<tiles.length;i++)out[tiles[i].x+","+tiles[i].y]=true;
+    return out;
 }
 var riverWaterfallCandidates=[];
 var riverWaterfallCandidateTiles=[];
@@ -12034,7 +11979,6 @@ function riverBuildFromWorkflow(precomputedBumps){
     if(!riverWorkActive)riverWorkShow("Preparing river");
     riverWorkAdvance("Auditing the construction plan");
     context.setTimeout(function(){
-    riverAuditStart(plan,changedBumps);
     riverWorkAdvance("Preparation complete; constructing river");
     riverWorkUpdate("Building river","Preparing terrain actions");
     log('ENCLOSED LANDFORM PREFLIGHT: '+(bumps.length+extraBumps)+' enclosed elevated tiles; '+changedBumps.length+' normalized for river construction. External hillsides remain untouched.');
@@ -12088,14 +12032,6 @@ function riverBuildFromWorkflow(precomputedBumps){
             generationInProgress=false;
             riverPaintedBedExclusions=null;riverEnclosedBumpBedSupplement=[];
             if(!tr.success){statusText='Terrace join stopped: '+tr.error;addDiagnostic(statusText,true);refreshWindow();riverWorkClose();return;}
-            riverConstructionAudit=['WATER WIZARD v'+PLUGIN_VERSION,'CONTINUOUS TERRACE CONSTRUCTION AUDIT',
-                'Painted riverbed cells included: '+tj.stats.bed,'Independent elevation terraces: '+tj.stats.zones,
-                'Terrain profiles updated: '+tr.terrain,'New water tiles: '+tr.water,
-                'Original water heights preserved; changes outside highlight: 0',
-                'Non-cliff physical edges audited: '+tj.stats.fullEdges,
-                'Physical corner discrepancy: '+tj.stats.fullNonCliffBefore+' -> '+tj.stats.fullNonCliffAfter,
-                'Original cliff edges protected: '+tj.stats.originalCliffs,
-                'Terrain GameActions: 0; all final edited surfaces verified.'].join('\n');
             log('TERRACE JOIN v0.9032 APPLY: '+tj.stats.zones+' elevation terraces; '+tj.stats.bed+' painted bed tiles; '+tr.terrain+' terrain, '+tr.water+' new water tiles; '+tj.stats.fullEdges+' independently audited non-cliff edges, physical discrepancy '+tj.stats.fullNonCliffBefore+' -> '+tj.stats.fullNonCliffAfter+'; '+tj.stats.originalCliffs+' original cliff edges protected. 0 terrain GameActions; 0 edits outside highlight.');
             try{
                 riverWorkUpdate('Calculating waterfalls','Tracing actual wet cliff edges');
