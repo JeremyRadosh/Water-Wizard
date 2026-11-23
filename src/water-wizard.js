@@ -1,7 +1,7 @@
-// Water Wizard — test build v0.9094 (hybrid completed-route replay and visible results).
+// Water Wizard — test build v0.9095 (compact main UI and Water Wizard branding).
 
-var PLUGIN_NAME = "River & Waterfall Builder";
-var PLUGIN_VERSION = "0.9094";
+var PLUGIN_NAME = "Water Wizard";
+var PLUGIN_VERSION = "0.9095";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // Shared concurrency guard for integrated waterfall construction.
 var waterfallBuildBusy = false;
@@ -33,7 +33,6 @@ var riverHighlightKeySet = {};
 var riverHighlightCachedStrokes = 0;
 var riverHighlightWidthSignature = "";
 var riverPreviewDismissedAfterBuild = false;
-var riverAnalysisReport = "No river terrain analysis yet.";
 var riverAnalysisReady = false;
 var riverAnalysisFlat = false;
 var riverAnalysisSignature = "";
@@ -91,79 +90,14 @@ var savedTileSelection = null;
 var selectionOverlayWarningShown = false;
 var windowWasOpen = false;
 var lastValidDragMapCoords = null;
-var diagnosticEntries = [];
-var lastDiagnosticError = "";
-var MAX_DIAGNOSTIC_ENTRIES = 4000;
-
+// Keep programmatic diagnostics for regression logs and error handling, but
+// there is no main-window diagnostic panel or paged log viewer.
 function addDiagnostic(message, isError) {
     var stamp = "[" + new Date().toISOString() + "] ";
-    var entry = stamp + (isError ? "ERROR: " : "INFO: ") + String(message);
-    diagnosticEntries.push(entry);
-    if (diagnosticEntries.length > MAX_DIAGNOSTIC_ENTRIES) diagnosticEntries.shift();
-    if (isError) lastDiagnosticError = entry;
-    console.log("[" + PLUGIN_NAME + "] " + entry);
-    refreshDiagnosticLog();
+    console.log("[" + PLUGIN_NAME + "] " + stamp +
+        (isError ? "ERROR: " : "INFO: ") + String(message));
 }
-
-function log(message) {
-    addDiagnostic(message, false);
-}
-
-function getDiagnosticText() {
-    return diagnosticEntries.length ? diagnosticEntries.join("\n") : "No diagnostic entries yet. Generate a river to begin.";
-}
-
-function refreshDiagnosticLog() {
-    var win = ui.getWindow(WINDOW_CLASS);
-    if (!win) return;
-    var logLabel = win.findWidget("diagnosticLogLabel");
-    if (logLabel) {
-        var lines = diagnosticEntries.slice(-7);
-        logLabel.text = lines.length ? lines.join("\n") : "No diagnostic entries yet.";
-    }
-}
-
-var riverLogPage=0;
-var RIVER_LOG_PAGE_SIZE=16000;
-function riverShowLogPage(){
-    var whole=getDiagnosticText();
-    var pages=Math.max(1,Math.ceil(whole.length/RIVER_LOG_PAGE_SIZE));
-    riverLogPage=Math.max(0,Math.min(riverLogPage,pages-1));
-    showDiagnosticText("Diagnostic Log "+(riverLogPage+1)+"/"+pages,
-        whole.slice(riverLogPage*RIVER_LOG_PAGE_SIZE,(riverLogPage+1)*RIVER_LOG_PAGE_SIZE));
-}
-function riverNextLogPage(){riverLogPage++;riverShowLogPage();}
-function riverPreviousLogPage(){riverLogPage--;riverShowLogPage();}
-function riverSaveLogSnapshot(){
-    try {
-        var snapshot="RIVER & WATERFALL BUILDER v"+PLUGIN_VERSION+"\nExported: "+new Date().toISOString()+"\n\n"+getDiagnosticText();
-        context.sharedStorage.set("OpenAI.RiverWaterfallBuilder.DiagnosticLog",snapshot);
-        statusText="Log saved in OpenRCT2/plugin.store.json. Use View Log to copy text into a .txt file.";
-        refreshWindow();
-        log("Diagnostic snapshot saved to plugin.store.json ("+snapshot.length+" characters).");
-    } catch(err){
-        addDiagnostic("Could not save diagnostic snapshot: "+err,true);
-        statusText="Log save failed; use View Log to copy text instead.";
-        refreshWindow();
-    }
-}
-function showDiagnosticText(title, value) {
-    if (!value) value = "No error has been recorded yet.";
-    ui.showTextInput({
-        title: title,
-        description: "The text is prefilled. Press Ctrl+A, then Ctrl+C to copy it, and close this dialog when finished.",
-        initialValue: value,
-        maxLength: 30000,
-        callback: function () {}
-    });
-}
-
-function clearDiagnosticLog() {
-    diagnosticEntries = [];
-    lastDiagnosticError = "";
-    refreshDiagnosticLog();
-    log("Diagnostic log cleared.");
-}
+function log(message){addDiagnostic(message,false);}
 
 function clamp(value, min, max) {
     return Math.max(min, Math.min(max, value));
@@ -245,14 +179,14 @@ function riverWorkflowMainAnchorV09019(){
     return (win && typeof win.x==='number' && isFinite(win.x) &&
         typeof win.y==='number' && isFinite(win.y)) ?
         {x:win.x,y:win.y,width:typeof win.width==='number'?win.width:390,
-         height:typeof win.height==='number'?win.height:791} : null;
+         height:typeof win.height==='number'?win.height:510} : null;
 }
 function riverWorkflowRememberV09006(win){
     var main=riverWorkflowMainAnchorV09019();
     if(main){riverWorkflowPositionV09006=main;return;}
     if(!riverWorkflowPositionV09006&&win&&typeof win.x==='number'&&isFinite(win.x)&&
         typeof win.y==='number'&&isFinite(win.y))
-        riverWorkflowPositionV09006={x:win.x,y:win.y,width:390,height:791};
+        riverWorkflowPositionV09006={x:win.x,y:win.y,width:390,height:510};
 }
 function riverWorkflowCurrentV09006(){
     var main=riverWorkflowMainAnchorV09019();
@@ -307,7 +241,7 @@ function riverWorkShow(phase){
     riverWorkActive=true;riverWorkPhase=phase;
     var existing=ui.getWindow(riverWorkWindowClass);
     if(existing)existing.close();
-    ui.openWindow(riverWorkflowPlaceV09006({classification:riverWorkWindowClass,title:"River & Waterfall Builder — Working",
+    ui.openWindow(riverWorkflowPlaceV09006({classification:riverWorkWindowClass,title:"Water Wizard — Working",
         width:350,height:104,colours:[7,7],
         onClose:function(){
             if(riverWorkActive) addDiagnostic("Working window closed before operation finished (phase: "+riverWorkPhase+")",true);
@@ -402,7 +336,7 @@ function riverWorkFail(e){
 var riverSelectionWorkClass="rwb-selection-working";
 function riverSelectionWorkShow(){
     var old=ui.getWindow(riverSelectionWorkClass);if(old)old.close();
-    ui.openWindow({classification:riverSelectionWorkClass,title:"River & Waterfall Builder",
+    ui.openWindow({classification:riverSelectionWorkClass,title:"Water Wizard",
         width:300,height:84,colours:[7,7,7],widgets:[
             {type:"label",name:"selectionMessage",x:14,y:30,width:272,height:18,
                 text:"Processing River Selection..."}
@@ -427,17 +361,11 @@ function analyzeRiverTerrain(){
         var p=riverPoints[i],key=p.x+","+p.y;
         if(key!==lastKey){path.push(p);lastKey=key;}
     }
-    var out=["RIVER & WATERFALL BUILDER v"+PLUGIN_VERSION,
-        "RIVER TERRAIN ANALYSIS - READ ONLY",
-        "No terrain, water, or scenery changes are performed.",
-        "Drawing direction is not a flow-direction instruction.","",
-        "Path points: "+path.length+"; selected bed width: "+riverWidth+
-        "; depth: "+riverDepth+"; nominal total width: "+getCalculatedTotalWidth(),""];
-    var samples=[],unique={},cross={},missing=0,complex=0,wet=0,up=0,down=0,level=0;
+    var samples=[],cross={},complex=0;
     for(i=0;i<path.length;i++){
         var pt=path[i],v=riverSurfaceSample(pt.x,pt.y);
-        if(!v){missing++;continue;}
-        samples.push(v);unique[v.base]=true;if(v.complex)complex++;if(v.water>0)wet++;
+        if(!v)continue;
+        samples.push(v);if(v.complex)complex++;
         var prev=path[Math.max(0,i-1)],next=path[Math.min(path.length-1,i+1)];
         var dx=next.x-prev.x,dy=next.y-prev.y,len=Math.sqrt(dx*dx+dy*dy)||1;
         var nx=-dy/len,ny=dx/len;
@@ -452,54 +380,14 @@ function analyzeRiverTerrain(){
     var lo=Math.min.apply(null,bases),hi=Math.max.apply(null,bases);
     var crossLow=crossList.length?Math.min.apply(null,crossList.map(function(p){return p.low;})):lo;
     var crossHigh=crossList.length?Math.max.apply(null,crossList.map(function(p){return p.high;})):hi;
-    out.push("Centerline base elevation range: Z="+lo+" to "+hi+" (span "+(hi-lo)+")");
-    out.push("Cross-section sampled tiles: "+crossList.length+"; corner elevations Z="+crossLow+" to "+crossHigh);
-    out.push("Sloped/complex centerline tiles: "+samples.filter(function(p){return p.slope!==0;}).length+" / "+complex+" steep; pre-existing water: "+wet);
-    out.push("Missing centerline tiles: "+missing);
-    out.push("Centerline elevations (base Z, count):");
-    var counts={};for(i=0;i<samples.length;i++)counts[samples[i].base]=(counts[samples[i].base]||0)+1;
-    Object.keys(counts).sort(function(a,b){return +b-+a;}).forEach(function(k){out.push("  Z="+k+": "+counts[k]+" tiles");});
-    out.push("","Ordered path transitions (drawing order only):");
-    var transitions=[];
-    for(i=1;i<samples.length;i++){
-        var delta=samples[i].base-samples[i-1].base;
-        if(delta>0)up++;else if(delta<0)down++;else level++;
-        if(delta!==0)transitions.push({index:i,from:samples[i-1],to:samples[i],delta:delta});
-    }
-    out.push("  Ascending: "+up+"; descending: "+down+"; level: "+level);
-    var maxDetails=75;
-    for(i=0;i<Math.min(transitions.length,maxDetails);i++){
-        var t=transitions[i];out.push("  #"+t.index+" ("+t.from.x+","+t.from.y+") Z"+t.from.base+
-            " -> ("+t.to.x+","+t.to.y+") Z"+t.to.base+
-            " ["+(t.delta>0?"rise "+t.delta:"fall "+(-t.delta))+"]");
-    }
-    if(transitions.length>maxDetails)out.push("  ... "+(transitions.length-maxDetails)+" additional transitions omitted");
-    var extrema=[];
-    for(i=1;i<samples.length-1;i++){
-        var a=samples[i-1].base,b=samples[i].base,c=samples[i+1].base;
-        if((b<a&&b<=c)||(b<=a&&b<c))extrema.push("valley/low near ("+samples[i].x+","+samples[i].y+") Z="+b);
-        if((b>a&&b>=c)||(b>=a&&b>c))extrema.push("ridge/high near ("+samples[i].x+","+samples[i].y+") Z="+b);
-    }
-    out.push("","Potential local extrema (raw tile elevations; may include duplicates):");
-    if(!extrema.length)out.push("  None detected in centerline base samples.");
-    else for(i=0;i<Math.min(30,extrema.length);i++)out.push("  "+extrema[i]);
-    if(extrema.length>30)out.push("  ... "+(extrema.length-30)+" more");
-    out.push("","Path profile (index: tile x,y; base Z; corner range Z; slope hex):");
-    for(i=0;i<Math.min(samples.length,250);i++){
-        var q=samples[i];out.push("  "+i+": ("+q.x+","+q.y+") base="+q.base+
-            " corners="+q.low+".."+q.high+" slope=0x"+q.slope.toString(16));
-    }
-    if(samples.length>250)out.push("  ... "+(samples.length-250)+" samples omitted");
-    out.push("","STATUS: Terrain analysis is read-only. Flat-section construction is available separately.");
-    out.push("Waterfalls are not yet constructed automatically on uneven paths.");
-    riverAnalysisReport=out.join("\n");
+    var changes=0;
+    for(i=1;i<samples.length;i++)if(samples[i].base!==samples[i-1].base)changes++;
     riverAnalysisSignature=riverPathSignature();riverAnalysisReady=true;
     riverAnalysisFlat=(lo===hi&&crossLow===crossHigh&&complex===0&&
         crossList.every(function(p){return p.slope===0&&p.base===lo;}));
-    statusText="Analyzed "+samples.length+" path tiles, "+transitions.length+
-        " elevation changes. Read the Analysis Report.";
+    statusText="Analyzed "+samples.length+" path tiles, "+changes+" elevation changes.";
     log("RIVER ANALYSIS: "+samples.length+" centerline samples, "+crossList.length+
-        " cross-section tiles; Z="+lo+".."+hi+"; changes="+transitions.length);
+        " cross-section tiles; Z="+lo+".."+hi+"; changes="+changes);
     refreshWindow();
 }
 // Conservative first construction experiment: only contiguous flat centerline runs.
@@ -4029,7 +3917,7 @@ function riverAuditStart(plan,bumps){
             if(neighbor)missingRaised.push(t);else missingFlat.push(t);
         }
     }
-    var out=["RIVER & WATERFALL BUILDER v"+PLUGIN_VERSION,"CONSTRUCTION FOOTPRINT AUDIT", "v0.823: 2D painted-bed union, enclosed landform supplement and bank clipping.","", "Painted bed tiles (all strokes, including slopes): "+expected.length,
+    var out=["WATER WIZARD v"+PLUGIN_VERSION,"CONSTRUCTION FOOTPRINT AUDIT", "v0.823: 2D painted-bed union, enclosed landform supplement and bank clipping.","", "Painted bed tiles (all strokes, including slopes): "+expected.length,
         "Planned riverbed tiles: "+Object.keys(plannedSet).length,
         "Painted bed tiles absent from plan: "+missing.length,
         "  Sloped: "+missingSloped.length+" (expected at waterfall gaps)",
@@ -8509,7 +8397,6 @@ function showRiverWaterfallCandidateHighlight(){
         ui.tileSelection.tiles=tiles;
     }catch(err){addDiagnostic('Waterfall candidate highlighting failed: '+err,true);}
 }
-function showRiverConstructionReport(){showDiagnosticText("River Construction Audit",riverConstructionAudit+"\n\n--- DIAGNOSTIC LOG ---\n"+getDiagnosticText());}
 var riverBumpSourceProtected=0,riverBumpLargeProtected=0;
 function riverFindNewlyEnclosedBumps(plan, already, painted) {
     painted=painted||getPaintedRiverbedTiles();
@@ -12201,7 +12088,7 @@ function riverBuildFromWorkflow(precomputedBumps){
             generationInProgress=false;
             riverPaintedBedExclusions=null;riverEnclosedBumpBedSupplement=[];
             if(!tr.success){statusText='Terrace join stopped: '+tr.error;addDiagnostic(statusText,true);refreshWindow();riverWorkClose();return;}
-            riverConstructionAudit=['RIVER & WATERFALL BUILDER v'+PLUGIN_VERSION,'CONTINUOUS TERRACE CONSTRUCTION AUDIT',
+            riverConstructionAudit=['WATER WIZARD v'+PLUGIN_VERSION,'CONTINUOUS TERRACE CONSTRUCTION AUDIT',
                 'Painted riverbed cells included: '+tj.stats.bed,'Independent elevation terraces: '+tj.stats.zones,
                 'Terrain profiles updated: '+tr.terrain,'New water tiles: '+tr.water,
                 'Original water heights preserved; changes outside highlight: 0',
@@ -12355,7 +12242,6 @@ function refreshWindow() {
     var win = ui.getWindow(WINDOW_CLASS);
     if (!win) return;
 
-    var statusLabel = win.findWidget("statusLabel");
     var generateButton = win.findWidget("generateButton");
     var gentleSlopeOption = win.findWidget("gentleSlopeOption");
     var riverwalkOption = win.findWidget("riverwalkOption");
@@ -12367,7 +12253,6 @@ function refreshWindow() {
     var sandyShoreOption = win.findWidget("sandyShoreOption");
     var cliffsOption = win.findWidget("cliffsOption");
 
-    if (statusLabel) statusLabel.text = statusText;
     var riverAnalyzeButton=win.findWidget("riverAnalyzeButton");
     if(riverAnalyzeButton)riverAnalyzeButton.isDisabled=riverPoints.length<2;
     if(generateButton){
@@ -12375,6 +12260,7 @@ function refreshWindow() {
         generateButton.isDisabled=riverPoints.length<2;
     }
     var totalWidthLabel = win.findWidget("totalWidthLabel");
+    if(totalWidthLabel)totalWidthLabel.text="Total River Width: "+getCalculatedTotalWidth()+" tiles";
     var waterLevelDropdown = win.findWidget("waterLevelDropdown");
     if (waterLevelDropdown) {
         waterLevelDropdown.items = getWaterLevelItems();
@@ -14073,98 +13959,81 @@ function openMainWindow() {
         y: position ? position.y : undefined,
         title: PLUGIN_NAME,
         width: 390,
-        height: activeTab === "info" ? 314 : 791,
+        height: activeTab === "info" ? 314 : 510,
         colours: [7, 7, 7],
         widgets: [
             { type: "groupbox", x: 10, y: 52, width: 370,
-                height: activeTab === "river" ? 672 : 201, text: "" },
+                height: activeTab === "river" ? 412 : 201, text: "" },
             { type: "button", x: 18, y: 28, width: 114, height: 24,
                 text: "River", isPressed: activeTab === "river", onClick: function () { switchTab("river"); } },
             { type: "button", x: 139, y: 28, width: 114, height: 24,
                 text: "Info", isPressed: activeTab === "info", onClick: function () { switchTab("info"); } }
         ].concat(activeTab === "river" ? [
-            { type:"groupbox",x:16,y:65,width:358,height:120,text:"River/Waterfall Properties" },
-            { type:"label",x:22,y:88,width:90,height:16,text:"Bed Width:" },
-            { type:"dropdown",x:108,y:85,width:84,height:20,
+            { type:"groupbox",x:16,y:65,width:358,height:125,text:"Options" },
+            // Bordered and centred, matching the waterfall drop-count readout.
+            { type:"groupbox",x:27,y:82,width:336,height:30,text:"" },
+            { type:"label",name:"totalWidthLabel",x:33,y:91,width:324,height:16,
+                textAlign:"centred",text:"Total River Width: "+getCalculatedTotalWidth()+" tiles" },
+            { type:"label",x:24,y:122,width:95,height:16,text:"Riverbed Width:" },
+            { type:"dropdown",x:120,y:118,width:70,height:20,
                 items:["1 tile","2 tiles","3 tiles","4 tiles","5 tiles","6 tiles","8 tiles","10 tiles"],
                 selectedIndex:[1,2,3,4,5,6,8,10].indexOf(riverWidth),
                 onChange:function(i){riverWidth=[1,2,3,4,5,6,8,10][i]||4;riverHighlightCache=null;invalidateRiverAnalysis();refreshPathPreview();refreshWindow();} },
-            { type:"label",x:206,y:88,width:52,height:16,text:"Depth:" },
-            { type:"dropdown",x:258,y:85,width:105,height:20,
+            { type:"label",x:204,y:122,width:79,height:16,text:"River Depth:" },
+            { type:"dropdown",x:291,y:118,width:73,height:20,
                 items:["1 level","2 levels","3 levels","4 levels","5 levels","6 levels","8 levels"],
                 selectedIndex:[1,2,3,4,5,6,8].indexOf(riverDepth),
                 onChange:function(i){riverDepth=[1,2,3,4,5,6,8][i]||2;if(waterLevel>riverDepth)waterLevel=riverDepth;riverHighlightCache=null;invalidateRiverAnalysis();refreshPathPreview();refreshWindow();} },
-            { type:"label",x:22,y:117,width:83,height:16,text:"Water Level:" },
-            { type:"dropdown",name:"waterLevelDropdown",x:108,y:114,width:84,height:20,
+            { type:"label",x:24,y:154,width:94,height:16,text:"Water Level:" },
+            { type:"dropdown",name:"waterLevelDropdown",x:120,y:150,width:70,height:20,
                 items:getWaterLevelItems(),selectedIndex:Math.max(0,waterLevel-1),isDisabled:false,
                 onChange:function(i){waterLevel=Math.min(riverDepth,i+1);refreshWindow();} },
-            { type:"label",x:22,y:146,width:341,height:17,
-                text:"Total River Width: "+getCalculatedTotalWidth()+" tiles" },
-            { type:"checkbox",name:"waterfallChurnOption",x:22,y:164,width:290,height:18,
+            { type:"checkbox",name:"waterfallChurnOption",x:204,y:151,width:162,height:18,
                 text:"Add waterfall churn",isChecked:waterfallChurnEnabled,
                 onChange:function(checked){
                     waterfallChurnEnabled=!!checked;
                     log("Waterfall churn "+(checked?"enabled":"disabled")+".");
                 } },
 
-
-            { type:"groupbox",x:16,y:186,width:358,height:159,text:"River Creation" },
-            { type:"button",x:46,y:206,width:180,height:28,text:"Select River Path",onClick:startDrawingTool },
-            { type:"button",x:233,y:206,width:62,height:28,text:"Undo Last",onClick:undoPoint },
-            { type:"button",x:301,y:206,width:64,height:28,text:"Clear All",onClick:clearPath },
-            { type:"button",name:"generateButton",x:46,y:250,width:180,height:28,
+            { type:"groupbox",x:16,y:195,width:358,height:124,text:"Create Waterway" },
+            { type:"button",x:24,y:217,width:175,height:24,text:"Select River Path",onClick:startDrawingTool },
+            { type:"button",x:205,y:217,width:76,height:24,text:"Undo Last",onClick:undoPoint },
+            { type:"button",x:287,y:217,width:77,height:24,text:"Clear All",onClick:clearPath },
+            { type:"button",name:"generateButton",x:24,y:248,width:340,height:26,
                 text:"Build River",isDisabled:riverPoints.length<2,
                 onClick:riverBuildWithFeedback },
-            { type:"button",x:233,y:250,width:132,height:28,text:"Analysis Report",
-                onClick:function(){showDiagnosticText("River Terrain Analysis",riverAnalysisReport);} },
-            { type:"button",x:233,y:294,width:132,height:28,text:"Construction Report",
-                onClick:showRiverConstructionReport },
-            { type:"button",x:46,y:324,width:152,height:18,text:"Save Test Data",onClick:saveRiverTestSelection },
-            { type:"button",x:205,y:324,width:160,height:18,text:"Load Test Data",onClick:showLoadRiverTestData },
+            { type:"button",x:24,y:280,width:164,height:23,text:"Save Test Data",onClick:saveRiverTestSelection },
+            { type:"button",x:199,y:280,width:165,height:23,text:"Load Test Data",onClick:showLoadRiverTestData },
 
-            { type:"groupbox",x:16,y:354,width:175,height:116,text:"River Bank Type" },
-            { type:"checkbox",name:"gentleSlopeOption",x:22,y:374,width:158,height:16,
+            { type:"groupbox",x:16,y:327,width:175,height:127,text:"River Bank Type" },
+            { type:"checkbox",name:"gentleSlopeOption",x:24,y:347,width:161,height:16,
                 text:"Gentle Slope",isChecked:selectedBankType==="gentle_slope",
                 onChange:function(c){if(c)selectBankType("gentle_slope");else refreshWindow();} },
-            { type:"checkbox",name:"riverwalkOption",x:22,y:397,width:158,height:16,
+            { type:"checkbox",name:"riverwalkOption",x:24,y:370,width:161,height:16,
                 text:"Riverwalk",isChecked:selectedBankType==="riverwalk",
                 onChange:function(c){if(c)selectBankType("riverwalk");else refreshWindow();} },
-            { type:"checkbox",name:"bankCliffsOption",x:22,y:420,width:158,height:16,
+            { type:"checkbox",name:"bankCliffsOption",x:24,y:393,width:161,height:16,
                 text:"Cliffs",isChecked:selectedBankType==="cliffs",
                 onChange:function(c){if(c)selectBankType("cliffs");else refreshWindow();} },
-            { type:"checkbox",name:"beachOption",x:22,y:443,width:158,height:16,
+            { type:"checkbox",name:"beachOption",x:24,y:416,width:161,height:16,
                 text:"Beach",isChecked:selectedBankType==="beach",
                 onChange:function(c){if(c)selectBankType("beach");else refreshWindow();} },
-            { type:"groupbox",x:199,y:354,width:175,height:133,text:"Landscaping" },
-            { type:"checkbox",name:"lushVegetationOption",x:207,y:374,width:158,height:16,
+            { type:"groupbox",x:199,y:327,width:175,height:127,text:"Landscaping" },
+            { type:"checkbox",name:"lushVegetationOption",x:207,y:347,width:159,height:16,
                 text:"Lush Vegetation",isChecked:landscapingOptions.lushVegetation,
                 onChange:function(c){setLandscapingOption("lushVegetation",c);} },
-            { type:"checkbox",name:"rockyShoreOption",x:207,y:397,width:158,height:16,
+            { type:"checkbox",name:"rockyShoreOption",x:207,y:367,width:159,height:16,
                 text:"Rocky Shore",isChecked:landscapingOptions.rockyShore,
                 onChange:function(c){setLandscapingOption("rockyShore",c);} },
-            { type:"checkbox",name:"pathwaysWallsOption",x:207,y:420,width:158,height:16,
+            { type:"checkbox",name:"pathwaysWallsOption",x:207,y:387,width:159,height:16,
                 text:"Pathways and Walls",isChecked:landscapingOptions.pathwaysWalls,
                 onChange:function(c){setLandscapingOption("pathwaysWalls",c);} },
-            { type:"checkbox",name:"sandyShoreOption",x:207,y:443,width:158,height:16,
+            { type:"checkbox",name:"sandyShoreOption",x:207,y:407,width:159,height:16,
                 text:"Sandy Shore",isChecked:landscapingOptions.sandyShore,
                 onChange:function(c){setLandscapingOption("sandyShore",c);} },
-            { type:"checkbox",name:"cliffsOption",x:207,y:466,width:158,height:16,
+            { type:"checkbox",name:"cliffsOption",x:207,y:427,width:159,height:16,
                 text:"Cliffs",isChecked:landscapingOptions.cliffs,
-                onChange:function(c){setLandscapingOption("cliffs",c);} },
-            { type:"groupbox",x:16,y:500,width:358,height:70,text:"Status" },
-            { type:"label",name:"statusLabel",x:22,y:523,width:342,height:40,text:statusText },
-            { type:"groupbox",x:16,y:579,width:358,height:130,text:"Diagnostics" },
-            { type:"label",name:"diagnosticLogLabel",x:22,y:601,width:342,height:43,
-                text:"No diagnostic entries yet." },
-            { type:"button",x:22,y:650,width:82,height:25,text:"View Log",
-                onClick:function(){riverLogPage=0;riverShowLogPage();} },
-            { type:"button",x:109,y:650,width:82,height:25,text:"Save Log",
-                onClick:riverSaveLogSnapshot },
-            { type:"button",x:196,y:650,width:82,height:25,text:"Error",
-                onClick:function(){showDiagnosticText("Last Diagnostic Error",lastDiagnosticError);} },
-            { type:"button",x:283,y:650,width:82,height:25,text:"Clear Log",onClick:clearDiagnosticLog },
-            { type:"button",x:22,y:678,width:168,height:23,text:"Previous Log Page",onClick:riverPreviousLogPage },
-            { type:"button",x:197,y:678,width:168,height:23,text:"Next Log Page",onClick:riverNextLogPage }
+                onChange:function(c){setLandscapingOption("cliffs",c);} }
             ] : [
 
             { type: "groupbox", x: 16, y: 66, width: 358, height: 76, text: "Plugin Information" },
@@ -14176,7 +14045,7 @@ function openMainWindow() {
         
             ]).concat([
                 {type:"button",name:"saveUserSettingsButton",x:123,
-                    y:activeTab==="river"?753:274,
+                    y:activeTab==="river"?468:274,
                     width:144,height:27,text:"Save Settings",onClick:saveUserSettings}
             ]),
 
