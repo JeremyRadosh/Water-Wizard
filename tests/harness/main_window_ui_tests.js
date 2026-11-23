@@ -1,17 +1,17 @@
 // Main-window UI regression — node tests/harness/main_window_ui_tests.js
-// Inspects the actual v0.9100 UI construction without requiring OpenRCT2.
+// Inspects the actual v0.9101 UI construction without requiring OpenRCT2.
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const src=fs.readFileSync(path.join(__dirname,'../../src/water-wizard.js'),'utf8');
 assert.doesNotThrow(()=>new Function(src));
-assert.match(src,/var PLUGIN_VERSION = "0\.9100"/);
+assert.match(src,/var PLUGIN_VERSION = "0\.9101"/);
 assert.match(src,/var PLUGIN_NAME = "Water Wizard"/);
 assert(!src.includes('River & Waterfall Builder'),'Old user-facing branding must be gone');
 const windows=[];
 const mockUI={getWindow:()=>null,openWindow:(config)=>windows.push(config)};
 const version=new Function('ui','registerPlugin',src+
     '\nopenMainWindow();activeTab="info";openMainWindow();return PLUGIN_VERSION;')(mockUI,()=>{});
-assert.equal(version,'0.9100');
+assert.equal(version,'0.9101');
 assert.equal(windows.length,2);
 const river=windows[0],info=windows[1];
 assert.equal(river.title,'Water Wizard');
@@ -65,4 +65,4 @@ assert(Object.hasOwn(store,'OpenAI.RiverWaterfallBuilder.DiagnosticLog'),
     'Save Log writes to the existing JSON storage key');
 assert(store['OpenAI.RiverWaterfallBuilder.DiagnosticLog'].includes('SAVE_LOG_SILENT_REGRESSION'),
     'Saved log must contain the entry');
-console.log('v0.9100 main-window UI and silent Save Log checks passed');
+console.log('v0.9101 main-window UI and silent Save Log checks passed');
