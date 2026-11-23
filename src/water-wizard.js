@@ -5921,8 +5921,17 @@ function waterfallPlanCandidate(candidate){
                 // remaining exposure. Favor downstream placement on ties.
                 var score=faceRisk*100+poolRisk;
                 var bestScore=bestFaceRisk*100+bestPoolRisk;
-                var later=alternate.rows.filter(function(r){return r.type==='drop';})[0].index>
-                    result.rows.filter(function(r){return r.type==='drop';})[0].index;
+                var candidateFaces=alternate.rows.filter(function(r){return r.type==='drop';});
+                var currentFaces=result.rows.filter(function(r){return r.type==='drop';});
+                var later=candidateFaces[0].index>currentFaces[0].index;
+                // With only two drops, avoid pushing both falls toward the
+                // downstream end of a long river just because several faces
+                // have identical bank exposure. Prefer the first safe face
+                // closer to the upper mouth, then a longer intermediate pool.
+                // The three/four-drop tie-breaking policy is unchanged.
+                if(n===2)later=candidateFaces[0].index<currentFaces[0].index||
+                    (candidateFaces[0].index===currentFaces[0].index&&
+                     candidateFaces[1].index>currentFaces[1].index);
                 if(score<bestScore-0.01||(Math.abs(score-bestScore)<0.01&&later)){
                     result=alternate;bestFaceRisk=faceRisk;bestPoolRisk=poolRisk;
                 }
