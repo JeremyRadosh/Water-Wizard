@@ -7,8 +7,8 @@ Keep Water Wizard's accepted code reliable while allowing rapid, isolated develo
 ## BRANCH — Branch management
 
 - **BRANCH-01.01:** Maintain one permanent branch, `main`, as the latest version explicitly accepted by the project owner after in-game OpenRCT2 testing.
-- **BRANCH-01.02:** Create temporary branches from `main` for feature development, bug fixes, and experiments; use descriptive names such as `feature/waterfall-churn` and `fix/lake-joins`.
-- **BRANCH-01.03:** Do not maintain permanent `prod`, `test`, `dev`, or `release` branches.
+- **BRANCH-01.02:** Maintain `experimental` for iterative test builds and `develop` for owner-verified development work. Use descriptive short-lived branches for isolated changes as appropriate. Promote tested work from `experimental` to `develop`; promote explicitly approved releases from `develop` to `main`.
+- **BRANCH-01.03:** The three standing branches are `experimental`, `develop` and `main`; do not create redundant `prod`, `test`, `dev` or `release` branches.
 - **BRANCH-01.04:** Keep experimental or unaccepted plugin changes off `main`.
 - **BRANCH-01.05:** Delete temporary branches after their changes are accepted and merged; preserve commit and pull-request history.
 
@@ -29,6 +29,7 @@ Keep Water Wizard's accepted code reliable while allowing rapid, isolated develo
 - **BRANCH-03.03:** Allow multiple experimental/test builds from one temporary branch without tagging or promoting them as accepted releases.
 - **BRANCH-03.04:** Retain prior accepted tags and the designated known-good rollback for recovery.
 - **BRANCH-03.05:** Never infer that a version is accepted solely because it has passed automated tests or has been packaged.
+- **BRANCH-03.06:** Every pull request merging into `main` must update both root `README.md` and `CHANGELOG.md` before merge. Document the verified version, release scope, acceptance evidence, and any limitations. A dedicated GitHub Actions gate checks that both documents changed; it does not invent release notes or update them after the merge.
 
 ## ENFORCEMENT — GitHub configuration
 
@@ -36,16 +37,17 @@ Keep Water Wizard's accepted code reliable while allowing rapid, isolated develo
 - **BRANCH-04.02:** Disable automatic merge for plugin changes; human acceptance remains a separate project decision.
 - **BRANCH-04.03:** Do not claim repository settings enforce this policy until those settings have been configured and verified.
 - **BRANCH-04.04:** Where GitHub cannot technically require the owner's in-game sign-off, record that sign-off explicitly in the pull request before merging.
+- **BRANCH-04.05:** The `Main promotion documentation` GitHub Actions check runs automatically on PRs targeting `main`. The check only becomes a hard merge gate when branch protection/rulesets require its `verify-main-docs` result. Do not claim branch protection has been enabled without verification.
 
 ## Standard workflow
 
-- **BRANCH-05.01:** Branch from accepted `main`.
-- **BRANCH-05.02:** Develop and iterate on the temporary branch.
-- **BRANCH-05.03:** Run offline tests and capture results.
-- **BRANCH-05.04:** Supply the test build for OpenRCT2 review, as applicable.
-- **BRANCH-05.05:** Obtain explicit acceptance, then merge into `main`.
-- **BRANCH-05.06:** Tag and package the accepted release.
-- **BRANCH-05.07:** Delete the merged temporary branch.
+- **BRANCH-05.01:** Develop on `experimental` or a short-lived work branch.
+- **BRANCH-05.02:** Run offline tests, supply test builds as applicable, and record results.
+- **BRANCH-05.03:** Obtain in-game acceptance for relevant changes, then promote into `develop` through a PR.
+- **BRANCH-05.04:** When preparing a stable release, open a PR from `develop` to `main`.
+- **BRANCH-05.05:** Update `README.md` and `CHANGELOG.md` **in the PR before merging**; pass applicable tests and the main-promotion documentation check.
+- **BRANCH-05.06:** Obtain explicit owner acceptance, then merge into `main` and tag/package the approved release.
+- **BRANCH-05.07:** Clean up merged temporary branches when appropriate; do not delete permanent `experimental` or `develop` branches.
 
 ## Current-state note
 
