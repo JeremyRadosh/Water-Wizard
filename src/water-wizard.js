@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9111 (align numeric stepper columns).
+// Water Wizard — experimental v0.9112 (reorganize river options and shared aligned totals).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9111";
+var PLUGIN_VERSION = "0.9112";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // Shared concurrency guard for integrated waterfall construction.
 var waterfallBuildBusy = false;
@@ -12282,10 +12282,9 @@ function refreshWindow() {
         generateButton.isDisabled=riverPoints.length<2;
     }
     var totalWidthLabel = win.findWidget("totalWidthLabel");
-    if(totalWidthLabel)totalWidthLabel.text="Total River Width: "+getCalculatedTotalWidth()+" tiles";
+    if(totalWidthLabel)totalWidthLabel.text=getCalculatedTotalWidth()+" tiles";
     var landscapeLabel=win.findWidget("landscapingTotalLabel");
-    if(landscapeLabel)landscapeLabel.text="Total Landscaping Edge: "+
-        getCalculatedTotalLandscapingWidth()+" tiles";
+    if(landscapeLabel)landscapeLabel.text=getCalculatedTotalLandscapingWidth()+" tiles";
     refreshNumericOption(win,"riverWidth");
     refreshNumericOption(win,"riverDepth");
     refreshNumericOption(win,"waterLevel");
@@ -14466,44 +14465,45 @@ function openMainWindow() {
                 text: "Info", isPressed: activeTab === "info", onClick: function () { switchTab("info"); } }
         ].concat(activeTab === "river" ? [
             { type:"groupbox",x:16,y:65,width:358,height:305,text:"Options" },
-            // Bordered and centred, matching the waterfall drop-count readout.
-            { type:"groupbox",x:27,y:78,width:336,height:32,text:"" },
-            { type:"label",name:"totalWidthLabel",x:33,y:87,width:324,height:16,
-                textAlign:"centred",text:"Total River Width: "+getCalculatedTotalWidth()+" tiles" },
-            { type:"groupbox",x:27,y:113,width:336,height:30,text:"" },
-            { type:"label",name:"landscapingTotalLabel",x:33,y:121,width:324,height:16,
-                textAlign:"centred",text:"Total Landscaping Edge: "+
-                    getCalculatedTotalLandscapingWidth()+" tiles" },
-            // Scenery Manager-style steppers. Readouts are labels, not editable inputs.
-            // Width/depth retain their existing discrete choices; water and landscaping
-            // retain their existing bounds. Buttons cannot step outside those choices.
-            ...numericStepperWidgets("riverWidth", "Riverbed Width:", 24, 147, 120, 70,
+            // Three river controls in the left column; landscaping on the right.
+            ...numericStepperWidgets("riverWidth", "Riverbed Width:", 35, 87, 120, 70,
                 riverWidth, [1,2,3,4,5,6,8,10], function(v){
                     riverWidth=v;riverHighlightCache=null;invalidateRiverAnalysis();
                     refreshPathPreview();refreshWindow();
                 }),
-            ...numericStepperWidgets("riverDepth", "River Depth:", 204, 147, 291, 73,
+            ...numericStepperWidgets("riverDepth", "River Depth:", 35, 112, 120, 70,
                 riverDepth, [1,2,3,4,5,6,8], function(v){
                     riverDepth=v;if(waterLevel>riverDepth)waterLevel=riverDepth;
                     riverHighlightCache=null;invalidateRiverAnalysis();
                     refreshPathPreview();refreshWindow();
                 }),
-            ...numericStepperWidgets("waterLevel", "Water Level:", 24, 172, 120, 70,
+            ...numericStepperWidgets("waterLevel", "Water Level:", 35, 137, 120, 70,
                 waterLevel, getWaterLevelNumbers(), function(v){
                     waterLevel=v;refreshWindow();
                 }),
-            { type:"checkbox",name:"waterfallChurnOption",x:204,y:173,width:162,height:18,
-                text:"Add waterfall churn",isChecked:waterfallChurnEnabled,
-                onChange:function(checked){
-                    waterfallChurnEnabled=!!checked;
-                    log("Waterfall churn "+(checked?"enabled":"disabled")+".");
-                } },
-            ...numericStepperWidgets("landscapingWidth", "Landscape Edge:", 24, 198, 120, 70,
+            ...numericStepperWidgets("landscapingWidth", "Landscape Edge:", 204, 87, 291, 73,
                 landscapingWidth, LANDSCAPING_WIDTHS, function(v){
                     landscapingWidth=v;riverHighlightCache=null;riverHighlightKeySet={};
                     riverHighlightCachedStrokes=0;riverHighlightWidthSignature="";
                     refreshPathPreview();refreshWindow();
                 }),
+            { type:"checkbox",name:"waterfallChurnOption",x:204,y:114,width:162,height:18,
+                text:"Add waterfall churn",isChecked:waterfallChurnEnabled,
+                onChange:function(checked){
+                    waterfallChurnEnabled=!!checked;
+                    log("Waterfall churn "+(checked?"enabled":"disabled")+".");
+                } },
+            // Shared readout box; right-aligned captions share the same colon
+            // column, and values start at the same x coordinate.
+            { type:"groupbox",x:27,y:169,width:336,height:54,text:"" },
+            { type:"label",x:55,y:180,width:174,height:16,textAlign:"right",
+                text:"Total River Width:" },
+            { type:"label",name:"totalWidthLabel",x:236,y:180,width:112,height:16,
+                text:getCalculatedTotalWidth()+" tiles" },
+            { type:"label",x:55,y:198,width:174,height:16,textAlign:"right",
+                text:"Total Landscaping Edge:" },
+            { type:"label",name:"landscapingTotalLabel",x:236,y:198,width:112,height:16,
+                text:getCalculatedTotalLandscapingWidth()+" tiles" },
             // Both groups are subgroups of Options, with their own
             // interior margins; no subgroup border overlaps its parent.
             { type:"groupbox",x:27,y:232,width:164,height:132,text:"River Bank Type" },
