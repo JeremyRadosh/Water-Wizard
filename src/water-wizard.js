@@ -14445,31 +14445,33 @@ function openMainWindow() {
             // Scenery Manager-style steppers. Readouts are labels, not editable inputs.
             // Width/depth retain their existing discrete choices; water and landscaping
             // retain their existing bounds. Buttons cannot step outside those choices.
-            ].concat(numericStepperWidgets("riverWidth", "Riverbed Width:", 24, 147, 120, 70,
+            ...numericStepperWidgets("riverWidth", "Riverbed Width:", 24, 147, 120, 70,
                 riverWidth, [1,2,3,4,5,6,8,10], function(v){
                     riverWidth=v;riverHighlightCache=null;invalidateRiverAnalysis();
                     refreshPathPreview();refreshWindow();
-                })).concat(numericStepperWidgets("riverDepth", "River Depth:", 204, 147, 291, 73,
+                }),
+            ...numericStepperWidgets("riverDepth", "River Depth:", 204, 147, 291, 73,
                 riverDepth, [1,2,3,4,5,6,8], function(v){
                     riverDepth=v;if(waterLevel>riverDepth)waterLevel=riverDepth;
                     riverHighlightCache=null;invalidateRiverAnalysis();
                     refreshPathPreview();refreshWindow();
-                })).concat(numericStepperWidgets("waterLevel", "Water Level:", 24, 172, 120, 70,
+                }),
+            ...numericStepperWidgets("waterLevel", "Water Level:", 24, 172, 120, 70,
                 waterLevel, getWaterLevelNumbers(), function(v){
                     waterLevel=v;refreshWindow();
-                })).concat([
+                }),
             { type:"checkbox",name:"waterfallChurnOption",x:204,y:173,width:162,height:18,
                 text:"Add waterfall churn",isChecked:waterfallChurnEnabled,
                 onChange:function(checked){
                     waterfallChurnEnabled=!!checked;
                     log("Waterfall churn "+(checked?"enabled":"disabled")+".");
                 } },
-            ]).concat(numericStepperWidgets("landscapingWidth", "Landscaping Edge:", 24, 198, 153, 84,
+            ...numericStepperWidgets("landscapingWidth", "Landscaping Edge:", 24, 198, 153, 84,
                 landscapingWidth, LANDSCAPING_WIDTHS, function(v){
                     landscapingWidth=v;riverHighlightCache=null;riverHighlightKeySet={};
                     riverHighlightCachedStrokes=0;riverHighlightWidthSignature="";
                     refreshPathPreview();refreshWindow();
-                })).concat([
+                }),
             // Both groups are subgroups of Options, with their own
             // interior margins; no subgroup border overlaps its parent.
             { type:"groupbox",x:27,y:232,width:164,height:132,text:"River Bank Type" },
