@@ -19,6 +19,8 @@ jobs:
         run: node tests/harness/sandy_shore_water_join_tests.js
       - name: Forest terrain painting and rocky outcrops
         run: node tests/harness/forest_surface_paint_tests.js
+      - name: Configurable landscaping width, Forest and Sandy halo
+        run: node tests/harness/landscaping_width_tests.js
       - name: Fast opposite-corner bank slope regression
         run: node tests/harness/river_fast_opposite_corners_tests.js
       - name: JavaScript syntax
