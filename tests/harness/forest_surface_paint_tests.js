@@ -2,7 +2,8 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const src=fs.readFileSync('src/water-wizard.js','utf8');
 function segment(a,b){const i=src.indexOf(a),j=src.indexOf(b,i+a.length);assert(i>=0&&j>i,'Missing production anchors '+a);return src.slice(i,j);}
-const code=segment('function riverForestObjectIndexV09102(id){','function generateRiver(');
+const code=segment('function riverLandscapingExtrasV09108(', 'function riverPaintSandyTerrainV09099(')+
+ segment('function riverForestObjectIndexV09102(id){','function generateRiver(');
 function makeWorld(){
  const surfaces={},loaded=[
    {identifier:'rct2.terrain_surface.grass',index:0},
