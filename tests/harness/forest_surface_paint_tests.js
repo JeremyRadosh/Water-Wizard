@@ -30,7 +30,9 @@ assert(!r.error&&!r.skipped,JSON.stringify(r));
 assert.equal(surfaces['3,5'].surfaceStyle,6,'Underwater bed must become dirty grass');
 assert.equal(surfaces['1,6'].surfaceStyle===6||surfaces['1,6'].surfaceStyle===9,true,'First bank ring painted');
 assert.equal(surfaces['1,7'].surfaceStyle===6||surfaces['1,7'].surfaceStyle===9,true,'Second bank ring painted');
-assert.equal(surfaces['1,8'].surfaceStyle,0,'Third bank ring untouched');
+assert.equal(surfaces['1,8'].surfaceStyle,6,'Third bank ring must be grassy dirt only');
+assert.equal(surfaces['20,8'].surfaceStyle,6,'Rock must never enter third ring');
+assert.equal(surfaces['1,9'].surfaceStyle,0,'Fourth bank ring untouched');
 assert.equal(surfaces['60,60'].surfaceStyle,0,'Outside river untouched');
 assert.equal(surfaces['3,4'].surfaceStyle,0,'Unowned surface untouched');
 assert.equal(surfaces['3,5'].waterHeight,16,'Water height preserved');
@@ -72,9 +74,18 @@ const straight=makeWorld(),longBed=[],longBank=[];
 for(let x=1;x<=180;x++){
  straight.put(x,5,16);longBed.push({x,y:5});
  for(let y=6;y<=7;y++){straight.put(x,y);longBank.push({x,y});}
+ straight.put(x,8); // Outside originally constructed bank footprint
+ straight.put(x,9); // Must remain unpainted (fourth ring)
 }
 const regular=straight.ctx.riverPaintForestV09102(longBed,longBank,false);
 assert.equal(regular.tips,0,'Straight shoreline is not a protrusion');
+assert.equal(straight.surfaces['42,8'].surfaceStyle,6,
+ 'Third ring outside bank footprint must be painted grassy dirt');
+assert.equal(straight.surfaces['42,9'].surfaceStyle,0,
+ 'Fourth ring outside bank footprint must retain original style');
+for(let x=1;x<=180;x++)
+ assert.equal(straight.surfaces[x+',8'].surfaceStyle,6,
+  'Entire third ring must be grassy dirt with no rock');
 const formerBudget=Math.floor(longBank.length/28);
 assert(regular.patches>=Math.ceil(formerBudget*1.5),
  'Expected at least 50% more rocky outcrops with ample free shoreline');
@@ -105,4 +116,4 @@ assert.equal([tip.surfaces['38,5'].surfaceStyle,tip.surfaces['42,5'].surfaceStyl
 assert.equal(tip.surfaces['40,4'].surfaceStyle,6,'Water remains grassy');
 assert.equal(tip.surfaces['38,5'].waterHeight,0,'Rock painting does not create water');
 
-console.log('PASS: Forest half-protrusion rock treatment and unchanged random patch density; riverbed + two shore rings, rock outcrops, invariants, idempotence, water joins and option exclusivity');
+console.log('PASS: Forest grass-only third ring, half-protrusion rock treatment, unchanged random density; riverbed + two shore rings, rock outcrops, invariants, idempotence, water joins and option exclusivity');
