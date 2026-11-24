@@ -116,4 +116,47 @@ assert.equal([tip.surfaces['38,5'].surfaceStyle,tip.surfaces['42,5'].surfaceStyl
 assert.equal(tip.surfaces['40,4'].surfaceStyle,6,'Water remains grassy');
 assert.equal(tip.surfaces['38,5'].waterHeight,0,'Rock painting does not create water');
 
-console.log('PASS: Forest grass-only third ring, half-protrusion rock treatment, unchanged random density; riverbed + two shore rings, rock outcrops, invariants, idempotence, water joins and option exclusivity');
+// v0.9106 regression: a narrow or irregular constructed bank must never
+// leave an unpainted middle row between the river and the third ring.
+const narrow=makeWorld(),narrowBed=[],narrowBank=[];
+for(let x=1;x<=40;x++){
+ narrow.put(x,5,16);narrowBed.push({x,y:5});
+ narrow.put(x,6);narrowBank.push({x,y:6});
+ narrow.put(x,7); // Eligible second ring absent from generated bank list.
+ narrow.put(x,8); // Third ring, grass only.
+ narrow.put(x,9); // Fourth ring must be untouched.
+}
+narrow.put(20,8,0,0,false); // Unowned tile must remain unchanged.
+const filled=narrow.ctx.riverPaintForestV09102(narrowBed,narrowBank,false);
+assert(!filled.error&&!filled.skipped,'Narrow bank must paint successfully');
+for(let x=1;x<=40;x++){
+ const ring2=narrow.surfaces[x+',7'];
+ const ring3=narrow.surfaces[x+',8'];
+ assert.equal(ring2.surfaceStyle,6,
+   'Missing middle shoreline row must be filled with grassy dirt at x='+x);
+ assert.equal(ring3.surfaceStyle,x===20?0:6,
+   'Third shoreline row must be grassy dirt except unowned at x='+x);
+ assert.equal(narrow.surfaces[x+',9'].surfaceStyle,0,
+   'Fourth shoreline row must remain untouched at x='+x);
+}
+assert.equal(narrow.surfaces['20,8'].surfaceStyle,0,
+ 'New third-ring collector must not alter unowned tiles');
+assert.equal(narrow.ctx.riverPaintForestV09102(narrowBed,narrowBank,false).painted,0,
+ 'Contiguous three-ring paint must be idempotent');
+// Mid-bank omissions cannot reintroduce a gap when full bank footprint is
+// nonrectangular (e.g., alternating bend or join construction boundaries).
+const uneven=makeWorld(),unevenBed=[],unevenBank=[];
+for(let x=1;x<=30;x++){
+ uneven.put(x,5,16);unevenBed.push({x,y:5});
+ for(let y=6;y<=9;y++)uneven.put(x,y);
+ unevenBank.push({x,y:6});
+ if(x%2===0)unevenBank.push({x,y:7});
+}
+const irregular=uneven.ctx.riverPaintForestV09102(unevenBed,unevenBank,false);
+assert(!irregular.error&&!irregular.skipped);
+for(let x=1;x<=30;x++)for(let y=6;y<=8;y++)
+ assert.notEqual(uneven.surfaces[x+','+y].surfaceStyle,0,
+  'Irregular bank must have uninterrupted terrain color at '+x+','+y);
+for(let x=1;x<=30;x++)assert.equal(uneven.surfaces[x+',9'].surfaceStyle,0);
+
+console.log('PASS: Forest continuous three-ring shoreline, half-protrusion rock treatment, unchanged random density; riverbed + two shore rings, rock outcrops, invariants, idempotence, water joins and option exclusivity');
