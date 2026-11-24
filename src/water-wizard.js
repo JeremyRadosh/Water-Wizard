@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9109 (read-only numeric steppers in River Options).
+// Water Wizard — experimental v0.9110 (live numeric stepper state and readout refresh).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9109";
+var PLUGIN_VERSION = "0.9110";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // Shared concurrency guard for integrated waterfall construction.
 var waterfallBuildBusy = false;
@@ -12286,6 +12286,10 @@ function refreshWindow() {
     var landscapeLabel=win.findWidget("landscapingTotalLabel");
     if(landscapeLabel)landscapeLabel.text="Total Landscaping Edge: "+
         getCalculatedTotalLandscapingWidth()+" tiles";
+    refreshNumericOption(win,"riverWidth");
+    refreshNumericOption(win,"riverDepth");
+    refreshNumericOption(win,"waterLevel");
+    refreshNumericOption(win,"landscapingWidth");
     var landscapePicker=win.findWidget("landscapingWidthDropdown");
     if(landscapePicker)landscapePicker.selectedIndex=
         LANDSCAPING_WIDTHS.indexOf(landscapingWidth);
@@ -14383,6 +14387,34 @@ function generateRiver(overrideTiles, completedCallback, constructionOptions) {
     }else runNextAction();
 }
 
+// Resolve the live value on every click, not the value captured at window creation.
+function numericOptionState(name) {
+    if(name==="riverWidth")return {value:riverWidth,allowed:[1,2,3,4,5,6,8,10]};
+    if(name==="riverDepth")return {value:riverDepth,allowed:[1,2,3,4,5,6,8]};
+    if(name==="waterLevel")return {value:waterLevel,allowed:getWaterLevelNumbers()};
+    if(name==="landscapingWidth")return {value:landscapingWidth,allowed:LANDSCAPING_WIDTHS};
+    return null;
+}
+function stepNumericOption(name,direction,change) {
+    var state=numericOptionState(name);
+    if(!state)return;
+    var index=state.allowed.indexOf(state.value);
+    var target=index+direction;
+    if(index<0||target<0||target>=state.allowed.length)return;
+    change(state.allowed[target]);
+}
+function refreshNumericOption(win,name) {
+    var state=numericOptionState(name);
+    if(!state)return;
+    var index=state.allowed.indexOf(state.value);
+    var value=win.findWidget(name+"Value");
+    var minus=win.findWidget(name+"Minus");
+    var plus=win.findWidget(name+"Plus");
+    if(value)value.text=String(state.value);
+    if(minus)minus.isDisabled=index<=0;
+    if(plus)plus.isDisabled=index<0||index>=state.allowed.length-1;
+}
+
 // Four compact read-only numeric steppers for the River Options panel.
 function getWaterLevelNumbers() {
     var values=[];
@@ -14397,12 +14429,12 @@ function numericStepperWidgets(name, caption, labelX, y, controlX, controlWidth,
     return [
         {type:"label",x:labelX,y:y+4,width:controlX-labelX-2,height:16,text:caption},
         {type:"button",name:name+"Minus",x:controlX,y:y,width:buttonWidth,height:20,
-            text:"-",isDisabled:previous===null,onClick:function(){if(previous!==null)change(previous);}},
+            text:"-",isDisabled:previous===null,onClick:function(){stepNumericOption(name,-1,change);}},
         {type:"label",name:name+"Value",x:controlX+buttonWidth+2,y:y+3,
             width:displayWidth,height:16,textAlign:"centred",text:String(value)},
         {type:"button",name:name+"Plus",x:controlX+controlWidth-buttonWidth,y:y,
             width:buttonWidth,height:20,text:"+",isDisabled:next===null,
-            onClick:function(){if(next!==null)change(next);}}
+            onClick:function(){stepNumericOption(name,1,change);}}
     ];
 }
 
