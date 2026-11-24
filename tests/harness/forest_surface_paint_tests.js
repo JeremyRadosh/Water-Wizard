@@ -11,7 +11,7 @@ function makeWorld(){
  function put(x,y,water=0,style=0,owned=true){
   surfaces[x+','+y]={type:'surface',baseHeight:24,slope:0,waterHeight:water,edgeStyle:3,surfaceStyle:style,hasOwnership:owned};
  }
- const ctx={Number,landscapingOptions:{lushVegetation:true,sandyShore:false},
+ const ctx={Number,landscapingWidth:0,landscapingOptions:{lushVegetation:true,sandyShore:false},
    objectManager:{getAllObjects(type){assert.equal(type,'terrain_surface');return loaded;}},
    network:{mode:'none'},getSurface(x,y){return surfaces[x+','+y]||null;},
    riverIsOwnedSurface(s){return s.hasOwnership;},addDiagnostic(){}};
