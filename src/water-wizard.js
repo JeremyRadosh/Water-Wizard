@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9113 (single numeric column and dropdown options).
+// Water Wizard — experimental v0.9114 (wider side-by-side numeric controls).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9113";
+var PLUGIN_VERSION = "0.9114";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // Shared concurrency guard for integrated waterfall construction.
 var waterfallBuildBusy = false;
@@ -14463,64 +14463,62 @@ function openMainWindow() {
         x: position ? position.x : undefined,
         y: position ? position.y : undefined,
         title: PLUGIN_NAME,
-        width: 390,
+        width: 500,
         height: activeTab === "info" ? 314 : 556,
         colours: [7, 7, 7],
         widgets: [
-            { type: "groupbox", x: 10, y: 52, width: 370,
+            { type: "groupbox", x: 10, y: 52, width: 480,
                 height: activeTab === "river" ? 457 : 201, text: "" },
             { type: "button", x: 18, y: 28, width: 114, height: 24,
                 text: "River", isPressed: activeTab === "river", onClick: function () { switchTab("river"); } },
             { type: "button", x: 139, y: 28, width: 114, height: 24,
                 text: "Info", isPressed: activeTab === "info", onClick: function () { switchTab("info"); } }
         ].concat(activeTab === "river" ? [
-            { type:"groupbox",x:16,y:65,width:358,height:305,text:"Options" },
-            // Single left-hand column for every numeric selector.
-            ...numericStepperWidgets("riverWidth", "Riverbed Width:", 35, 85, 137, 76,
+            { type:"groupbox",x:16,y:65,width:468,height:305,text:"Options" },
+            // Side-by-side numeric controls with room for full captions.
+            ...numericStepperWidgets("riverWidth", "Riverbed Width:", 35, 90, 145, 76,
                 riverWidth, [1,2,3,4,5,6,8,10], function(v){
                     riverWidth=v;riverHighlightCache=null;invalidateRiverAnalysis();
                     refreshPathPreview();refreshWindow();
                 }),
-            ...numericStepperWidgets("riverDepth", "River Depth:", 35, 110, 137, 76,
+            ...numericStepperWidgets("riverDepth", "River Depth:", 35, 115, 145, 76,
                 riverDepth, [1,2,3,4,5,6,8], function(v){
                     riverDepth=v;if(waterLevel>riverDepth)waterLevel=riverDepth;
                     riverHighlightCache=null;invalidateRiverAnalysis();
                     refreshPathPreview();refreshWindow();
                 }),
-            ...numericStepperWidgets("waterLevel", "Water Level:", 35, 135, 137, 76,
+            ...numericStepperWidgets("waterLevel", "Water Level:", 35, 140, 145, 76,
                 waterLevel, getWaterLevelNumbers(), function(v){
                     waterLevel=v;refreshWindow();
                 }),
-            ...numericStepperWidgets("landscapingWidth", "Landscape Edge:", 35, 160, 137, 76,
+            ...numericStepperWidgets("landscapingWidth", "Landscape Edge:", 260, 90, 389, 76,
                 landscapingWidth, LANDSCAPING_WIDTHS, function(v){
                     landscapingWidth=v;riverHighlightCache=null;riverHighlightKeySet={};
                     riverHighlightCachedStrokes=0;riverHighlightWidthSignature="";
                     refreshPathPreview();refreshWindow();
                 }),
-            { type:"checkbox",name:"waterfallChurnOption",x:35,y:189,width:185,height:18,
+            { type:"checkbox",name:"waterfallChurnOption",x:260,y:119,width:205,height:18,
                 text:"Add waterfall churn",isChecked:waterfallChurnEnabled,
                 onChange:function(checked){
                     waterfallChurnEnabled=!!checked;
                     log("Waterfall churn "+(checked?"enabled":"disabled")+".");
                 } },
-            // Aligned total labels and values within one shared rectangle.
-            { type:"groupbox",x:27,y:215,width:336,height:54,text:"" },
-            { type:"label",x:55,y:226,width:174,height:16,textAlign:"right",
+            { type:"groupbox",x:27,y:175,width:446,height:54,text:"" },
+            { type:"label",x:105,y:186,width:174,height:16,textAlign:"right",
                 text:"Total River Width:" },
-            { type:"label",name:"totalWidthLabel",x:236,y:226,width:112,height:16,
+            { type:"label",name:"totalWidthLabel",x:286,y:186,width:112,height:16,
                 text:getCalculatedTotalWidth()+" tiles" },
-            { type:"label",x:55,y:244,width:174,height:16,textAlign:"right",
+            { type:"label",x:105,y:204,width:174,height:16,textAlign:"right",
                 text:"Total Landscaping Edge:" },
-            { type:"label",name:"landscapingTotalLabel",x:236,y:244,width:112,height:16,
+            { type:"label",name:"landscapingTotalLabel",x:286,y:204,width:112,height:16,
                 text:getCalculatedTotalLandscapingWidth()+" tiles" },
-            // Both categories are single-select; keep the same option keys.
-            { type:"groupbox",x:27,y:279,width:164,height:76,text:"River Bank Type" },
-            { type:"dropdown",name:"riverBankTypeDropdown",x:35,y:304,width:148,height:22,
+            { type:"groupbox",x:27,y:240,width:215,height:115,text:"River Bank Type" },
+            { type:"dropdown",name:"riverBankTypeDropdown",x:35,y:268,width:199,height:22,
                 items:["Gentle Slope","Riverwalk","Cliffs","Beach"],
                 selectedIndex:BANK_TYPES.indexOf(selectedBankType),
                 onChange:function(i){if(i>=0&&i<BANK_TYPES.length)selectBankType(BANK_TYPES[i]);} },
-            { type:"groupbox",x:199,y:279,width:164,height:76,text:"Landscaping" },
-            { type:"dropdown",name:"landscapingTypeDropdown",x:207,y:304,width:148,height:22,
+            { type:"groupbox",x:250,y:240,width:223,height:115,text:"Landscaping" },
+            { type:"dropdown",name:"landscapingTypeDropdown",x:258,y:268,width:207,height:22,
                 items:["None","Forest","Rocky Shore","Pathways and Walls","Tropical Beach","Cliffs"],
                 selectedIndex:getLandscapingDropdownIndex(),
                 onChange:function(i){
@@ -14528,19 +14526,19 @@ function openMainWindow() {
                     if(i>=0&&i<options.length)setLandscapingOption(options[i],true);
                 } },
 
-            { type:"groupbox",x:16,y:383,width:358,height:87,text:"Create Waterway" },
-            { type:"button",x:24,y:403,width:175,height:20,text:"Select River Path",onClick:startDrawingTool },
-            { type:"button",x:205,y:403,width:76,height:20,text:"Undo Last",onClick:undoPoint },
-            { type:"button",x:287,y:403,width:77,height:20,text:"Clear All",onClick:clearPath },
-            { type:"button",name:"generateButton",x:24,y:431,width:340,height:23,
+            { type:"groupbox",x:16,y:383,width:468,height:87,text:"Create Waterway" },
+            { type:"button",x:24,y:403,width:220,height:20,text:"Select River Path",onClick:startDrawingTool },
+            { type:"button",x:251,y:403,width:102,height:20,text:"Undo Last",onClick:undoPoint },
+            { type:"button",x:360,y:403,width:114,height:20,text:"Clear All",onClick:clearPath },
+            { type:"button",name:"generateButton",x:24,y:431,width:450,height:23,
                 text:"Build River",isDisabled:riverPoints.length<2,
                 onClick:riverBuildWithFeedback },
 
             // Diagnostic/test controls sit at the bottom, immediately
             // above Save Settings, outside the construction group.
-            { type:"button",x:24,y:483,width:108,height:21,text:"Save Test Data",onClick:saveRiverTestSelection },
-            { type:"button",x:140,y:483,width:108,height:21,text:"Load Test Data",onClick:showLoadRiverTestData },
-            { type:"button",x:256,y:483,width:108,height:21,text:"Save Log",onClick:riverSaveLogSnapshot }
+            { type:"button",x:24,y:483,width:142,height:21,text:"Save Test Data",onClick:saveRiverTestSelection },
+            { type:"button",x:179,y:483,width:142,height:21,text:"Load Test Data",onClick:showLoadRiverTestData },
+            { type:"button",x:334,y:483,width:140,height:21,text:"Save Log",onClick:riverSaveLogSnapshot }
             ] : [
 
             { type: "groupbox", x: 16, y: 66, width: 358, height: 76, text: "Plugin Information" },
