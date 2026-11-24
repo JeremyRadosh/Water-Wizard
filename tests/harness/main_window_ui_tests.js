@@ -42,6 +42,42 @@ assert.equal(total.textAlign,'centred');
 const border=river.widgets.find(w=>w.type==='groupbox'&&w.text===''&&w.x===27);
 assert(border&&border.y<total.y&&border.y+border.height>=total.y+total.height,
     'Total width is displayed first inside its own rectangle');
+assert(total.y-border.y>=8&&border.y+border.height-(total.y+total.height)>=6,
+ 'Total River Width readout needs breathing room inside its border');
+const landscapeTotal=river.widgets.find(w=>w.name==='landscapingTotalLabel');
+assert(landscapeTotal&&landscapeTotal.text==='Total Landscaping Edge: 14 tiles',
+ 'Default 3-tile landscaping halo adds six tiles to 8-tile river width');
+assert.equal(landscapeTotal.textAlign,'centred');
+const landscapeFrame=river.widgets.find(w=>w.type==='groupbox'&&w.text===''&&
+ w.x===27&&w.y<landscapeTotal.y&&w.y+w.height>landscapeTotal.y);
+assert(landscapeFrame,'Landscaping Total should have its own centered border');
+const widthPicker=river.widgets.find(w=>w.name==='landscapingWidthDropdown');
+assert(widthPicker&&widthPicker.type==='dropdown',
+ 'Landscaping Edge must be a working width dropdown');
+assert.equal(widthPicker.selectedIndex,3);
+assert.deepEqual(widthPicker.items.slice(0,5),['0 tiles','1 tiles','2 tiles','3 tiles','4 tiles']);
+assert(widthPicker.x>0&&widthPicker.y<get('River Bank Type')[0].y,
+ 'Landscaping Edge selector belongs above the nested bank/landscaping controls');
+const changed=new Function('ui','registerPlugin',src+
+ '\\nvar layouts=[];var oldBuild=buildRiverTileList;'+
+ 'buildRiverTileList=function(w){layouts.push(w);return [{x:12,y:12}]};'+
+ 'riverPoints=[{x:12,y:12},{x:13,y:12}];riverStrokeStarts=[0];'+
+ 'landscapingWidth=3;ensureRiverHighlightCache();'+
+ 'var picker=ui._configs[0].widgets.find(function(w){return w.name==="landscapingWidthDropdown";});'+
+ 'picker.onChange(6);'+
+ 'return {structural:getCalculatedTotalWidth(),landscaping:getCalculatedTotalLandscapingWidth(),'+
+ 'selected:landscapingWidth,layouts:layouts,cache:riverHighlightWidthSignature};'
+)({
+ _configs:[river],getWindow:()=>null,tileSelection:{range:null,tiles:[]},
+ openWindow(){}
+},()=>{});
+assert.equal(changed.structural,8,'Decorative width must not change construction width');
+assert.equal(changed.landscaping,20,'Changing halo to six adds 12 to structural width');
+assert.equal(changed.selected,6,'Dropdown must update selected landscaping width');
+assert.deepEqual(changed.layouts,[14,20],
+ 'Highlight must be recomputed at the selected total landscaping width');
+assert.equal(changed.cache,'4/2/6','Cache must track the selected halo width');
+
 const options=get('Options')[0];
 assert(options.y<total.y && total.y<get('Riverbed Width:')[0].y);
 assert(get('Create Waterway')[0].y>options.y+options.height);
