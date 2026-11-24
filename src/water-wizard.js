@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9106 (continuous Forest paint across all three shoreline rings).
+// Water Wizard — experimental v0.9107 (nested Options groups and single-select Landscaping UI).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9106";
+var PLUGIN_VERSION = "0.9107";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // Shared concurrency guard for integrated waterfall construction.
 var waterfallBuildBusy = false;
@@ -78,8 +78,17 @@ function loadUserSettings(){
         if(p.landscapingOptions&&typeof p.landscapingOptions==="object"){
             for(var k in landscapingOptions)if(Object.prototype.hasOwnProperty.call(landscapingOptions,k)&&
                 typeof p.landscapingOptions[k]==="boolean")landscapingOptions[k]=p.landscapingOptions[k];
+            // Older saved preferences could contain multiple checked boxes.
+            // Keep one choice, preferring Forest or Sandy Shore when both
+            // were previously enabled, rather than silently enabling more.
+            var persistedChoice="";
+            var preferenceOrder=["lushVegetation","sandyShore","rockyShore","pathwaysWalls","cliffs"];
+            for(var pc=0;pc<preferenceOrder.length;pc++){
+                if(landscapingOptions[preferenceOrder[pc]]){persistedChoice=preferenceOrder[pc];break;}
+            }
+            for(k in landscapingOptions)if(Object.prototype.hasOwnProperty.call(landscapingOptions,k))
+                landscapingOptions[k]=(k===persistedChoice);
         }
-        if(landscapingOptions.lushVegetation)landscapingOptions.sandyShore=false;
         log("USER SETTINGS LOADED: width="+riverWidth+", depth="+riverDepth+", water level="+waterLevel);
     }catch(e){addDiagnostic("Saved settings could not be loaded; defaults retained: "+String(e),true);}
 }
@@ -12250,6 +12259,7 @@ function refreshWindow() {
     var riverwalkOption = win.findWidget("riverwalkOption");
     var bankCliffsOption = win.findWidget("bankCliffsOption");
     var beachOption = win.findWidget("beachOption");
+    var landscapingNoneOption = win.findWidget("landscapingNoneOption");
     var lushVegetationOption = win.findWidget("lushVegetationOption");
     var rockyShoreOption = win.findWidget("rockyShoreOption");
     var pathwaysWallsOption = win.findWidget("pathwaysWallsOption");
@@ -12275,6 +12285,8 @@ function refreshWindow() {
     if (riverwalkOption) riverwalkOption.isChecked = selectedBankType === "riverwalk";
     if (bankCliffsOption) bankCliffsOption.isChecked = selectedBankType === "cliffs";
     if (beachOption) beachOption.isChecked = selectedBankType === "beach";
+    if (landscapingNoneOption) landscapingNoneOption.isChecked =
+        !Object.keys(landscapingOptions).some(function(k){return landscapingOptions[k];});
     if (lushVegetationOption) lushVegetationOption.isChecked = landscapingOptions.lushVegetation;
     if (rockyShoreOption) rockyShoreOption.isChecked = landscapingOptions.rockyShore;
     if (pathwaysWallsOption) pathwaysWallsOption.isChecked = landscapingOptions.pathwaysWalls;
@@ -12393,10 +12405,14 @@ function selectBankType(bankType) {
 }
 
 function setLandscapingOption(optionName, isChecked) {
-    landscapingOptions[optionName] = !!isChecked;
-    // Forest and Sandy Shore are alternate terrain painting styles.
-    if(isChecked&&optionName==='lushVegetation')landscapingOptions.sandyShore=false;
-    if(isChecked&&optionName==='sandyShore')landscapingOptions.lushVegetation=false;
+    // OpenRCT2 scripting exposes native checkboxes, not radio widgets.
+    // Keep their familiar appearance but enforce radio-button semantics:
+    // exactly one selection, including explicit "None" to disable painting.
+    var selected=optionName==="none"?"":optionName;
+    if(selected&&!Object.prototype.hasOwnProperty.call(landscapingOptions,selected))return;
+    if(!isChecked){refreshWindow();return;} // Cannot uncheck a radio choice.
+    for(var k in landscapingOptions)if(Object.prototype.hasOwnProperty.call(landscapingOptions,k))
+        landscapingOptions[k]=(k===selected);
     refreshWindow();
 }
 
@@ -14324,17 +14340,17 @@ function openMainWindow() {
         y: position ? position.y : undefined,
         title: PLUGIN_NAME,
         width: 390,
-        height: activeTab === "info" ? 314 : 396,
+        height: activeTab === "info" ? 314 : 480,
         colours: [7, 7, 7],
         widgets: [
             { type: "groupbox", x: 10, y: 52, width: 370,
-                height: activeTab === "river" ? 304 : 201, text: "" },
+                height: activeTab === "river" ? 417 : 201, text: "" },
             { type: "button", x: 18, y: 28, width: 114, height: 24,
                 text: "River", isPressed: activeTab === "river", onClick: function () { switchTab("river"); } },
             { type: "button", x: 139, y: 28, width: 114, height: 24,
                 text: "Info", isPressed: activeTab === "info", onClick: function () { switchTab("info"); } }
         ].concat(activeTab === "river" ? [
-            { type:"groupbox",x:16,y:65,width:358,height:90,text:"Options" },
+            { type:"groupbox",x:16,y:65,width:358,height:235,text:"Options" },
             // Bordered and centred, matching the waterfall drop-count readout.
             { type:"groupbox",x:27,y:77,width:336,height:24,text:"" },
             { type:"label",name:"totalWidthLabel",x:33,y:82,width:324,height:16,
@@ -14360,46 +14376,55 @@ function openMainWindow() {
                     log("Waterfall churn "+(checked?"enabled":"disabled")+".");
                 } },
 
-            { type:"groupbox",x:16,y:159,width:358,height:88,text:"Create Waterway" },
-            { type:"button",x:24,y:177,width:175,height:20,text:"Select River Path",onClick:startDrawingTool },
-            { type:"button",x:205,y:177,width:76,height:20,text:"Undo Last",onClick:undoPoint },
-            { type:"button",x:287,y:177,width:77,height:20,text:"Clear All",onClick:clearPath },
-            { type:"button",name:"generateButton",x:24,y:200,width:340,height:20,
-                text:"Build River",isDisabled:riverPoints.length<2,
-                onClick:riverBuildWithFeedback },
-            { type:"button",x:24,y:223,width:108,height:21,text:"Save Test Data",onClick:saveRiverTestSelection },
-            { type:"button",x:140,y:223,width:108,height:21,text:"Load Test Data",onClick:showLoadRiverTestData },
-            { type:"button",x:256,y:223,width:108,height:21,text:"Save Log",onClick:riverSaveLogSnapshot },
-
-            { type:"groupbox",x:16,y:252,width:175,height:101,text:"River Bank Type" },
-            { type:"checkbox",name:"gentleSlopeOption",x:24,y:268,width:161,height:16,
+            // Both groups are subgroups of Options, with their own
+            // interior margins; no subgroup border overlaps its parent.
+            { type:"groupbox",x:27,y:154,width:164,height:132,text:"River Bank Type" },
+            { type:"checkbox",name:"gentleSlopeOption",x:35,y:171,width:150,height:16,
                 text:"Gentle Slope",isChecked:selectedBankType==="gentle_slope",
                 onChange:function(c){if(c)selectBankType("gentle_slope");else refreshWindow();} },
-            { type:"checkbox",name:"riverwalkOption",x:24,y:285,width:161,height:16,
+            { type:"checkbox",name:"riverwalkOption",x:35,y:189,width:150,height:16,
                 text:"Riverwalk",isChecked:selectedBankType==="riverwalk",
                 onChange:function(c){if(c)selectBankType("riverwalk");else refreshWindow();} },
-            { type:"checkbox",name:"bankCliffsOption",x:24,y:302,width:161,height:16,
+            { type:"checkbox",name:"bankCliffsOption",x:35,y:207,width:150,height:16,
                 text:"Cliffs",isChecked:selectedBankType==="cliffs",
                 onChange:function(c){if(c)selectBankType("cliffs");else refreshWindow();} },
-            { type:"checkbox",name:"beachOption",x:24,y:319,width:161,height:16,
+            { type:"checkbox",name:"beachOption",x:35,y:225,width:150,height:16,
                 text:"Beach",isChecked:selectedBankType==="beach",
                 onChange:function(c){if(c)selectBankType("beach");else refreshWindow();} },
-            { type:"groupbox",x:199,y:252,width:175,height:101,text:"Landscaping" },
-            { type:"checkbox",name:"lushVegetationOption",x:207,y:268,width:159,height:16,
+
+            { type:"groupbox",x:199,y:154,width:164,height:132,text:"Landscaping" },
+            { type:"checkbox",name:"landscapingNoneOption",x:207,y:169,width:148,height:16,
+                text:"None",isChecked:!Object.keys(landscapingOptions).some(function(k){return landscapingOptions[k];}),
+                onChange:function(c){setLandscapingOption("none",c);} },
+            { type:"checkbox",name:"lushVegetationOption",x:207,y:185,width:148,height:16,
                 text:"Forest",isChecked:landscapingOptions.lushVegetation,
                 onChange:function(c){setLandscapingOption("lushVegetation",c);} },
-            { type:"checkbox",name:"rockyShoreOption",x:207,y:284,width:159,height:16,
+            { type:"checkbox",name:"rockyShoreOption",x:207,y:201,width:148,height:16,
                 text:"Rocky Shore",isChecked:landscapingOptions.rockyShore,
                 onChange:function(c){setLandscapingOption("rockyShore",c);} },
-            { type:"checkbox",name:"pathwaysWallsOption",x:207,y:300,width:159,height:16,
+            { type:"checkbox",name:"pathwaysWallsOption",x:207,y:217,width:148,height:16,
                 text:"Pathways and Walls",isChecked:landscapingOptions.pathwaysWalls,
                 onChange:function(c){setLandscapingOption("pathwaysWalls",c);} },
-            { type:"checkbox",name:"sandyShoreOption",x:207,y:316,width:159,height:16,
+            { type:"checkbox",name:"sandyShoreOption",x:207,y:233,width:148,height:16,
                 text:"Sandy Shore",isChecked:landscapingOptions.sandyShore,
                 onChange:function(c){setLandscapingOption("sandyShore",c);} },
-            { type:"checkbox",name:"cliffsOption",x:207,y:332,width:159,height:16,
+            { type:"checkbox",name:"cliffsOption",x:207,y:249,width:148,height:16,
                 text:"Cliffs",isChecked:landscapingOptions.cliffs,
-                onChange:function(c){setLandscapingOption("cliffs",c);} }
+                onChange:function(c){setLandscapingOption("cliffs",c);} },
+
+            { type:"groupbox",x:16,y:305,width:358,height:87,text:"Create Waterway" },
+            { type:"button",x:24,y:325,width:175,height:20,text:"Select River Path",onClick:startDrawingTool },
+            { type:"button",x:205,y:325,width:76,height:20,text:"Undo Last",onClick:undoPoint },
+            { type:"button",x:287,y:325,width:77,height:20,text:"Clear All",onClick:clearPath },
+            { type:"button",name:"generateButton",x:24,y:353,width:340,height:23,
+                text:"Build River",isDisabled:riverPoints.length<2,
+                onClick:riverBuildWithFeedback },
+
+            // Diagnostic/test controls sit at the bottom, immediately
+            // above Save Settings, outside the construction group.
+            { type:"button",x:24,y:405,width:108,height:21,text:"Save Test Data",onClick:saveRiverTestSelection },
+            { type:"button",x:140,y:405,width:108,height:21,text:"Load Test Data",onClick:showLoadRiverTestData },
+            { type:"button",x:256,y:405,width:108,height:21,text:"Save Log",onClick:riverSaveLogSnapshot }
             ] : [
 
             { type: "groupbox", x: 16, y: 66, width: 358, height: 76, text: "Plugin Information" },
@@ -14407,11 +14432,11 @@ function openMainWindow() {
             { type: "label", x: 20, y: 108, width: 350, height: 22, text: "Version: " + PLUGIN_VERSION },
             { type: "groupbox", x: 16, y: 152, width: 358, height: 94, text: "Release Notes" },
             { type: "label", x: 20, y: 174, width: 350, height: 62,
-                text: "v" + PLUGIN_VERSION + ": Forest fixes an unpainted gap by filling every dry bank tile within three tiles of the water; exterior tiles always remain grass-only.\\nv0.9105: Forest adds a third shoreline ring of Dirt & Grass Clumps with no rock; first two rings retain v0.9104 pattern.\\nv0.9104: Forest paints only half of detected shoreline protrusions with rock; others remain grassy.\\nv0.9103: Forest now prioritizes rock on protruding land tips and adds 50% more rocky patches.\\nv0.9102: Forest landscaping: Dirt & Grass Clumps under water and along the first two shore tiles, with sparse three/five-tile rocky outcrops.\\nv0.9101: Sandy Shore now paints newly constructed river-to-waterway joins (direct, terrace and hybrid), protecting previously wet tiles.\\nv0.9100: Restore fast ordinary river terrain on valid opposite-corner bank slopes without altering terrain geometry.\\nv0.9099: Experimental Sandy Shore checkbox paints constructed riverbed and bank tiles with the loaded Sand texture; disabled by default. No water, slopes or edge styles changed.\\nv0.9098: TC08 two-drop correction: evaluate joint upper/lower falling-face positions instead of just isolated shifts; preserve at least three full pool rows and original river footprint.\nv0.9097: Save Log writes silently to JSON; compact spacing; coordinated multi-drop planning.\nv0.9096: Restores Save Log next to Save/Load Test Data and tightens vertical spacing.\nv0.9095: Water Wizard branding throughout. Compact Options and Create Waterway controls; centered total-width readout. Removed standalone analysis/construction reports and the main-window Status/Diagnostics and log controls. Core construction diagnostics remain in the OpenRCT2 console.\nv0.9094: Repeat TC06 builds recognize fully completed hybrid routes; verified route replay is a safe no-op with a friendly result.\nEarlier: Smooth short dry bank tongues at lower river-to-waterway junctions with a coordinated graded shoreline and no changes to original lake water. Preserves approved multi-drop waterfall pool geometry and the single-drop fix.\nv0.9042: Automatic hybrid construction without the confirmation popup. Restores eight lower-mouth water cells. Hilly-waterfall drop-count planning favors supported banks and protects the single-drop upper approach.\nv0.9030: Physical-corner-aware overlap finishing reconciles prior-river terrain and adjacent dry banks together, with approval for any outside-highlight edits. Corrects the 180-degree diagnostic mismatch and checks true shared-edge orientations before commits. Water levels and cliff waterfall faces remain protected.\nv0.9029: Approved bridge/shoreline edits and independent final audit.\nv0.9028: Same-level overlapping rivers may offer a small, previewed water bridge beyond the selection; explicit user approval required. An approved connected bank-and-riverbed mesh regrades the full junction together; cliff edges protected. Existing water levels and cliff waterfall faces protected.\nv0.9025: Direct wet-to-wet sheer cliffs now create scenery-only waterfall candidates even when no painted slopes exist. Does not alter river terrain, water levels or fast-path behavior.\nv0.9024: Completed river selections clear after building; path/test-case data remains.\nv0.9023: Accelerated ordinary river terrain: validated surface-only sections use direct shared-corner profiles with atomic rollback/fallback. Waterfalls, lake joins and legacy action path unchanged.\nv0.9022: The final waterfall result is displayed briefly in the Working window, then closes automatically. No extra completion dialog or Close button; construction geometry unchanged.\nv0.9021: Cooperative enclosed-terrain preparation with short redraw-friendly slices.\nv0.9020: Working, spillover and waterfall dialogs open beside (not over) the main Builder window, using available screen space; manually moved wizard positions are retained. Terrain/construction unchanged.\nv0.9019: Stable dialog placement: Working, spillover decisions, and waterfall wizard use the main Builder window as their position anchor. Transient child windows can no longer move later status windows to the upper-left; terrain and construction behavior unchanged.\nv0.9018: Construction now acknowledges waterfall build clicks immediately with a Working window, live stage updates, and redraw yields during slope checks and terrain actions; terrain/water/scenery geometry unchanged.\nv0.9017: Shore-anchored waterfalls use even terrain base heights only; matched to the standard 16-Z land grid. Waterline tips stay submerged; original lake levels, waterfall placement, and selected-footprint safeguards preserved.\nv0.9016: Coordinated, strictly guarded final underwater/shoreline corner alignment. Applied after all waterfall lowering; legal slopes only; no worse non-waterfall shared edges; existing lake water and selected footprint preserved.\nv0.9015: Guarded wet waterline-tip repair at waterfall lip; no lake water edits, no dry-bank expansion.\nv0.9014: River joins stop at a narrow actual-lake shoreline lip, not a stale saved waterfall zone. Shore-anchored singular falls use the real lake elevations and require complete source-fed wet connections; downstream crests remain submerged. No changes outside the selected corridor; other waterfall styles preserved. Offline checks pass; OpenRCT2 visual test still required.\nv0.9005: RJTC03 bank batching corner-action fix (confirmed).\nv0.9004: Experimental waterway union.\nv0.9000: Working-status phase updates and timing diagnostics; terrain algorithms unchanged from v0.899.\nv0.899: Experimental bounded coordinated dry shoreline patches; rollback v0.867. Bounded lake-mouth dry shoulder repair: prefiltered 48-tile limit, 1500ms budget, checkpoints and exception isolation; v0.890 fallback. preserve original water and riverbeds.\nv0.889: Diagnostic-only full shoreline and bank topology trace. Terrain identical to v0.887; no v0.888 seam edits.\nv0.887: Narrow mouth blend protecting constructed river and wet lake interiors.\nv0.885: Diagnostic trace of tile (49,64).\nv0.884: Expanded dry-bank shoreline transition with guarded wet/dry mesh solver.\nv0.882: Coordinated lake-mouth patches and shallow dry bank-lip alignment; preserve lake water levels.\nv0.881: Joint lake-bank terrain solver and edge audits.\nv0.878: Blend lake-to-river bank shoulders with paired dry/wet slopes, complete missed painted shoreline tiles; protect existing water levels and waterfall divides.\nv0.867: Plan connected underwater pool terrain across each complete same-water component.\nv0.863: Include enclosed bump cells just outside painted brush in riverbed construction, without extending into open hillsides.\nv0.862: Diagnostic bump trace and post-build audit.\nv0.861: Correct underwater slope orientation for all four neighbor directions; preserve connected-row planning.\nv0.859: Initial isolated middle-tile slope planning.\nv0.858: Mandatory water and conservative underwater seam adjustments.\nv0.853: Routed waterfall wavefronts support locally oriented faces at corners, perpendicular connections and zigzags; riverbanks can stop safely at sloped boundaries.\nv0.853: Preserve raised waterfall-source peninsulas during iterative bump planning; blend newly built underwater waterfall beds with same-level river mouths.\nv0.852: Correct script ownership check to restore river selection highlights.\nv0.851: Named test-load dropdown selection and diagnostic audit.\nv0.850: Post-plan iterative enclosed-bump preflight and ownership filtering for riverbed/banks.\nv0.849: Separates water corridor from outer bank, trims straight plans rather than rejecting edge overshoot; reports skipped-plan reasons.\nv0.848: Hard painted-footprint construction boundary, preflight and diagnostics; no automatic widening. Compact V-shaped slope lips use edge topology.\nv0.847: Full-mouth topology discovery for V/corner/offset connections; every tile-edge drop oriented independently; supplemental painted-path candidate detection; remove number labels.\nv0.846: Preserve full mouth width at bends; reject pinched routed outlets; prefer stable straight planner for aligned mouths.\nv0.843: Named saved test data.\nv0.842: Pool-edge placement refinement.\nv0.841: First drop anchored at upper river mouth; prefer two-tile intermediate pools; persistent waterfall test-case settings with editable overrides.\nv0.840: Source-fed waterfall face validation.\nv0.839: Height-unit audit and correction: 8-Z terrain steps vs. 16-Z water increments; safe waterfall construction preflight; Save Settings at bottom of main window.\nv0.838: Terrain-action height correction and failure lockout.\nv0.831: Accept painted slope components touching an upper and lower river.\nv0.830: On-demand diagnostic log snapshot, paged copy, reduced working-window trace; river geometry unchanged.\nv0.827: Simple persistent construction status and selection-processing notice; River Dimensions above River Creation.\nv0.823: Painted-bed enclosed landform detection and staged preparation progress.\nv0.822: Working status window; report dialogs on demand.\nv0.821: 2D painted riverbed regions; painted bed priority; bank clipping at elevation boundaries; footprint audit retained.\nv0.819: Merge connected same-elevation riverbeds across strokes before bank planning; preserve incremental highlighting and enclosed-landform normalization.\nv0.813: Exclude obstructed abutting edges without terrain edits; 3x3 default; diagnostics layout; clearance prerequisite.\nv0.81: Align intermediate pool footprints with both offset drops.\nv0.79: Verified abutting edges, pool width constraints, lower-drop base extension.\nv0.78: Experimental top-row waterfall scenery shift (-2 height units).\nv0.77: Construction reports, width options, scenery coverage, and UI cleanup.\nv0.76: Guided Waterfall UI, pool-width validation, direct-edge planning, top-anchored scenery.\nv0.73: Analysis-handler checkpoints and exception reporting.\nv0.72: Endpoint detection and Waterfall UI cleanup.\nv0.54\nRiver footprints now stop at sloped terrain instead of rejecting it.\nSloped tiles are excluded from riverbed and bank operations.\nBank expansion stops at slopes and cannot cross to another terrace.\nFlat terrain must still be level within each river area.\nv0.53: Tab layout polish and window-position preservation." }
+                text: "v" + PLUGIN_VERSION + ": Main window: River Bank Type and single-select Landscaping now nested in Options; test/log controls moved above Save Settings.\\nv0.9106: Forest fixes an unpainted gap by filling every dry bank tile within three tiles of the water; exterior tiles always remain grass-only.\\nv0.9105: Forest adds a third shoreline ring of Dirt & Grass Clumps with no rock; first two rings retain v0.9104 pattern.\\nv0.9104: Forest paints only half of detected shoreline protrusions with rock; others remain grassy.\\nv0.9103: Forest now prioritizes rock on protruding land tips and adds 50% more rocky patches.\\nv0.9102: Forest landscaping: Dirt & Grass Clumps under water and along the first two shore tiles, with sparse three/five-tile rocky outcrops.\\nv0.9101: Sandy Shore now paints newly constructed river-to-waterway joins (direct, terrace and hybrid), protecting previously wet tiles.\\nv0.9100: Restore fast ordinary river terrain on valid opposite-corner bank slopes without altering terrain geometry.\\nv0.9099: Experimental Sandy Shore checkbox paints constructed riverbed and bank tiles with the loaded Sand texture; disabled by default. No water, slopes or edge styles changed.\\nv0.9098: TC08 two-drop correction: evaluate joint upper/lower falling-face positions instead of just isolated shifts; preserve at least three full pool rows and original river footprint.\nv0.9097: Save Log writes silently to JSON; compact spacing; coordinated multi-drop planning.\nv0.9096: Restores Save Log next to Save/Load Test Data and tightens vertical spacing.\nv0.9095: Water Wizard branding throughout. Compact Options and Create Waterway controls; centered total-width readout. Removed standalone analysis/construction reports and the main-window Status/Diagnostics and log controls. Core construction diagnostics remain in the OpenRCT2 console.\nv0.9094: Repeat TC06 builds recognize fully completed hybrid routes; verified route replay is a safe no-op with a friendly result.\nEarlier: Smooth short dry bank tongues at lower river-to-waterway junctions with a coordinated graded shoreline and no changes to original lake water. Preserves approved multi-drop waterfall pool geometry and the single-drop fix.\nv0.9042: Automatic hybrid construction without the confirmation popup. Restores eight lower-mouth water cells. Hilly-waterfall drop-count planning favors supported banks and protects the single-drop upper approach.\nv0.9030: Physical-corner-aware overlap finishing reconciles prior-river terrain and adjacent dry banks together, with approval for any outside-highlight edits. Corrects the 180-degree diagnostic mismatch and checks true shared-edge orientations before commits. Water levels and cliff waterfall faces remain protected.\nv0.9029: Approved bridge/shoreline edits and independent final audit.\nv0.9028: Same-level overlapping rivers may offer a small, previewed water bridge beyond the selection; explicit user approval required. An approved connected bank-and-riverbed mesh regrades the full junction together; cliff edges protected. Existing water levels and cliff waterfall faces protected.\nv0.9025: Direct wet-to-wet sheer cliffs now create scenery-only waterfall candidates even when no painted slopes exist. Does not alter river terrain, water levels or fast-path behavior.\nv0.9024: Completed river selections clear after building; path/test-case data remains.\nv0.9023: Accelerated ordinary river terrain: validated surface-only sections use direct shared-corner profiles with atomic rollback/fallback. Waterfalls, lake joins and legacy action path unchanged.\nv0.9022: The final waterfall result is displayed briefly in the Working window, then closes automatically. No extra completion dialog or Close button; construction geometry unchanged.\nv0.9021: Cooperative enclosed-terrain preparation with short redraw-friendly slices.\nv0.9020: Working, spillover and waterfall dialogs open beside (not over) the main Builder window, using available screen space; manually moved wizard positions are retained. Terrain/construction unchanged.\nv0.9019: Stable dialog placement: Working, spillover decisions, and waterfall wizard use the main Builder window as their position anchor. Transient child windows can no longer move later status windows to the upper-left; terrain and construction behavior unchanged.\nv0.9018: Construction now acknowledges waterfall build clicks immediately with a Working window, live stage updates, and redraw yields during slope checks and terrain actions; terrain/water/scenery geometry unchanged.\nv0.9017: Shore-anchored waterfalls use even terrain base heights only; matched to the standard 16-Z land grid. Waterline tips stay submerged; original lake levels, waterfall placement, and selected-footprint safeguards preserved.\nv0.9016: Coordinated, strictly guarded final underwater/shoreline corner alignment. Applied after all waterfall lowering; legal slopes only; no worse non-waterfall shared edges; existing lake water and selected footprint preserved.\nv0.9015: Guarded wet waterline-tip repair at waterfall lip; no lake water edits, no dry-bank expansion.\nv0.9014: River joins stop at a narrow actual-lake shoreline lip, not a stale saved waterfall zone. Shore-anchored singular falls use the real lake elevations and require complete source-fed wet connections; downstream crests remain submerged. No changes outside the selected corridor; other waterfall styles preserved. Offline checks pass; OpenRCT2 visual test still required.\nv0.9005: RJTC03 bank batching corner-action fix (confirmed).\nv0.9004: Experimental waterway union.\nv0.9000: Working-status phase updates and timing diagnostics; terrain algorithms unchanged from v0.899.\nv0.899: Experimental bounded coordinated dry shoreline patches; rollback v0.867. Bounded lake-mouth dry shoulder repair: prefiltered 48-tile limit, 1500ms budget, checkpoints and exception isolation; v0.890 fallback. preserve original water and riverbeds.\nv0.889: Diagnostic-only full shoreline and bank topology trace. Terrain identical to v0.887; no v0.888 seam edits.\nv0.887: Narrow mouth blend protecting constructed river and wet lake interiors.\nv0.885: Diagnostic trace of tile (49,64).\nv0.884: Expanded dry-bank shoreline transition with guarded wet/dry mesh solver.\nv0.882: Coordinated lake-mouth patches and shallow dry bank-lip alignment; preserve lake water levels.\nv0.881: Joint lake-bank terrain solver and edge audits.\nv0.878: Blend lake-to-river bank shoulders with paired dry/wet slopes, complete missed painted shoreline tiles; protect existing water levels and waterfall divides.\nv0.867: Plan connected underwater pool terrain across each complete same-water component.\nv0.863: Include enclosed bump cells just outside painted brush in riverbed construction, without extending into open hillsides.\nv0.862: Diagnostic bump trace and post-build audit.\nv0.861: Correct underwater slope orientation for all four neighbor directions; preserve connected-row planning.\nv0.859: Initial isolated middle-tile slope planning.\nv0.858: Mandatory water and conservative underwater seam adjustments.\nv0.853: Routed waterfall wavefronts support locally oriented faces at corners, perpendicular connections and zigzags; riverbanks can stop safely at sloped boundaries.\nv0.853: Preserve raised waterfall-source peninsulas during iterative bump planning; blend newly built underwater waterfall beds with same-level river mouths.\nv0.852: Correct script ownership check to restore river selection highlights.\nv0.851: Named test-load dropdown selection and diagnostic audit.\nv0.850: Post-plan iterative enclosed-bump preflight and ownership filtering for riverbed/banks.\nv0.849: Separates water corridor from outer bank, trims straight plans rather than rejecting edge overshoot; reports skipped-plan reasons.\nv0.848: Hard painted-footprint construction boundary, preflight and diagnostics; no automatic widening. Compact V-shaped slope lips use edge topology.\nv0.847: Full-mouth topology discovery for V/corner/offset connections; every tile-edge drop oriented independently; supplemental painted-path candidate detection; remove number labels.\nv0.846: Preserve full mouth width at bends; reject pinched routed outlets; prefer stable straight planner for aligned mouths.\nv0.843: Named saved test data.\nv0.842: Pool-edge placement refinement.\nv0.841: First drop anchored at upper river mouth; prefer two-tile intermediate pools; persistent waterfall test-case settings with editable overrides.\nv0.840: Source-fed waterfall face validation.\nv0.839: Height-unit audit and correction: 8-Z terrain steps vs. 16-Z water increments; safe waterfall construction preflight; Save Settings at bottom of main window.\nv0.838: Terrain-action height correction and failure lockout.\nv0.831: Accept painted slope components touching an upper and lower river.\nv0.830: On-demand diagnostic log snapshot, paged copy, reduced working-window trace; river geometry unchanged.\nv0.827: Simple persistent construction status and selection-processing notice; River Dimensions above River Creation.\nv0.823: Painted-bed enclosed landform detection and staged preparation progress.\nv0.822: Working status window; report dialogs on demand.\nv0.821: 2D painted riverbed regions; painted bed priority; bank clipping at elevation boundaries; footprint audit retained.\nv0.819: Merge connected same-elevation riverbeds across strokes before bank planning; preserve incremental highlighting and enclosed-landform normalization.\nv0.813: Exclude obstructed abutting edges without terrain edits; 3x3 default; diagnostics layout; clearance prerequisite.\nv0.81: Align intermediate pool footprints with both offset drops.\nv0.79: Verified abutting edges, pool width constraints, lower-drop base extension.\nv0.78: Experimental top-row waterfall scenery shift (-2 height units).\nv0.77: Construction reports, width options, scenery coverage, and UI cleanup.\nv0.76: Guided Waterfall UI, pool-width validation, direct-edge planning, top-anchored scenery.\nv0.73: Analysis-handler checkpoints and exception reporting.\nv0.72: Endpoint detection and Waterfall UI cleanup.\nv0.54\nRiver footprints now stop at sloped terrain instead of rejecting it.\nSloped tiles are excluded from riverbed and bank operations.\nBank expansion stops at slopes and cannot cross to another terrace.\nFlat terrain must still be level within each river area.\nv0.53: Tab layout polish and window-position preservation." }
         
             ]).concat([
                 {type:"button",name:"saveUserSettingsButton",x:123,
-                    y:activeTab==="river"?359:274,
+                    y:activeTab==="river"?436:274,
                     width:144,height:27,text:"Save Settings",onClick:saveUserSettings}
             ]),
 
