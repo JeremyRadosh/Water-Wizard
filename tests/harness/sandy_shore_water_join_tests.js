@@ -8,7 +8,7 @@ const surfaces={};
 function put(x,y,style,water,owned=true){surfaces[x+','+y]={type:'surface',surfaceStyle:style,edgeStyle:4,slope:0,baseHeight:10,waterHeight:water,hasOwnership:owned}}
 put(1,1,0,0);put(2,1,0,16);put(3,1,0,0);put(4,1,0,16);put(8,8,0,0);put(6,6,0,0,false);
 const warnings=[];
-const state={landscapingOptions:{sandyShore:true},network:{mode:'none'},
+const state={landscapingWidth:0,landscapingOptions:{sandyShore:true},network:{mode:'none'},
  objectManager:{getAllObjects(){return [{identifier:'rct2.terrain_surface.sand',name:'Sand',index:7}]}},
  getSurface(x,y){return surfaces[x+','+y]||null;},
  riverIsOwnedSurface(s){return !!s.hasOwnership;},
