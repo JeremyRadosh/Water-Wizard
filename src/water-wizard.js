@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9112 (reorganize river options and shared aligned totals).
+// Water Wizard — experimental v0.9113 (single numeric column and dropdown options).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9112";
+var PLUGIN_VERSION = "0.9113";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // Shared concurrency guard for integrated waterfall construction.
 var waterfallBuildBusy = false;
@@ -12264,6 +12264,10 @@ function refreshWindow() {
     if (!win) return;
 
     var generateButton = win.findWidget("generateButton");
+    var bankPicker=win.findWidget("riverBankTypeDropdown");
+    if(bankPicker)bankPicker.selectedIndex=BANK_TYPES.indexOf(selectedBankType);
+    var landscapingPicker=win.findWidget("landscapingTypeDropdown");
+    if(landscapingPicker)landscapingPicker.selectedIndex=getLandscapingDropdownIndex();
     var gentleSlopeOption = win.findWidget("gentleSlopeOption");
     var riverwalkOption = win.findWidget("riverwalkOption");
     var bankCliffsOption = win.findWidget("bankCliffsOption");
@@ -12420,6 +12424,12 @@ function selectBankType(bankType) {
     if (BANK_TYPES.indexOf(bankType) === -1) return;
     selectedBankType = bankType;
     refreshWindow();
+}
+
+function getLandscapingDropdownIndex() {
+    var choices=["lushVegetation","rockyShore","pathwaysWalls","sandyShore","cliffs"];
+    for(var i=0;i<choices.length;i++)if(landscapingOptions[choices[i]])return i+1;
+    return 0;
 }
 
 function setLandscapingOption(optionName, isChecked) {
@@ -14465,80 +14475,58 @@ function openMainWindow() {
                 text: "Info", isPressed: activeTab === "info", onClick: function () { switchTab("info"); } }
         ].concat(activeTab === "river" ? [
             { type:"groupbox",x:16,y:65,width:358,height:305,text:"Options" },
-            // Three river controls in the left column; landscaping on the right.
-            ...numericStepperWidgets("riverWidth", "Riverbed Width:", 35, 87, 120, 70,
+            // Single left-hand column for every numeric selector.
+            ...numericStepperWidgets("riverWidth", "Riverbed Width:", 35, 85, 137, 76,
                 riverWidth, [1,2,3,4,5,6,8,10], function(v){
                     riverWidth=v;riverHighlightCache=null;invalidateRiverAnalysis();
                     refreshPathPreview();refreshWindow();
                 }),
-            ...numericStepperWidgets("riverDepth", "River Depth:", 35, 112, 120, 70,
+            ...numericStepperWidgets("riverDepth", "River Depth:", 35, 110, 137, 76,
                 riverDepth, [1,2,3,4,5,6,8], function(v){
                     riverDepth=v;if(waterLevel>riverDepth)waterLevel=riverDepth;
                     riverHighlightCache=null;invalidateRiverAnalysis();
                     refreshPathPreview();refreshWindow();
                 }),
-            ...numericStepperWidgets("waterLevel", "Water Level:", 35, 137, 120, 70,
+            ...numericStepperWidgets("waterLevel", "Water Level:", 35, 135, 137, 76,
                 waterLevel, getWaterLevelNumbers(), function(v){
                     waterLevel=v;refreshWindow();
                 }),
-            ...numericStepperWidgets("landscapingWidth", "Landscape Edge:", 204, 87, 291, 73,
+            ...numericStepperWidgets("landscapingWidth", "Landscape Edge:", 35, 160, 137, 76,
                 landscapingWidth, LANDSCAPING_WIDTHS, function(v){
                     landscapingWidth=v;riverHighlightCache=null;riverHighlightKeySet={};
                     riverHighlightCachedStrokes=0;riverHighlightWidthSignature="";
                     refreshPathPreview();refreshWindow();
                 }),
-            { type:"checkbox",name:"waterfallChurnOption",x:204,y:114,width:162,height:18,
+            { type:"checkbox",name:"waterfallChurnOption",x:35,y:189,width:185,height:18,
                 text:"Add waterfall churn",isChecked:waterfallChurnEnabled,
                 onChange:function(checked){
                     waterfallChurnEnabled=!!checked;
                     log("Waterfall churn "+(checked?"enabled":"disabled")+".");
                 } },
-            // Shared readout box; right-aligned captions share the same colon
-            // column, and values start at the same x coordinate.
-            { type:"groupbox",x:27,y:169,width:336,height:54,text:"" },
-            { type:"label",x:55,y:180,width:174,height:16,textAlign:"right",
+            // Aligned total labels and values within one shared rectangle.
+            { type:"groupbox",x:27,y:215,width:336,height:54,text:"" },
+            { type:"label",x:55,y:226,width:174,height:16,textAlign:"right",
                 text:"Total River Width:" },
-            { type:"label",name:"totalWidthLabel",x:236,y:180,width:112,height:16,
+            { type:"label",name:"totalWidthLabel",x:236,y:226,width:112,height:16,
                 text:getCalculatedTotalWidth()+" tiles" },
-            { type:"label",x:55,y:198,width:174,height:16,textAlign:"right",
+            { type:"label",x:55,y:244,width:174,height:16,textAlign:"right",
                 text:"Total Landscaping Edge:" },
-            { type:"label",name:"landscapingTotalLabel",x:236,y:198,width:112,height:16,
+            { type:"label",name:"landscapingTotalLabel",x:236,y:244,width:112,height:16,
                 text:getCalculatedTotalLandscapingWidth()+" tiles" },
-            // Both groups are subgroups of Options, with their own
-            // interior margins; no subgroup border overlaps its parent.
-            { type:"groupbox",x:27,y:232,width:164,height:132,text:"River Bank Type" },
-            { type:"checkbox",name:"gentleSlopeOption",x:35,y:249,width:150,height:16,
-                text:"Gentle Slope",isChecked:selectedBankType==="gentle_slope",
-                onChange:function(c){if(c)selectBankType("gentle_slope");else refreshWindow();} },
-            { type:"checkbox",name:"riverwalkOption",x:35,y:267,width:150,height:16,
-                text:"Riverwalk",isChecked:selectedBankType==="riverwalk",
-                onChange:function(c){if(c)selectBankType("riverwalk");else refreshWindow();} },
-            { type:"checkbox",name:"bankCliffsOption",x:35,y:285,width:150,height:16,
-                text:"Cliffs",isChecked:selectedBankType==="cliffs",
-                onChange:function(c){if(c)selectBankType("cliffs");else refreshWindow();} },
-            { type:"checkbox",name:"beachOption",x:35,y:303,width:150,height:16,
-                text:"Beach",isChecked:selectedBankType==="beach",
-                onChange:function(c){if(c)selectBankType("beach");else refreshWindow();} },
-
-            { type:"groupbox",x:199,y:232,width:164,height:132,text:"Landscaping" },
-            { type:"checkbox",name:"landscapingNoneOption",x:207,y:247,width:148,height:16,
-                text:"None",isChecked:!Object.keys(landscapingOptions).some(function(k){return landscapingOptions[k];}),
-                onChange:function(c){setLandscapingOption("none",c);} },
-            { type:"checkbox",name:"lushVegetationOption",x:207,y:263,width:148,height:16,
-                text:"Forest",isChecked:landscapingOptions.lushVegetation,
-                onChange:function(c){setLandscapingOption("lushVegetation",c);} },
-            { type:"checkbox",name:"rockyShoreOption",x:207,y:279,width:148,height:16,
-                text:"Rocky Shore",isChecked:landscapingOptions.rockyShore,
-                onChange:function(c){setLandscapingOption("rockyShore",c);} },
-            { type:"checkbox",name:"pathwaysWallsOption",x:207,y:295,width:148,height:16,
-                text:"Pathways and Walls",isChecked:landscapingOptions.pathwaysWalls,
-                onChange:function(c){setLandscapingOption("pathwaysWalls",c);} },
-            { type:"checkbox",name:"sandyShoreOption",x:207,y:311,width:148,height:16,
-                text:"Tropical Beach",isChecked:landscapingOptions.sandyShore,
-                onChange:function(c){setLandscapingOption("sandyShore",c);} },
-            { type:"checkbox",name:"cliffsOption",x:207,y:327,width:148,height:16,
-                text:"Cliffs",isChecked:landscapingOptions.cliffs,
-                onChange:function(c){setLandscapingOption("cliffs",c);} },
+            // Both categories are single-select; keep the same option keys.
+            { type:"groupbox",x:27,y:279,width:164,height:76,text:"River Bank Type" },
+            { type:"dropdown",name:"riverBankTypeDropdown",x:35,y:304,width:148,height:22,
+                items:["Gentle Slope","Riverwalk","Cliffs","Beach"],
+                selectedIndex:BANK_TYPES.indexOf(selectedBankType),
+                onChange:function(i){if(i>=0&&i<BANK_TYPES.length)selectBankType(BANK_TYPES[i]);} },
+            { type:"groupbox",x:199,y:279,width:164,height:76,text:"Landscaping" },
+            { type:"dropdown",name:"landscapingTypeDropdown",x:207,y:304,width:148,height:22,
+                items:["None","Forest","Rocky Shore","Pathways and Walls","Tropical Beach","Cliffs"],
+                selectedIndex:getLandscapingDropdownIndex(),
+                onChange:function(i){
+                    var options=["none","lushVegetation","rockyShore","pathwaysWalls","sandyShore","cliffs"];
+                    if(i>=0&&i<options.length)setLandscapingOption(options[i],true);
+                } },
 
             { type:"groupbox",x:16,y:383,width:358,height:87,text:"Create Waterway" },
             { type:"button",x:24,y:403,width:175,height:20,text:"Select River Path",onClick:startDrawingTool },
