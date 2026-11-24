@@ -12,6 +12,7 @@ make(2,2,0);make(3,2,0,64);make(4,2,0);make(99,99,0);
 const sand={identifier:'rct2.terrain_surface.sand',name:'Sand',index:6};
 const objects=[{identifier:'rct2.terrain_surface.grass',name:'Grass',index:0},sand];
 const sandbox={
+  landscapingWidth:0,
   landscapingOptions:{sandyShore:true},
   objectManager:{getAllObjects(type){assert.equal(type,'terrain_surface');return objects;}},
   getSurface(x,y){return surfaces[x+','+y]||null;},
