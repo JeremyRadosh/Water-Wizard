@@ -14045,10 +14045,10 @@ function riverPaintForestV09102(bedTiles,bankTiles,joinMode){
     var edits=[],grassCount=0;
     for(i=0;i<all.length;i++){
         p=cells[all[i]];
-        if(p.dist>3&&!p.landscapeOuter)continue;
-        // Newly collected inner-gap cells and exterior halo stay grassy;
-        // original eligible first/second ring tiles retain their rock pattern.
-        var style=(p.outerOnly||p.dist===3)?grassIndex:
+        if(p.dist>3&&!p.landscapeOuter&&landscapingWidth===0)continue;
+        // With a selected edge, all structural banks and the added halo are
+        // filled continuously. Only the first two water-facing rings may rock.
+        var style=(p.outerOnly||p.dist>=3)?grassIndex:
             (p.rock?rockIndex:grassIndex);
         if(style===p.old)continue;
         edits.push({x:p.x,y:p.y,old:p.old,style:style});
@@ -14076,7 +14076,7 @@ function riverPaintForestV09102(bedTiles,bankTiles,joinMode){
     }
     for(i=0;i<all.length;i++){
         p=cells[all[i]];
-        if((p.dist<=3||p.landscapeOuter)&&!p.rock)grassCount++;
+        if((p.dist<=3||p.landscapeOuter||landscapingWidth>0)&&!p.rock)grassCount++;
     }
     return {painted:edits.length,grass:grassCount,rock:rockCount,
         patches:patches,tips:tipSeeds.length,tipsSelected:tipQuota,
