@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9110 (live numeric stepper state and readout refresh).
+// Water Wizard — experimental v0.9111 (align numeric stepper columns).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9110";
+var PLUGIN_VERSION = "0.9111";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // Shared concurrency guard for integrated waterfall construction.
 var waterfallBuildBusy = false;
@@ -14498,7 +14498,7 @@ function openMainWindow() {
                     waterfallChurnEnabled=!!checked;
                     log("Waterfall churn "+(checked?"enabled":"disabled")+".");
                 } },
-            ...numericStepperWidgets("landscapingWidth", "Landscaping Edge:", 24, 198, 153, 84,
+            ...numericStepperWidgets("landscapingWidth", "Landscape Edge:", 24, 198, 120, 70,
                 landscapingWidth, LANDSCAPING_WIDTHS, function(v){
                     landscapingWidth=v;riverHighlightCache=null;riverHighlightKeySet={};
                     riverHighlightCachedStrokes=0;riverHighlightWidthSignature="";
