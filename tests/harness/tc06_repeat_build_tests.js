@@ -1,11 +1,11 @@
 // TC06 replay guards — run with Node: node tests/harness/tc06_repeat_build_tests.js
-// Evaluates the actual v0.9104 helper extracted from the plugin source.
+// Evaluates the actual v0.9105 helper extracted from the plugin source.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const src = fs.readFileSync(path.join(__dirname, '../../src/water-wizard.js'), 'utf8');
 assert.doesNotThrow(() => new Function(src));
-assert.match(src, /var PLUGIN_VERSION = "0\.9104"/);
+assert.match(src, /var PLUGIN_VERSION = "0\.9105"/);
 const first = src.indexOf('var rwbCompletedRouteProofV09093=null;');
 const last = src.indexOf('function riverBuildFromWorkflow(precomputedBumps){', first);
 assert(first >= 0 && last > first, 'Replay proof helper must exist');
