@@ -59,7 +59,7 @@ assert.deepEqual(widthPicker.items.slice(0,5),['0 tiles','1 tiles','2 tiles','3 
 assert(widthPicker.x>0&&widthPicker.y<get('River Bank Type')[0].y,
  'Landscaping Edge selector belongs above the nested bank/landscaping controls');
 const changed=new Function('ui','registerPlugin',src+
- '\\nvar layouts=[];var oldBuild=buildRiverTileList;'+
+ '\nvar layouts=[];var oldBuild=buildRiverTileList;'+
  'buildRiverTileList=function(w){layouts.push(w);return [{x:12,y:12}]};'+
  'riverPoints=[{x:12,y:12},{x:13,y:12}];riverStrokeStarts=[0];'+
  'landscapingWidth=3;ensureRiverHighlightCache();'+
