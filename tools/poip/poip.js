@@ -1,4 +1,4 @@
-// POIP — Point of Interest Picker v0.010
+// POIP — Park Object Inventory Probe v0.011
 // Independent scenery catalog for future Water Wizard landscaping recipes.
 var POIP_CLASS="poip-catalog-window", POIP_TOOL="poip-pick-scenery";
 var POIP_KEY="poip.scenery.catalog.v1";
@@ -75,20 +75,24 @@ function poipAdd(){
     poipRefresh();
 }
 function poipExport(){
-    // Storage remains the authoritative catalog; copyable JSON supports review
-    // and sharing with Water Wizard without assuming filesystem permissions.
-    var json=JSON.stringify({schema:1,source:"POIP",entries:poipEntries},null,2);
-    var chunks=[],size=1800;
-    for(var i=0;i<json.length;i+=size)chunks.push(json.slice(i,i+size));
-    var page=0;
-    function show(){
-        var widgets=[{type:"label",x:12,y:35,width:460,height:18,text:"Catalog JSON, part "+(page+1)+" of "+chunks.length},
-            {type:"textbox",x:12,y:58,width:460,height:24,text:chunks[page]}];
-        if(page>0)widgets.push({type:"button",x:12,y:96,width:90,height:24,text:"Previous",onClick:function(){page--;ui.getWindow("poip-export").close();show();}});
-        if(page<chunks.length-1)widgets.push({type:"button",x:110,y:96,width:90,height:24,text:"Next",onClick:function(){page++;ui.getWindow("poip-export").close();show();}});
-        ui.openWindow({classification:"poip-export",title:"POIP Catalog JSON",width:490,height:145,colours:[7,7,7],widgets:widgets});
-    }
-    show();
+    // OpenRCT2 plugin textboxes are single-line; its scripting UI has no
+    // supported multiline editable textbox. Keep the *whole* JSON in one
+    // selectable textbox instead of breaking it into uncopyable pages.
+    // The same catalog remains safely stored in plugin.store.json.
+    var json=JSON.stringify({schema:1,source:"Park Object Inventory Probe",entries:poipEntries},null,2);
+    var old=ui.getWindow("poip-export");if(old)old.close();
+    ui.openWindow({classification:"poip-export",title:"POIP — Export Catalog",
+        width:640,height:195,colours:[7,7,7],widgets:[
+            {type:"label",x:12,y:34,width:612,height:18,
+                text:"Click in the field, press Ctrl+A, then Ctrl+C to copy all JSON."},
+            {type:"textbox",name:"poipExportText",x:12,y:60,width:612,height:24,text:json},
+            {type:"label",x:12,y:98,width:612,height:18,
+                text:"Full catalog is also stored in OpenRCT2/plugin.store.json"},
+            {type:"label",x:12,y:119,width:612,height:18,
+                text:"Storage key: "+POIP_KEY},
+            {type:"label",x:12,y:141,width:612,height:18,
+                text:"Entries: "+poipEntries.length+"  |  JSON characters: "+json.length}
+        ]});
 }
 function poipRefresh(){
     var w=ui.getWindow(POIP_CLASS);if(!w)return;
@@ -100,7 +104,7 @@ function poipOpen(reopen){
     if(old){if(!reopen){old.bringToFront();return;}old.close();}
     var names=poipCandidates.map(function(x){return x.name+" ["+x.type+"] "+x.identifier;});
     var current=poipCandidates[poipSelected];
-    ui.openWindow({classification:POIP_CLASS,title:"POIP — Scenery Catalog",width:490,height:240,colours:[7,7,7],
+    ui.openWindow({classification:POIP_CLASS,title:"Park Object Inventory Probe",width:490,height:240,colours:[7,7,7],
         widgets:[
             {type:"label",x:12,y:30,width:465,height:18,name:"poipStatus",text:poipStatus},
             {type:"button",x:12,y:54,width:140,height:24,text:"Pick Scenery",onClick:poipStartPick},
@@ -117,8 +121,8 @@ function poipOpen(reopen){
             {type:"button",x:245,y:192,width:232,height:24,text:"View / Export Catalog JSON",onClick:poipExport}
         ]});
 }
-registerPlugin({name:"POIP — Scenery Catalog",version:"0.010",authors:["OpenAI"],type:"local",
+registerPlugin({name:"Park Object Inventory Probe",version:"0.011",authors:["OpenAI"],type:"local",
     licence:"MIT",targetApiVersion:114,main:function(){
         if(typeof ui==="undefined")return;
-        poipRead();ui.registerMenuItem("POIP — Scenery Catalog",function(){poipOpen(false);});
+        poipRead();ui.registerMenuItem("Park Object Inventory Probe",function(){poipOpen(false);});
     }});
