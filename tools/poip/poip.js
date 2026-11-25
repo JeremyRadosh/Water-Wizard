@@ -1,8 +1,8 @@
-// POIP — Park Object Inventory Probe v0.011
+// POIP — Park Object Inventory Probe v0.012
 // Independent scenery catalog for future Water Wizard landscaping recipes.
 var POIP_CLASS="poip-catalog-window", POIP_TOOL="poip-pick-scenery";
 var POIP_KEY="poip.scenery.catalog.v1";
-var poipEntries=[], poipCandidates=[], poipSelected=0, poipDescription="", poipStatus="Click Pick Scenery, then click a scenery tile.";
+var poipPage=0, poipEditingKey=null, poipEntries=[], poipCandidates=[], poipSelected=0, poipDescription="", poipStatus="Click Pick Scenery, then click a scenery tile.";
 var poipKinds={small_scenery:"small_scenery",large_scenery:"large_scenery",wall:"wall",footpath_addition:"footpath_addition"};
 function poipRead(){
     try{
@@ -48,7 +48,7 @@ function poipPickAt(coords){
         var key=snapshot.type+"|"+snapshot.identifier+"|"+snapshot.sample.baseHeight+"|"+snapshot.sample.direction;
         if(!seen[key]){seen[key]=true;found.push(snapshot);}
     }
-    poipCandidates=found;poipSelected=0;poipDescription="";
+    poipCandidates=found;poipSelected=0;poipDescription="";poipEditingKey=null;
     poipStatus=found.length?found.length+" scenery object(s) found. Select one and enter a description.":"No identifiable scenery on this tile.";
     poipOpen(true);
 }
@@ -60,38 +60,64 @@ function poipStartPick(){
     }catch(e){poipStatus="Could not start picker: "+String(e);}
     poipRefresh();
 }
+
+function poipFind(key){
+    for(var i=0;i<poipEntries.length;i++)
+        if(poipEntries[i].type+"|"+poipEntries[i].identifier===key)return i;
+    return -1;
+}
 function poipAdd(){
     var candidate=poipCandidates[poipSelected],description=poipDescription.trim();
     if(!candidate){poipStatus="Pick a scenery object first.";poipRefresh();return;}
     if(!description){poipStatus="Enter a description before saving.";poipRefresh();return;}
-    var key=candidate.type+"|"+candidate.identifier;
+    var key=candidate.type+"|"+candidate.identifier,existing=poipFind(key);
+    if(existing>=0&&poipEditingKey!==key){
+        poipStatus="Already cataloged. Use its Edit button to change the description.";
+        poipOpen(true);return;
+    }
     var entry={schema:1,key:key,type:candidate.type,identifier:candidate.identifier,
         name:candidate.name,description:description,properties:candidate.properties,
         sample:candidate.sample};
-    var existing=-1;
-    for(var i=0;i<poipEntries.length;i++)if(poipEntries[i].key===key)existing=i;
-    if(existing>=0)poipEntries[existing]=entry;else poipEntries.push(entry);
-    if(poipSave())poipStatus="Saved "+entry.name+" ("+poipEntries.length+" catalog entries).";
-    poipRefresh();
+    var next=poipEntries.slice();
+    if(existing>=0)next[existing]=entry;else next.push(entry);
+    var previous=poipEntries;poipEntries=next;
+    if(!poipSave()){poipEntries=previous;poipRefresh();return;}
+    poipEditingKey=null;poipDescription="";
+    poipStatus=(existing>=0?"Updated ":"Added ")+entry.name+".";
+    poipPage=Math.floor((existing>=0?existing:next.length-1)/6);
+    poipOpen(true);
 }
-function poipExport(){
-    // OpenRCT2 plugin textboxes are single-line; its scripting UI has no
-    // supported multiline editable textbox. Keep the *whole* JSON in one
-    // selectable textbox instead of breaking it into uncopyable pages.
-    // The same catalog remains safely stored in plugin.store.json.
-    var json=JSON.stringify({schema:1,source:"Park Object Inventory Probe",entries:poipEntries},null,2);
-    var old=ui.getWindow("poip-export");if(old)old.close();
-    ui.openWindow({classification:"poip-export",title:"POIP — Export Catalog",
-        width:640,height:195,colours:[7,7,7],widgets:[
-            {type:"label",x:12,y:34,width:612,height:18,
-                text:"Click in the field, press Ctrl+A, then Ctrl+C to copy all JSON."},
-            {type:"textbox",name:"poipExportText",x:12,y:60,width:612,height:24,text:json},
-            {type:"label",x:12,y:98,width:612,height:18,
-                text:"Full catalog is also stored in OpenRCT2/plugin.store.json"},
-            {type:"label",x:12,y:119,width:612,height:18,
-                text:"Storage key: "+POIP_KEY},
-            {type:"label",x:12,y:141,width:612,height:18,
-                text:"Entries: "+poipEntries.length+"  |  JSON characters: "+json.length}
+function poipEdit(key){
+    var index=poipFind(key);if(index<0)return;
+    var entry=poipEntries[index];
+    poipCandidates=[{type:entry.type,identifier:entry.identifier,name:entry.name,
+        properties:entry.properties,sample:entry.sample}];
+    poipSelected=0;poipEditingKey=key;poipDescription=entry.description||"";
+    poipStatus="Editing "+entry.identifier+". Save changes below.";
+    poipOpen(true);
+}
+function poipDelete(key){
+    var index=poipFind(key);if(index<0)return;
+    var entry=poipEntries[index];
+    var old=ui.getWindow("poip-confirm-delete");if(old)old.close();
+    ui.openWindow({classification:"poip-confirm-delete",title:"Confirm Catalog Deletion",
+        width:460,height:142,colours:[7,7,7],widgets:[
+            {type:"label",x:12,y:36,width:436,height:18,text:"Delete this catalog entry?"},
+            {type:"label",x:12,y:58,width:436,height:18,text:entry.identifier},
+            {type:"button",x:12,y:94,width:208,height:24,text:"Cancel",
+                onClick:function(){ui.getWindow("poip-confirm-delete").close();}},
+            {type:"button",x:234,y:94,width:214,height:24,text:"Delete Entry",
+                onClick:function(){
+                    var win=ui.getWindow("poip-confirm-delete");if(win)win.close();
+                    var current=poipFind(key);if(current<0)return;
+                    var previous=poipEntries;
+                    poipEntries=poipEntries.filter(function(e){return e.type+"|"+e.identifier!==key;});
+                    if(!poipSave()){poipEntries=previous;poipOpen(true);return;}
+                    if(poipEditingKey===key){poipEditingKey=null;poipCandidates=[];poipDescription="";}
+                    poipPage=Math.min(poipPage,Math.max(0,Math.ceil(poipEntries.length/6)-1));
+                    poipStatus="Deleted "+entry.identifier+" from catalog.";
+                    poipOpen(true);
+                }}
         ]});
 }
 function poipRefresh(){
@@ -99,29 +125,58 @@ function poipRefresh(){
     var status=w.findWidget("poipStatus");if(status)status.text=poipStatus;
     var count=w.findWidget("poipCount");if(count)count.text="Catalog: "+poipEntries.length+" objects";
 }
+
 function poipOpen(reopen){
     var old=ui.getWindow(POIP_CLASS);
     if(old){if(!reopen){old.bringToFront();return;}old.close();}
     var names=poipCandidates.map(function(x){return x.name+" ["+x.type+"] "+x.identifier;});
     var current=poipCandidates[poipSelected];
-    ui.openWindow({classification:POIP_CLASS,title:"Park Object Inventory Probe",width:490,height:240,colours:[7,7,7],
-        widgets:[
-            {type:"label",x:12,y:30,width:465,height:18,name:"poipStatus",text:poipStatus},
-            {type:"button",x:12,y:54,width:140,height:24,text:"Pick Scenery",onClick:poipStartPick},
-            {type:"label",x:164,y:59,width:310,height:18,name:"poipCount",text:"Catalog: "+poipEntries.length+" objects"},
-            {type:"label",x:12,y:88,width:460,height:16,text:"Object on selected tile:"},
-            {type:"dropdown",x:12,y:106,width:465,height:22,items:names.length?names:["No object selected"],
-                selectedIndex:names.length?poipSelected:0,
-                onChange:function(i){if(i>=0&&i<poipCandidates.length){poipSelected=i;poipOpen(true);}}},
-            {type:"label",x:12,y:137,width:460,height:16,text:"Your description (replaces existing description for the same object):"},
-            {type:"textbox",x:12,y:155,width:465,height:24,text:poipDescription,
-                onChange:function(t){poipDescription=t;}},
-            {type:"button",x:12,y:192,width:220,height:24,text:"Save Object to Catalog",onClick:poipAdd,
-                isDisabled:!current},
-            {type:"button",x:245,y:192,width:232,height:24,text:"View / Export Catalog JSON",onClick:poipExport}
-        ]});
+    var pageSize=6,pages=Math.max(1,Math.ceil(poipEntries.length/pageSize));
+    poipPage=Math.max(0,Math.min(poipPage,pages-1));
+    var widgets=[
+        {type:"label",x:12,y:30,width:676,height:18,name:"poipStatus",text:poipStatus},
+        {type:"button",x:12,y:53,width:142,height:24,text:"Pick Scenery",onClick:poipStartPick},
+        {type:"label",x:170,y:59,width:500,height:18,name:"poipCount",text:"Catalog: "+poipEntries.length+" unique objects"},
+        {type:"label",x:12,y:88,width:670,height:16,text:"Selected scenery object:"},
+        {type:"dropdown",x:12,y:106,width:676,height:22,items:names.length?names:["No object selected"],
+            selectedIndex:names.length?poipSelected:0,
+            onChange:function(i){if(i>=0&&i<poipCandidates.length){poipSelected=i;poipEditingKey=null;poipDescription="";poipOpen(true);}}},
+        {type:"label",x:12,y:137,width:670,height:16,text:"Description (your user-friendly name):"},
+        {type:"textbox",x:12,y:155,width:676,height:24,text:poipDescription,
+            onChange:function(t){poipDescription=t;}},
+        {type:"button",x:12,y:188,width:676,height:24,
+            text:poipEditingKey?"Save Edited Description":"Add to Inventory",
+            onClick:poipAdd,isDisabled:!current},
+        {type:"groupbox",x:12,y:225,width:676,height:254,text:"Saved Inventory"},
+        {type:"label",x:23,y:243,width:192,height:18,text:"User-friendly name"},
+        {type:"label",x:227,y:243,width:300,height:18,text:"Unique identifier"},
+        {type:"label",x:23,y:271,width:630,height:18,
+            text:poipEntries.length?"":"No scenery cataloged yet. Pick an object to begin."},
+        {type:"button",x:12,y:490,width:104,height:24,text:"< Previous",
+            isDisabled:poipPage===0,onClick:function(){poipPage--;poipOpen(true);}},
+        {type:"label",x:267,y:494,width:165,height:18,textAlign:"centred",
+            text:"Page "+(poipPage+1)+" of "+pages},
+        {type:"button",x:584,y:490,width:104,height:24,text:"Next >",
+            isDisabled:poipPage>=pages-1,onClick:function(){poipPage++;poipOpen(true);}}
+    ];
+    for(var i=0;i<pageSize;i++){
+        var index=poipPage*pageSize+i;
+        if(index>=poipEntries.length)break;
+        (function(entry){
+            var y=264+i*34,key=entry.type+"|"+entry.identifier;
+            widgets.push({type:"label",x:23,y:y+5,width:192,height:18,
+                text:entry.description||entry.name||"(unnamed)"});
+            widgets.push({type:"label",x:227,y:y+5,width:300,height:18,text:entry.identifier});
+            widgets.push({type:"button",x:532,y:y,width:70,height:23,text:"Edit",
+                onClick:function(){poipEdit(key);}});
+            widgets.push({type:"button",x:608,y:y,width:70,height:23,text:"Delete",
+                onClick:function(){poipDelete(key);}});
+        })(poipEntries[index]);
+    }
+    ui.openWindow({classification:POIP_CLASS,title:"Park Object Inventory Probe",
+        width:700,height:548,colours:[7,7,7],widgets:widgets});
 }
-registerPlugin({name:"Park Object Inventory Probe",version:"0.011",authors:["OpenAI"],type:"local",
+registerPlugin({name:"Park Object Inventory Probe",version:"0.012",authors:["OpenAI"],type:"local",
     licence:"MIT",targetApiVersion:114,main:function(){
         if(typeof ui==="undefined")return;
         poipRead();ui.registerMenuItem("Park Object Inventory Probe",function(){poipOpen(false);});
