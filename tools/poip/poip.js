@@ -1,4 +1,4 @@
-// POIP — Park Object Inventory Probe v0.013
+// POIP — Park Object Inventory Probe v0.014
 // Independent scenery catalog for future Water Wizard landscaping recipes.
 var POIP_CLASS="poip-catalog-window", POIP_TOOL="poip-pick-scenery";
 var POIP_KEY="poip.scenery.catalog.v1";
@@ -128,6 +128,7 @@ function poipRefresh(){
 
 function poipOpen(reopen){
     var old=ui.getWindow(POIP_CLASS);
+    var previousPosition=old?{x:old.x,y:old.y}:null;
     if(old){if(!reopen){old.bringToFront();return;}old.close();}
     var names=poipCandidates.map(function(x){return x.name+" ["+x.type+"] "+x.identifier;});
     var current=poipCandidates[poipSelected];
@@ -136,7 +137,8 @@ function poipOpen(reopen){
     var widgets=[
         {type:"label",x:12,y:30,width:676,height:18,name:"poipStatus",text:poipStatus},
         {type:"button",x:12,y:53,width:142,height:24,text:"Pick Scenery",onClick:poipStartPick},
-        {type:"label",x:170,y:59,width:500,height:18,name:"poipCount",text:"Catalog: "+poipEntries.length+" unique objects"},
+        {type:"button",x:160,y:53,width:180,height:24,text:"Arrangement Library",onClick:function(){poipArrOpen(false);}},
+        {type:"label",x:350,y:59,width:330,height:18,name:"poipCount",text:"Catalog: "+poipEntries.length+" unique objects"},
         {type:"label",x:12,y:88,width:670,height:16,text:"Selected scenery object:"},
         {type:"dropdown",x:12,y:106,width:676,height:22,items:names.length?names:["No object selected"],
             selectedIndex:names.length?poipSelected:0,
@@ -173,8 +175,12 @@ function poipOpen(reopen){
                 onClick:function(){poipDelete(key);}});
         })(poipEntries[index]);
     }
-    ui.openWindow({classification:POIP_CLASS,title:"Park Object Inventory Probe",
-        width:700,height:548,colours:[7,7,7],widgets:widgets});
+    var options={classification:POIP_CLASS,title:"Park Object Inventory Probe v0.014",
+        width:700,height:548,colours:[7,7,7],widgets:widgets};
+    if(previousPosition&&isFinite(previousPosition.x)&&isFinite(previousPosition.y)){
+        options.x=previousPosition.x;options.y=previousPosition.y;
+    }
+    ui.openWindow(options);
 }
 
 // Arrangement Library v1: separate persistent data; the existing object inventory is untouched.
@@ -364,6 +370,7 @@ function poipArrRefresh(){
 }
 function poipArrOpen(reopen){
     var old=ui.getWindow(POIP_ARR_CLASS);
+    var previousPosition=old?{x:old.x,y:old.y}:null;
     if(old){if(!reopen){old.bringToFront();return;}old.close();}
     var pages=Math.max(1,Math.ceil(poipArrangements.length/5));
     poipArrPage=Math.max(0,Math.min(poipArrPage,pages-1));
@@ -401,11 +408,15 @@ function poipArrOpen(reopen){
             widgets.push({type:"button",x:590,y:y,width:88,height:23,text:"Delete",onClick:function(){poipArrDelete(entry.id);}});
         })(a,283+i*38);
     }
-    ui.openWindow({classification:POIP_ARR_CLASS,title:"POIP — Arrangement Library",
-        width:700,height:558,colours:[7,7,7],widgets:widgets});
+    var options={classification:POIP_ARR_CLASS,title:"POIP Arrangement Library v0.014",
+        width:700,height:558,colours:[7,7,7],widgets:widgets};
+    if(previousPosition&&isFinite(previousPosition.x)&&isFinite(previousPosition.y)){
+        options.x=previousPosition.x;options.y=previousPosition.y;
+    }
+    ui.openWindow(options);
 }
 
-registerPlugin({name:"Park Object Inventory Probe",version:"0.013",authors:["OpenAI"],type:"local",
+registerPlugin({name:"Park Object Inventory Probe",version:"0.014",authors:["OpenAI"],type:"local",
     licence:"MIT",targetApiVersion:114,main:function(){
         if(typeof ui==="undefined")return;
         poipRead();poipArrRead();ui.registerMenuItem("Park Object Inventory Probe",function(){poipOpen(false);});
