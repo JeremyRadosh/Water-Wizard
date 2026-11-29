@@ -1,4 +1,4 @@
-// POIP — Park Object Inventory Probe v0.017
+// POIP — Park Object Inventory Probe v0.018
 // Independent scenery catalog for future Water Wizard landscaping recipes.
 var POIP_CLASS="poip-catalog-window", POIP_TOOL="poip-pick-scenery";
 var POIP_KEY="poip.scenery.catalog.v1";
@@ -175,7 +175,7 @@ function poipOpen(reopen){
                 onClick:function(){poipDelete(key);}});
         })(poipEntries[index]);
     }
-    var options={classification:POIP_CLASS,title:"Park Object Inventory Probe v0.017",
+    var options={classification:POIP_CLASS,title:"Park Object Inventory Probe v0.018",
         width:700,height:548,colours:[7,7,7],widgets:widgets};
     if(previousPosition&&isFinite(previousPosition.x)&&isFinite(previousPosition.y)){
         options.x=previousPosition.x;options.y=previousPosition.y;
@@ -389,9 +389,9 @@ function poipArrPreviewAt(coords){
     }
     function execute(index){
         if(index>=actions.length){
-            poipArrBusy=false;poipArrPreviewKey=null;poipArrHighlight(null,null);
+            poipArrBusy=false;poipArrHighlight(null,null);
             poipLog("place.success",{arrangement:a.name,placed:index});
-            poipArrStatus="Placed "+index+" objects.";poipArrOpen(true);return;
+            poipArrStatus="Placed "+index+" objects. Move to another location and click to place again; cancel tool when done.";poipArrRefresh();return;
         }
         try{context.executeAction(actions[index].name,actions[index].args,function(result){
             if(result&&result.error){fail("execution",index,result);return;}
@@ -423,7 +423,7 @@ function poipArrStartPreview(id){
             onMove:function(e){poipArrPreviewHighlight(e.mapCoords);},
             onDown:function(e){poipArrPreviewHighlight(e.mapCoords);poipArrPreviewAt(e.mapCoords);},
             onFinish:function(){poipArrPreviewKey=null;poipArrHighlight(null,null);}});
-        poipArrStatus="Move the cursor to preview occupied tiles; click to PLACE the arrangement.";
+        poipArrStatus="Move to preview; click to PLACE. Continue clicking to place more copies.";
     }catch(e){poipArrStatus="Placement tool failed: "+String(e);}
     poipArrRefresh();
 }
@@ -472,7 +472,7 @@ function poipArrOpen(reopen){
             widgets.push({type:"button",x:590,y:y,width:88,height:23,text:"Delete",onClick:function(){poipArrDelete(entry.id);}});
         })(a,283+i*38);
     }
-    var options={classification:POIP_ARR_CLASS,title:"POIP Arrangement Library v0.017",
+    var options={classification:POIP_ARR_CLASS,title:"POIP Arrangement Library v0.018",
         width:700,height:558,colours:[7,7,7],widgets:widgets};
     if(previousPosition&&isFinite(previousPosition.x)&&isFinite(previousPosition.y)){
         options.x=previousPosition.x;options.y=previousPosition.y;
@@ -480,7 +480,7 @@ function poipArrOpen(reopen){
     ui.openWindow(options);
 }
 
-registerPlugin({name:"Park Object Inventory Probe",version:"0.017",authors:["OpenAI"],type:"local",
+registerPlugin({name:"Park Object Inventory Probe",version:"0.018",authors:["OpenAI"],type:"local",
     licence:"MIT",targetApiVersion:114,main:function(){
         if(typeof ui==="undefined")return;
         poipRead();poipArrRead();try{var prior=context.sharedStorage.get(POIP_LOG_KEY);poipLogLines=prior?JSON.parse(prior):[];if(!Array.isArray(poipLogLines))poipLogLines=[];}catch(e){poipLogLines=[];}ui.registerMenuItem("Park Object Inventory Probe",function(){poipOpen(false);});
