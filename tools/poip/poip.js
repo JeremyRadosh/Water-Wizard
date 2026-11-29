@@ -1,4 +1,4 @@
-// POIP — Park Object Inventory Probe v0.018
+// POIP — Park Object Inventory Probe v0.019
 // Independent scenery catalog for future Water Wizard landscaping recipes.
 var POIP_CLASS="poip-catalog-window", POIP_TOOL="poip-pick-scenery";
 var POIP_KEY="poip.scenery.catalog.v1";
@@ -175,7 +175,7 @@ function poipOpen(reopen){
                 onClick:function(){poipDelete(key);}});
         })(poipEntries[index]);
     }
-    var options={classification:POIP_CLASS,title:"Park Object Inventory Probe v0.018",
+    var options={classification:POIP_CLASS,title:"Park Object Inventory Probe v0.019",
         width:700,height:548,colours:[7,7,7],widgets:widgets};
     if(previousPosition&&isFinite(previousPosition.x)&&isFinite(previousPosition.y)){
         options.x=previousPosition.x;options.y=previousPosition.y;
@@ -187,7 +187,7 @@ function poipOpen(reopen){
 var POIP_ARR_KEY="poip.scenery.arrangements.v1",POIP_ARR_CLASS="poip-arrangements";
 var poipArrangements=[],poipArrPage=0,poipArrSelection=null,poipArrName="",poipArrDescription="";
 var poipArrRandom=false,poipArrElevation=1,poipArrStatus="Drag a rectangle to capture scenery.";
-var poipArrDraft=null,poipArrDrag=null,poipArrPreviewKey=null;
+var poipArrDraft=null,poipArrDrag=null,poipArrPreviewKey=null,poipArrLastDirections={};
 var POIP_LOG_KEY="poip.diagnostics.v1",poipLogLines=[],poipArrBusy=false;
 function poipLog(event,detail){
     var line={at:new Date().toISOString(),event:event,detail:detail||{}};
@@ -353,7 +353,16 @@ function poipArrPreviewAt(coords){
             objectZ+originHeight-sourceHeight:
             (ground===null?NaN:ground+offset);
         if(!isFinite(z)){problems.push("Unknown elevation for "+o.identifier);continue;}
-        var direction=a.randomize?Math.floor(Math.random()*4):(Number(o.placement.direction)||0);
+        var direction=Number(o.placement.direction)||0;
+        if(a.randomize){
+            // Never repeat the previous direction for the same arrangement/object.
+            // This guarantees an observable direction change for asymmetric scenery.
+            var rotationKey=a.id+"|"+i;
+            var previous=poipArrLastDirections[rotationKey];
+            if(previous===undefined)previous=direction;
+            direction=(previous+1+Math.floor(Math.random()*3))%4;
+            poipArrLastDirections[rotationKey]=direction;
+        }
         var args={x:x*32,y:y*32,z:z,object:index,direction:direction,
             quadrant:o.placement.quadrant===undefined?0:o.placement.quadrant,
             primaryColour:o.placement.primaryColour===undefined?0:o.placement.primaryColour,
@@ -361,7 +370,7 @@ function poipArrPreviewAt(coords){
             tertiaryColour:o.placement.tertiaryColour===undefined?0:o.placement.tertiaryColour};
         actions.push({name:"smallsceneryplace",args:args,identifier:o.identifier});
     }
-    poipLog("place.request",{arrangement:a.name,schema:a.schema,origin:p,objects:a.objects.length,actions:actions.length,problems:problems,firstAction:actions.length?actions[0]:null});
+    poipLog("place.request",{arrangement:a.name,randomize:!!a.randomize,schema:a.schema,origin:p,objects:a.objects.length,actions:actions.length,problems:problems,rotations:actions.map(function(action){return {identifier:action.identifier,direction:action.args.direction};}),firstAction:actions.length?actions[0]:null});
     if(problems.length){
         poipArrStatus="Placement stopped: "+problems[0]+(problems.length>1?" (+"+(problems.length-1)+" more)":"");
         poipArrRefresh();return;
@@ -391,7 +400,7 @@ function poipArrPreviewAt(coords){
         if(index>=actions.length){
             poipArrBusy=false;poipArrHighlight(null,null);
             poipLog("place.success",{arrangement:a.name,placed:index});
-            poipArrStatus="Placed "+index+" objects. Move to another location and click to place again; cancel tool when done.";poipArrRefresh();return;
+            poipArrStatus="Placed "+index+" objects ("+(a.randomize?"random rotations ON":"saved rotations")+"). Click elsewhere to repeat.";poipArrRefresh();return;
         }
         try{context.executeAction(actions[index].name,actions[index].args,function(result){
             if(result&&result.error){fail("execution",index,result);return;}
@@ -423,7 +432,8 @@ function poipArrStartPreview(id){
             onMove:function(e){poipArrPreviewHighlight(e.mapCoords);},
             onDown:function(e){poipArrPreviewHighlight(e.mapCoords);poipArrPreviewAt(e.mapCoords);},
             onFinish:function(){poipArrPreviewKey=null;poipArrHighlight(null,null);}});
-        poipArrStatus="Move to preview; click to PLACE. Continue clicking to place more copies.";
+        var selected=poipArrangements[poipArrFind(id)];
+        poipArrStatus="Placement: "+(selected.randomize?"random rotations ON":"random rotations OFF")+". Move to preview; click to place.";
     }catch(e){poipArrStatus="Placement tool failed: "+String(e);}
     poipArrRefresh();
 }
@@ -472,7 +482,7 @@ function poipArrOpen(reopen){
             widgets.push({type:"button",x:590,y:y,width:88,height:23,text:"Delete",onClick:function(){poipArrDelete(entry.id);}});
         })(a,283+i*38);
     }
-    var options={classification:POIP_ARR_CLASS,title:"POIP Arrangement Library v0.018",
+    var options={classification:POIP_ARR_CLASS,title:"POIP Arrangement Library v0.019",
         width:700,height:558,colours:[7,7,7],widgets:widgets};
     if(previousPosition&&isFinite(previousPosition.x)&&isFinite(previousPosition.y)){
         options.x=previousPosition.x;options.y=previousPosition.y;
@@ -480,7 +490,7 @@ function poipArrOpen(reopen){
     ui.openWindow(options);
 }
 
-registerPlugin({name:"Park Object Inventory Probe",version:"0.018",authors:["OpenAI"],type:"local",
+registerPlugin({name:"Park Object Inventory Probe",version:"0.019",authors:["OpenAI"],type:"local",
     licence:"MIT",targetApiVersion:114,main:function(){
         if(typeof ui==="undefined")return;
         poipRead();poipArrRead();try{var prior=context.sharedStorage.get(POIP_LOG_KEY);poipLogLines=prior?JSON.parse(prior):[];if(!Array.isArray(poipLogLines))poipLogLines=[];}catch(e){poipLogLines=[];}ui.registerMenuItem("Park Object Inventory Probe",function(){poipOpen(false);});
