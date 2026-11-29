@@ -1,4 +1,4 @@
-// POIP — Park Object Inventory Probe v0.020
+// POIP — Park Object Inventory Probe v0.021
 // Independent scenery catalog for future Water Wizard landscaping recipes.
 var POIP_CLASS="poip-catalog-window", POIP_TOOL="poip-pick-scenery";
 var POIP_KEY="poip.scenery.catalog.v1";
@@ -175,7 +175,7 @@ function poipOpen(reopen){
                 onClick:function(){poipDelete(key);}});
         })(poipEntries[index]);
     }
-    var options={classification:POIP_CLASS,title:"Park Object Inventory Probe v0.020",
+    var options={classification:POIP_CLASS,title:"Park Object Inventory Probe v0.021",
         width:700,height:548,colours:[7,7,7],widgets:widgets};
     if(previousPosition&&isFinite(previousPosition.x)&&isFinite(previousPosition.y)){
         options.x=previousPosition.x;options.y=previousPosition.y;
@@ -187,7 +187,7 @@ function poipOpen(reopen){
 var POIP_ARR_KEY="poip.scenery.arrangements.v1",POIP_ARR_CLASS="poip-arrangements";
 var poipArrangements=[],poipArrPage=0,poipArrSelection=null,poipArrName="",poipArrDescription="";
 var poipArrRandom=false,poipArrElevation=1,poipArrWaterSide=0,poipArrTargetSide=0,poipArrStatus="Drag a rectangle to capture scenery.";
-var poipArrDraft=null,poipArrDrag=null,poipArrPreviewKey=null,poipArrLastDirections={};
+var poipArrDraft=null,poipArrDrag=null,poipArrPreviewKey=null,poipArrLastDirections={},poipArrLastHover=null;
 var POIP_LOG_KEY="poip.diagnostics.v1",poipLogLines=[],poipArrBusy=false;
 function poipLog(event,detail){
     var line={at:new Date().toISOString(),event:event,detail:detail||{}};
@@ -411,7 +411,7 @@ function poipArrPreviewAt(coords){
         if(index>=actions.length){
             poipArrBusy=false;poipArrHighlight(null,null);
             poipLog("place.success",{arrangement:a.name,placed:index});
-            poipArrStatus="Placed "+index+" objects ("+(a.randomize?"random rotations ON":"saved rotations")+"). Click elsewhere to repeat.";poipArrRefresh();return;
+            poipArrStatus="Placed "+index+" objects ("+(a.randomize?"random rotations ON":"saved rotations")+"). Click elsewhere to repeat, or Place to rearm.";poipArrRefresh();return;
         }
         try{context.executeAction(actions[index].name,actions[index].args,function(result){
             if(result&&result.error){fail("execution",index,result);return;}
@@ -423,6 +423,7 @@ function poipArrPreviewAt(coords){
 function poipArrPreviewHighlight(coords){
     var a=poipArrangements[poipArrFind(poipArrPreviewKey)],p=poipArrCoords(coords);
     if(!a||!p){poipArrHighlight(null,null);return;}
+    poipArrLastHover=coords;
     // Highlight the actual tiles containing saved scenery, not an oversized bounding rectangle.
     var seen={},tiles=[];
     for(var i=0;i<a.objects.length;i++){
@@ -435,16 +436,18 @@ function poipArrPreviewHighlight(coords){
     try{ui.tileSelection.range=null;ui.tileSelection.tiles=tiles;}
     catch(e){poipLog("preview.highlight.error",{message:String(e)});}
 }
+function poipArrLogToolFinish(){poipLog("place.tool.finished",{arrangementId:poipArrPreviewKey,targetSide:poipArrTargetSide});}
 function poipArrStartPreview(id){
     if(poipArrFind(id)<0)return;
-    poipArrPreviewKey=id;poipArrTargetSide=Number(poipArrangements[poipArrFind(id)].waterSide)||0;poipArrHighlight(null,null);
+    poipArrPreviewKey=id;poipArrHighlight(null,null);
     try{
         ui.activateTool({id:"poip-arr-preview",cursor:"cross_hair",filter:["terrain"],
             onMove:function(e){poipArrPreviewHighlight(e.mapCoords);},
             onDown:function(e){poipArrPreviewHighlight(e.mapCoords);poipArrPreviewAt(e.mapCoords);},
-            onFinish:function(){poipArrPreviewKey=null;poipArrHighlight(null,null);}});
+            onFinish:function(){poipArrHighlight(null,null);poipArrLogToolFinish();}});
         var selected=poipArrangements[poipArrFind(id)];
-        poipArrStatus="Placement: "+(selected.randomize?"random rotations ON":"saved rotations")+". Choose destination water side; move to preview.";
+        poipLog("place.tool.armed",{arrangementId:id,targetSide:poipArrTargetSide});
+        poipArrStatus="Placement armed: "+(selected.randomize?"random rotations ON":"saved rotations")+". Click park to place; use Place again to rearm.";
     }catch(e){poipArrStatus="Placement tool failed: "+String(e);}
     poipArrRefresh();
 }
@@ -477,7 +480,7 @@ function poipArrOpen(reopen){
             onChange:function(v){poipArrWaterSide=v;}},
         {type:"label",x:318,y:209,width:162,height:18,text:"Placement water side:"},
         {type:"dropdown",x:484,y:204,width:204,height:24,items:["North","East","South","West"],selectedIndex:poipArrTargetSide,
-            onChange:function(v){poipArrTargetSide=v;poipArrStatus="Destination water side: "+["North","East","South","West"][v]+". Move cursor to refresh highlight.";poipArrRefresh();}},
+            onChange:function(v){poipArrTargetSide=v;poipArrStatus="Destination water side: "+["North","East","South","West"][v]+". Click Place to arm or rearm placement.";poipArrHighlight(null,null);poipArrRefresh();}},
         {type:"button",x:12,y:238,width:676,height:24,text:poipArrSelection?"Save Arrangement Details":"Save Captured Arrangement",
             isDisabled:!poipArrDraft&&!poipArrSelection,onClick:poipArrStore},
         {type:"groupbox",x:12,y:276,width:676,height:246,text:"Saved Arrangements"},
@@ -499,7 +502,7 @@ function poipArrOpen(reopen){
             widgets.push({type:"button",x:590,y:y,width:88,height:23,text:"Delete",onClick:function(){poipArrDelete(entry.id);}});
         })(a,317+i*38);
     }
-    var options={classification:POIP_ARR_CLASS,title:"POIP Arrangement Library v0.020",
+    var options={classification:POIP_ARR_CLASS,title:"POIP Arrangement Library v0.021",
         width:700,height:592,colours:[7,7,7],widgets:widgets};
     if(previousPosition&&isFinite(previousPosition.x)&&isFinite(previousPosition.y)){
         options.x=previousPosition.x;options.y=previousPosition.y;
@@ -507,7 +510,7 @@ function poipArrOpen(reopen){
     ui.openWindow(options);
 }
 
-registerPlugin({name:"Park Object Inventory Probe",version:"0.020",authors:["OpenAI"],type:"local",
+registerPlugin({name:"Park Object Inventory Probe",version:"0.021",authors:["OpenAI"],type:"local",
     licence:"MIT",targetApiVersion:114,main:function(){
         if(typeof ui==="undefined")return;
         poipRead();poipArrRead();try{var prior=context.sharedStorage.get(POIP_LOG_KEY);poipLogLines=prior?JSON.parse(prior):[];if(!Array.isArray(poipLogLines))poipLogLines=[];}catch(e){poipLogLines=[];}ui.registerMenuItem("Park Object Inventory Probe",function(){poipOpen(false);});
