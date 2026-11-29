@@ -1,4 +1,4 @@
-// POIP — Park Object Inventory Probe v0.016
+// POIP — Park Object Inventory Probe v0.017
 // Independent scenery catalog for future Water Wizard landscaping recipes.
 var POIP_CLASS="poip-catalog-window", POIP_TOOL="poip-pick-scenery";
 var POIP_KEY="poip.scenery.catalog.v1";
@@ -175,7 +175,7 @@ function poipOpen(reopen){
                 onClick:function(){poipDelete(key);}});
         })(poipEntries[index]);
     }
-    var options={classification:POIP_CLASS,title:"Park Object Inventory Probe v0.016",
+    var options={classification:POIP_CLASS,title:"Park Object Inventory Probe v0.017",
         width:700,height:548,colours:[7,7,7],widgets:widgets};
     if(previousPosition&&isFinite(previousPosition.x)&&isFinite(previousPosition.y)){
         options.x=previousPosition.x;options.y=previousPosition.y;
@@ -389,7 +389,7 @@ function poipArrPreviewAt(coords){
     }
     function execute(index){
         if(index>=actions.length){
-            poipArrBusy=false;poipArrPreviewKey=null;
+            poipArrBusy=false;poipArrPreviewKey=null;poipArrHighlight(null,null);
             poipLog("place.success",{arrangement:a.name,placed:index});
             poipArrStatus="Placed "+index+" objects.";poipArrOpen(true);return;
         }
@@ -400,13 +400,30 @@ function poipArrPreviewAt(coords){
     }
     query(0);
 }
+function poipArrPreviewHighlight(coords){
+    var a=poipArrangements[poipArrFind(poipArrPreviewKey)],p=poipArrCoords(coords);
+    if(!a||!p){poipArrHighlight(null,null);return;}
+    // Highlight the actual tiles containing saved scenery, not an oversized bounding rectangle.
+    var seen={},tiles=[];
+    for(var i=0;i<a.objects.length;i++){
+        var o=a.objects[i],x=p.x+o.dx,y=p.y+o.dy,key=x+","+y;
+        if(seen[key])continue;
+        seen[key]=true;
+        try{if(!map.getTile(x,y))continue;}catch(e){continue;}
+        tiles.push({x:x*32,y:y*32});
+    }
+    try{ui.tileSelection.range=null;ui.tileSelection.tiles=tiles;}
+    catch(e){poipLog("preview.highlight.error",{message:String(e)});}
+}
 function poipArrStartPreview(id){
     if(poipArrFind(id)<0)return;
-    poipArrPreviewKey=id;
+    poipArrPreviewKey=id;poipArrHighlight(null,null);
     try{
         ui.activateTool({id:"poip-arr-preview",cursor:"cross_hair",filter:["terrain"],
-            onDown:function(e){poipArrPreviewAt(e.mapCoords);}});
-        poipArrStatus="Click a destination to PLACE this arrangement. This changes park scenery.";
+            onMove:function(e){poipArrPreviewHighlight(e.mapCoords);},
+            onDown:function(e){poipArrPreviewHighlight(e.mapCoords);poipArrPreviewAt(e.mapCoords);},
+            onFinish:function(){poipArrPreviewKey=null;poipArrHighlight(null,null);}});
+        poipArrStatus="Move the cursor to preview occupied tiles; click to PLACE the arrangement.";
     }catch(e){poipArrStatus="Placement tool failed: "+String(e);}
     poipArrRefresh();
 }
@@ -455,7 +472,7 @@ function poipArrOpen(reopen){
             widgets.push({type:"button",x:590,y:y,width:88,height:23,text:"Delete",onClick:function(){poipArrDelete(entry.id);}});
         })(a,283+i*38);
     }
-    var options={classification:POIP_ARR_CLASS,title:"POIP Arrangement Library v0.016",
+    var options={classification:POIP_ARR_CLASS,title:"POIP Arrangement Library v0.017",
         width:700,height:558,colours:[7,7,7],widgets:widgets};
     if(previousPosition&&isFinite(previousPosition.x)&&isFinite(previousPosition.y)){
         options.x=previousPosition.x;options.y=previousPosition.y;
@@ -463,7 +480,7 @@ function poipArrOpen(reopen){
     ui.openWindow(options);
 }
 
-registerPlugin({name:"Park Object Inventory Probe",version:"0.016",authors:["OpenAI"],type:"local",
+registerPlugin({name:"Park Object Inventory Probe",version:"0.017",authors:["OpenAI"],type:"local",
     licence:"MIT",targetApiVersion:114,main:function(){
         if(typeof ui==="undefined")return;
         poipRead();poipArrRead();try{var prior=context.sharedStorage.get(POIP_LOG_KEY);poipLogLines=prior?JSON.parse(prior):[];if(!Array.isArray(poipLogLines))poipLogLines=[];}catch(e){poipLogLines=[];}ui.registerMenuItem("Park Object Inventory Probe",function(){poipOpen(false);});
