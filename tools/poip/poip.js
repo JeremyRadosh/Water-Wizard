@@ -1,4 +1,4 @@
-// POIP — Park Object Inventory Probe v0.015
+// POIP — Park Object Inventory Probe v0.016
 // Independent scenery catalog for future Water Wizard landscaping recipes.
 var POIP_CLASS="poip-catalog-window", POIP_TOOL="poip-pick-scenery";
 var POIP_KEY="poip.scenery.catalog.v1";
@@ -175,7 +175,7 @@ function poipOpen(reopen){
                 onClick:function(){poipDelete(key);}});
         })(poipEntries[index]);
     }
-    var options={classification:POIP_CLASS,title:"Park Object Inventory Probe v0.015",
+    var options={classification:POIP_CLASS,title:"Park Object Inventory Probe v0.016",
         width:700,height:548,colours:[7,7,7],widgets:widgets};
     if(previousPosition&&isFinite(previousPosition.x)&&isFinite(previousPosition.y)){
         options.x=previousPosition.x;options.y=previousPosition.y;
@@ -224,7 +224,7 @@ function poipArrCoords(c){
 }
 function poipArrGround(tile){
     for(var i=0;i<tile.numElements;i++){
-        var e=tile.elements[i];if(e.type==="surface")return Number(e.baseHeight)||0;
+        var e=tile.elements[i];if(e.type==="surface")return Number(e.baseZ!==undefined?e.baseZ:e.baseHeight*8)||0;
     }
     return null;
 }
@@ -240,15 +240,15 @@ function poipArrCapture(a,b){
             var el=tile.elements[i];if(!poipKinds[el.type])continue;
             var snap=poipSnapshot(el,x,y);if(!snap){skipped++;continue;}
             var placement={};
-            ["baseHeight","clearanceHeight","direction","quadrant","occupiedQuadrants","primaryColour","secondaryColour","tertiaryColour"].forEach(function(k){
+            ["baseHeight","baseZ","clearanceHeight","clearanceZ","direction","quadrant","occupiedQuadrants","primaryColour","secondaryColour","tertiaryColour"].forEach(function(k){
                 var v=poipSafe(el,k);if(v!==null)placement[k]=v;
             });
             objects.push({type:snap.type,identifier:snap.identifier,dx:x-x0,dy:y-y0,
                 placement:placement,sourceGround:ground,
-                groundOffset:ground===null?null:Number(placement.baseHeight)-ground});
+                groundOffset:ground===null?null:Number(placement.baseZ!==undefined?placement.baseZ:placement.baseHeight*8)-ground});
         }
     }
-    poipArrDraft={schema:1,width:x1-x0+1,height:y1-y0+1,objects:objects,terrain:terrain,
+    poipArrDraft={schema:2,width:x1-x0+1,height:y1-y0+1,objects:objects,terrain:terrain,
         sourceOrigin:{x:x0,y:y0},sourceGround:terrain.length?terrain[0].height:null};
     poipArrSelection=null;poipArrName="";poipArrDescription="";poipArrRandom=false;poipArrElevation=1;
     poipLog("capture",{width:x1-x0+1,height:y1-y0+1,objects:objects.length,skipped:skipped});
@@ -284,7 +284,7 @@ function poipArrStore(){
     var old=existing>=0?poipArrangements[existing]:null;
     var data=poipArrDraft||old;
     if(!data)return;
-    var entry={schema:1,id:old?old.id:"arr-"+Date.now()+"-"+Math.floor(Math.random()*100000),
+    var entry={schema:data.schema||1,id:old?old.id:"arr-"+Date.now()+"-"+Math.floor(Math.random()*100000),
         name:name,description:poipArrDescription,randomize:poipArrRandom,
         elevationMode:poipArrElevation===0?"relative":"terrain",
         width:data.width,height:data.height,objects:data.objects,terrain:data.terrain,
@@ -333,7 +333,8 @@ function poipArrPreviewAt(coords){
     if(!a||!p)return;
     var origin;try{origin=map.getTile(p.x,p.y);}catch(e){origin=null;}
     if(!origin){poipArrStatus="Invalid destination.";poipArrRefresh();return;}
-    var originHeight=poipArrGround(origin),sourceHeight=Number(a.sourceGround);
+    var originHeight=poipArrGround(origin),legacy=a.schema!==2;
+    var sourceHeight=Number(a.sourceGround)*(legacy?8:1);
     if(originHeight===null||a.sourceGround===null){poipArrStatus="Cannot resolve terrain height.";poipArrRefresh();return;}
     var actions=[],problems=[];
     for(var i=0;i<a.objects.length;i++){
@@ -345,9 +346,12 @@ function poipArrPreviewAt(coords){
         if(o.type!=="small_scenery"){
             problems.push("Placement not yet supported for "+o.type);continue;
         }
+        var objectZ=Number(legacy?o.placement.baseHeight*8:
+            (o.placement.baseZ!==undefined?o.placement.baseZ:o.placement.baseHeight*8));
+        var offset=Number(o.groundOffset)*(legacy?8:1);
         var z=a.elevationMode==="relative"?
-            Number(o.placement.baseHeight)+originHeight-sourceHeight:
-            (ground===null?NaN:ground+Number(o.groundOffset));
+            objectZ+originHeight-sourceHeight:
+            (ground===null?NaN:ground+offset);
         if(!isFinite(z)){problems.push("Unknown elevation for "+o.identifier);continue;}
         var direction=a.randomize?Math.floor(Math.random()*4):(Number(o.placement.direction)||0);
         var args={x:x*32,y:y*32,z:z,object:index,direction:direction,
@@ -357,7 +361,7 @@ function poipArrPreviewAt(coords){
             tertiaryColour:o.placement.tertiaryColour===undefined?0:o.placement.tertiaryColour};
         actions.push({name:"smallsceneryplace",args:args,identifier:o.identifier});
     }
-    poipLog("place.request",{arrangement:a.name,origin:p,objects:a.objects.length,actions:actions.length,problems:problems});
+    poipLog("place.request",{arrangement:a.name,schema:a.schema,origin:p,objects:a.objects.length,actions:actions.length,problems:problems,firstAction:actions.length?actions[0]:null});
     if(problems.length){
         poipArrStatus="Placement stopped: "+problems[0]+(problems.length>1?" (+"+(problems.length-1)+" more)":"");
         poipArrRefresh();return;
@@ -451,7 +455,7 @@ function poipArrOpen(reopen){
             widgets.push({type:"button",x:590,y:y,width:88,height:23,text:"Delete",onClick:function(){poipArrDelete(entry.id);}});
         })(a,283+i*38);
     }
-    var options={classification:POIP_ARR_CLASS,title:"POIP Arrangement Library v0.015",
+    var options={classification:POIP_ARR_CLASS,title:"POIP Arrangement Library v0.016",
         width:700,height:558,colours:[7,7,7],widgets:widgets};
     if(previousPosition&&isFinite(previousPosition.x)&&isFinite(previousPosition.y)){
         options.x=previousPosition.x;options.y=previousPosition.y;
@@ -459,7 +463,7 @@ function poipArrOpen(reopen){
     ui.openWindow(options);
 }
 
-registerPlugin({name:"Park Object Inventory Probe",version:"0.015",authors:["OpenAI"],type:"local",
+registerPlugin({name:"Park Object Inventory Probe",version:"0.016",authors:["OpenAI"],type:"local",
     licence:"MIT",targetApiVersion:114,main:function(){
         if(typeof ui==="undefined")return;
         poipRead();poipArrRead();try{var prior=context.sharedStorage.get(POIP_LOG_KEY);poipLogLines=prior?JSON.parse(prior):[];if(!Array.isArray(poipLogLines))poipLogLines=[];}catch(e){poipLogLines=[];}ui.registerMenuItem("Park Object Inventory Probe",function(){poipOpen(false);});
