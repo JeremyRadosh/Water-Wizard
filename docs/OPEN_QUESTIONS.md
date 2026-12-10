@@ -12,13 +12,3 @@ This document collects **unresolved product/design decisions** that need discuss
 
 - How should exemplar scenery arrangements be adapted to rivers of different shapes and sizes while preserving intended colors and object variants?
 - Which bank-style options need distinct geometry versus decorative scenery only?
-
-## Source/release verification — not product design questions
-
-The following facts belong in a versioned release history, not in the product requirements:
-
-- **Historical last-good rollback:** v0.863, subsequently superseded by **v0.867** following acceptance of the underwater-ridge correction.
-- **More recent development:** builds reached the **v0.9068** series.
-- **Current exact latest source version and formally accepted rollback:** verify from the source/release artifacts and owner's acceptance record. Do not assert v0.9068 was accepted merely because it was built.
-
-Once source history is imported, move the verified release facts to `CHANGELOG.md` or a dedicated release-history document and remove this temporary verification note.

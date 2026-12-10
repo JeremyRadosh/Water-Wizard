@@ -10,21 +10,23 @@ This document defines the desired capabilities of **development support tools** 
 
 ## 2. Park Object Inventory Probe (POIP)
 
-**POIP-01 — Inventory.** Enumerate relevant loaded OpenRCT2 objects and preserve full stable object identifiers; distinguish identifiers from park-specific object-slot indices.
+POIP (`tools/poip/poip.js`) is a standalone development tool used to catalog OpenRCT2 scenery objects and capture/test multi-tile scenery arrangements for future Water Wizard landscaping recipes. It is not part of the final Water Wizard plugin.
 
-**POIP-02 — Region selection.** Allow users to paint and erase a selected map region over multiple strokes with configurable 1×1, 2×2, and 3×3 brushes, clear the selection, and inspect the selected footprint.
+**POIP-01 — Stable object identity.** Capture loaded OpenRCT2 scenery objects using full stable object identifiers (`identifier`/`id`); never catalog an unstable park-local object index alone.
 
-**POIP-03 — Object capture.** Capture selected-region scenery identity and placement, including tile position, elevation, rotation/direction, colors, and other useful properties when exposed by the API.
+**POIP-02 — Tile picking and region capture.** Allow users to pick individual scenery tiles or capture multi-tile rectangular scenery arrangements with live footprint highlighting.
 
-**POIP-04 — Terrain and water capture.** Record terrain shape, relevant corner/surface properties, and water elevations so captured examples can be understood in context.
+**POIP-03 — Object and placement capture.** Capture scenery identity, user descriptions, object properties, relative tile offsets, world Z elevations, orientations/directions, colors, and water-facing reference sides so arrangements can be reproduced accurately.
 
-**POIP-05 — Trackitecture filtering.** Capture ride-track data for deliberately named trackitecture rides whose names begin with an underscore; do not include ordinary guest rides by default.
+**POIP-04 — Persistent catalog and arrangement library.** Persist cataloged objects and named arrangements in OpenRCT2 `sharedStorage` with edit/delete support and duplicate prevention.
 
-**POIP-06 — Export.** Provide machine-readable, reproducible exports suitable for engineering analysis and eventual scenery recipe generation, with enough metadata to interpret the data correctly.
+**POIP-05 — Arrangement placement and rotation testing.** Support live footprint preview and interactive in-game placement of saved arrangements with orientation rotation relative to water-facing side so recipes can be verified visually in OpenRCT2.
 
-**POIP-07 — Scenery fidelity.** Distinguish original scenery objects from recolorable variants (including Fidwell/DKSO collections); preserve the attributes needed to reproduce their appearance.
+**POIP-06 — Export.** Provide machine-readable, selectable JSON exports suitable for engineering analysis and Water Wizard landscaping recipe authoring.
 
-**POIP-08 — Game settings diagnostics.** When needed, inspect relevant OpenRCT2 API settings using their actual scripting properties, including `cheats.disableSupportLimits`, without confusing the UI's negated wording with the underlying property.
+**POIP-07 — Scenery fidelity.** Distinguish original scenery objects from recolorable variants (including Fidwell/DKSO collections); preserve attributes needed to reproduce their appearance.
+
+**POIP-08 — Diagnostics.** Log placement rotations, elevation migrations, and errors cleanly to assist recipe debugging without interfering with Water Wizard operation.
 
 ## 3. Other diagnostic utilities
 
@@ -32,10 +34,10 @@ This document defines the desired capabilities of **development support tools** 
 
 **DIAG-02.** Each probe should have a clear purpose, understandable output, and minimal impact on the park being examined.
 
-**DIAG-03.** Experimental tooling should not silently modify user parks or become a dependency for normal Water Wizard operation.
+**DIAG-03.** Experimental tooling must remain independent of normal Water Wizard operation and must not silently modify user parks outside explicit user-initiated placement/test actions.
 
 ## 4. Engineering conventions
 
-Diagnostic plugin deliverables use stable, unversioned JavaScript filenames inside versioned ZIP archives. POIP versions use three digits after the decimal (e.g. `v0.005`). Detailed packaging, verification, and release procedures live in `docs/DEVELOPMENT_STANDARDS.md`.
+POIP lives at `tools/poip/poip.js` (deployed locally as `poip.js` in OpenRCT2's plugin directory). POIP versions use three digits after the decimal (e.g. `v0.021`). Detailed conventions live in `docs/DEVELOPMENT_STANDARDS.md`.
 
 Development status and retirement decisions belong in GitHub Issues, not in this requirements document.

@@ -4,7 +4,12 @@ Only verified development and release milestones are listed. A version being pre
 
 ## [Unreleased] — develop
 
-### v0.9098 — November 23, 2026 (development baseline)
+### v0.9114 — development baseline (PR #28)
+- Promoted `experimental` to `develop` through [PR #28](../../pull/28).
+- Adds configurable landscaping edge width with live highlight preview and Forest/Sandy outer halo painting, Tropical Beach naming, numeric `+/-` steppers, dropdown single-select UI controls, and wider side-by-side controls.
+- *Note:* `main` release acceptance remains separate; `main` is still at v0.9080.
+
+### v0.9098 — November 23, 2026 (earlier development baseline)
 - Promoted the accepted v0.9098 `experimental` branch to `develop` through [PR #25](../../pull/25).
 - In-game regression acceptance recorded for TC04, TC06, TC07 and TC08, including varied TC08 waterfall drop configurations. Closed defects [#16](../../issues/16), [#17](../../issues/17), [#9](../../issues/9) and [#23](../../issues/23).
 - Includes compact Water Wizard main-window work and stepped-waterfall bank/face-placement changes developed in v0.9095–v0.9098.

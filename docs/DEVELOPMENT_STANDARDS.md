@@ -1,7 +1,5 @@
 # Water Wizard — Development Standards
 
-> **Status:** Initial working draft (2026-11-20). Review and refine as source code and regression assets are added. This document records established agreements and distinguishes proposed standards that require confirmation.
-
 ## Source of truth
 
 - The GitHub repository is authoritative for code, development standards, relevant technical design notes, and enduring requirements. A standalone architecture document is optional, not a prerequisite for current development.
@@ -12,18 +10,17 @@
 
 ## Naming and versioning
 
-- The main product is **Water Wizard**; its plugin source filename is `water-wizard.js`.
-- The diagnostic tool is **Park Object Inventory Probe (POIP)**; its single source filename in release ZIPs is `park-object-inventory-probe.js`.
-- **POIP versions use three digits after the decimal point:** `v0.001`, `v0.002`, …, `v0.005`. Do not abbreviate as `v0.5`.
-- POIP's ZIP filename includes its version, for example `park-object-inventory-probe-v0.005.zip`; the JavaScript filename *inside* does not.
-- Version values must agree across source header, version constant, plugin UI/version label, changelog, and release ZIP name.
-- **Water Wizard version numbering:** preserve the latest verified source version, then document its established convention separately; do not infer a release sequence from the POIP convention.
+- The main product is **Water Wizard**; its single-file plugin source is `src/water-wizard.js`.
+- The supporting diagnostic/catalog tool is **Park Object Inventory Probe (POIP)**; its source is `tools/poip/poip.js` (deployed locally as `poip.js`). POIP is a standalone development tool and is not part of the Water Wizard plugin.
+- **POIP versions use three digits after the decimal point:** `v0.001`, `v0.002`, …, `v0.021`. Do not abbreviate (e.g., do not write `v0.21`).
+- **Water Wizard versions** use four digits after the decimal point (e.g., `0.9114` / `v0.9114`).
+- Version values must agree across source header, `PLUGIN_VERSION` constant, plugin UI/version label, and changelog entries.
 
 ## Build and delivery
 
-- Provide a ZIP containing the single unversioned `.js` plugin file for each user-testable plugin build, unless the user requests a different form.
-- Keep version identifiers in metadata/header and archive filename, not in the internal JavaScript filename.
-- Before distributing: inspect ZIP members; verify filename conventions, version consistency, and JavaScript syntax. Report exactly what was and wasn't tested.
+- GitHub is the distribution and version-control channel; standalone ZIP packaging is retired.
+- For local in-game testing, copy `src/water-wizard.js` (or `tools/poip/poip.js` when testing POIP) directly into OpenRCT2's plugin directory (`Documents\OpenRCT2\plugin\`).
+- Before handing off a build for in-game testing: verify JavaScript syntax (`node --check`), version consistency, and applicable offline regression/static-analysis checks. Report exactly what was and wasn't tested.
 - Do not claim to have tested code in OpenRCT2 unless it was actually executed there. Offline checks are not substitutes for in-game testing.
 
 ## Changes and regression discipline
@@ -33,16 +30,16 @@
 - Preserve known-good rollback builds; do not silently replace a rollback designation.
 - Run available offline regression checks for terrain/water behavior, including independent clean-state runs for spatially overlapping test scenarios.
 - Distinguish **new development/change in behavior** from **verification-only testing** in Issues and planning.
-- User-reported bugs with accompanying evidence authorize investigation and implementation without repeated permission requests; deliver a testable ZIP when a concrete fix is ready.
+- User-reported bugs with accompanying evidence authorize investigation and implementation without repeated permission requests; commit/deploy a testable build when a concrete fix is ready.
 - Track results as verified, failed, or untested. Do not promote an experimental build to last-known-good without explicit confirmation.
 
 ## Project workflow
 
 - Use one project board for main plugin and supporting tools.
-- Suggested board states (to configure/verify): **Backlog → Ready → In Progress → Testing → Done**, with **Blocked** as a special state if supported.
-- Suggested issue classification: component (Water Wizard, POIP, Testing Infrastructure, Documentation) and work type (Bug, Feature, Investigation, Verification).
+- Board states: **Backlog → Ready → In Progress → Testing → Done**, with **Blocked** as a special state where supported.
+- Issue classification: component (Water Wizard, POIP, Testing Infrastructure, Documentation) and work type (Bug, Feature, Investigation, Verification).
 - Every PR targeting `main` must include meaningful updates to both root `CHANGELOG.md` and `README.md` reflecting the accepted release. The `Main promotion documentation` CI workflow automatically checks that both files changed. The author updates the content before merge; CI does not generate release claims. Keep `main` unchanged without explicit owner acceptance.
-- The support tools may be retired when no longer necessary, but retain automated tests that protect against regressions.
+- Supporting tools may be retired when no longer necessary, while retaining automated tests that protect against regressions.
 
 ## Release checklist
 
@@ -50,14 +47,7 @@
 - [ ] Confirm scope, version increment, and rollback base.
 - [ ] Implement and run syntax/static checks.
 - [ ] Run applicable offline regression tests and record results.
-- [ ] Inspect ZIP structure and check all version strings.
+- [ ] Verify version strings agree across source header, constant, and UI.
 - [ ] Before any merge to `main`, update both root `CHANGELOG.md` and `README.md` with verified information and pass the main-promotion documentation check.
 - [ ] Record any required in-game testing as **pending** until the user confirms it.
-- [ ] Link release, commit, and relevant Issues.
-
-## To confirm during repository initialization
-
-1. Import the actual latest-known-good Water Wizard and POIP sources before enforcing automatic version checks.
-2. Verify the Water Wizard version numbering scheme against its code and prior release history.
-3. Establish a CI validation script for archive members, source syntax, and version agreement.
-4. Confirm GitHub Projects integration: issue creation access does not automatically imply board-management access.
+- [ ] Link release tag, commit, and relevant Issues.

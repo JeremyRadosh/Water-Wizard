@@ -16,7 +16,7 @@ Keep Water Wizard's accepted code reliable while allowing rapid, isolated develo
 
 - **BRANCH-02.01:** Propose changes to `main` using pull requests.
 - **BRANCH-02.02:** Run applicable automated regression tests before a change is eligible for acceptance. Failed required checks block promotion.
-- **BRANCH-02.03:** Provide a testable ZIP for in-game review whenever the change requires OpenRCT2 acceptance.
+- **BRANCH-02.03:** Deploy or commit the updated single-file `src/water-wizard.js` on the test branch for in-game review whenever a change requires OpenRCT2 acceptance.
 - **BRANCH-02.04:** Require explicit project-owner approval following in-game testing before merging plugin changes to `main`. Automated test success alone is insufficient.
 - **BRANCH-02.05:** Distinguish clearly between *ready for testing* and *accepted for release*.
 - **BRANCH-02.06:** Never automatically merge a plugin change solely because automated checks pass.
@@ -25,7 +25,7 @@ Keep Water Wizard's accepted code reliable while allowing rapid, isolated develo
 ## RELEASE — Versions and rollback
 
 - **BRANCH-03.01:** Create immutable version tags on `main` for accepted releases; do not use long-lived release branches.
-- **BRANCH-03.02:** Associate each accepted tag with its release ZIP containing the single unversioned JavaScript filename, with the version recorded in source metadata.
+- **BRANCH-03.02:** Associate each accepted tag on `main` with the single unversioned `src/water-wizard.js` plugin file at that commit, with the matching version recorded in source metadata.
 - **BRANCH-03.03:** Allow multiple experimental/test builds from one temporary branch without tagging or promoting them as accepted releases.
 - **BRANCH-03.04:** Retain prior accepted tags and the designated known-good rollback for recovery.
 - **BRANCH-03.05:** Never infer that a version is accepted solely because it has passed automated tests or has been packaged.
@@ -46,7 +46,7 @@ Keep Water Wizard's accepted code reliable while allowing rapid, isolated develo
 - **BRANCH-05.03:** Obtain in-game acceptance for relevant changes, then promote into `develop` through a PR.
 - **BRANCH-05.04:** When preparing a stable release, open a PR from `develop` to `main`.
 - **BRANCH-05.05:** Update `README.md` and `CHANGELOG.md` **in the PR before merging**; pass applicable tests and the main-promotion documentation check.
-- **BRANCH-05.06:** Obtain explicit owner acceptance, then merge into `main` and tag/package the approved release.
+- **BRANCH-05.06:** Obtain explicit owner acceptance, then merge into `main` and tag the approved release.
 - **BRANCH-05.07:** Clean up merged temporary branches when appropriate; do not delete permanent `experimental` or `develop` branches.
 
 ## Current-state note

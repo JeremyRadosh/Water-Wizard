@@ -152,20 +152,26 @@ jobs:
           python export_park_terrain.py --park ../fixtures/Flatland_test.park --output replay_outputs/cliff-baseline.json
           node ../harness/cliff_cross_test_transaction_tests.js ../../src/water-wizard.js replay_outputs/cliff-baseline.json ../fixtures/clifftc03_then_clifftc01.json
 
-  test-build:
+  version-check:
     needs: [offline-tests, static-analysis, historical-park-lab]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Package single-file OpenRCT2 test build
-        run: |
-          mkdir -p dist/staging
-          cp src/water-wizard.js dist/staging/water-wizard.js
-          cd dist/staging
-          zip -q ../water-wizard-v0.9102-forest-experiment.zip water-wizard.js
-          unzip -l ../water-wizard-v0.9102-forest-experiment.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/setup-node@v4
         with:
-          name: water-wizard-v0.9102-forest-experiment
-          path: dist/water-wizard-v0.9102-forest-experiment.zip
-          retention-days: 14
+          node-version: '22'
+      - name: Verify dynamic plugin version consistency
+        run: |
+          node -e '
+            const fs = require("fs");
+            const src = fs.readFileSync("src/water-wizard.js", "utf8");
+            const verMatch = src.match(/var PLUGIN_VERSION\s*=\s*"([^"]+)";/);
+            if (!verMatch) { console.error("Missing PLUGIN_VERSION constant"); process.exit(1); }
+            const version = verMatch[1];
+            const firstLine = src.split(/\r?\n/, 1)[0];
+            if (!firstLine.includes("v" + version)) {
+              console.error("Header line does not match PLUGIN_VERSION " + version + ": " + firstLine);
+              process.exit(1);
+            }
+            console.log("PASS: src/water-wizard.js version consistency verified (v" + version + ")");
+          '
