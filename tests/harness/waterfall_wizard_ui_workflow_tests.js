@@ -6,7 +6,9 @@ function extract(start,end){
   assert(a>=0&&b>a,'missing function boundaries '+start);
   return source.slice(a,b);
 }
-assert(source.includes('var PLUGIN_VERSION = "0.9108";'));
+const versionMatch=source.match(/var PLUGIN_VERSION = "(\d+\.\d+)";/);
+assert(versionMatch,'PLUGIN_VERSION constant missing or malformed');
+assert(source.split(/\r?\n/,1)[0].includes('v'+versionMatch[1]),'Header version must match PLUGIN_VERSION');
 assert(!source.includes('waterfallPreviewMode'));
 assert(!source.includes('Build waterfall & next'));
 assert(!source.includes("'Ready to build'"));

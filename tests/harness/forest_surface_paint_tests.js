@@ -65,10 +65,10 @@ ctx.landscapingOptions.lushVegetation=false;
 assert.equal(ctx.riverPaintForestV09102(bed,bank,false).skipped,'option disabled');
 ctx.landscapingOptions.lushVegetation=true;ctx.network.mode='client';
 assert.match(ctx.riverPaintForestV09102(bed,bank,false).skipped,/single-player/);
-assert(src.includes('text:"Forest",isChecked:landscapingOptions.lushVegetation'),'UI must say Forest');
+assert(src.includes('items:["None","Forest",')&&src.includes('var options=["none","lushVegetation",'),'UI landscaping dropdown must expose Forest mapped to lushVegetation');
 assert(src.includes("for(var k in landscapingOptions)if(Object.prototype.hasOwnProperty.call(landscapingOptions,k))"),'Single-select landscaping normalization missing');
 assert(src.includes("landscapingOptions[k]=(k===selected)"),'Only the chosen Landscaping option may remain selected');
-assert(src.includes("if(landscapingOptions.lushVegetation)\n        return riverPaintForestV09102(changes,waters,true);"),'Join paint integration missing');
+assert(/if\(landscapingOptions\.lushVegetation\)\r?\n        return riverPaintForestV09102\(changes,waters,true\);/.test(src),'Join paint integration missing');
 // v0.9104: retain straight-bank density while halving protrusion coverage.
 // With a large uncomplicated shoreline, patch density rises 50% from the
 // previous floor(dry/28) rule whenever there is available space.
