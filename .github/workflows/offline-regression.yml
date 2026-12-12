@@ -31,6 +31,8 @@ jobs:
         run: node tests/harness/ww_tester_bridge_tests.js
       - name: Hybrid deep-river lake-entry join regression
         run: node tests/harness/hybrid_mouth_join_regression_tests.js src/water-wizard.js
+      - name: Fidwell waterfall wall colour and object resolution regression
+        run: node tests/harness/waterfall_wall_colour_tests.js src/water-wizard.js
       - name: Obsolete Waterfall tab regression
         run: node tests/harness/rwb_tab_removal_tests.js src/water-wizard.js
       - name: Churn shoreline regression

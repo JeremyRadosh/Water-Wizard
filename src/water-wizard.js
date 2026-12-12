@@ -1,8 +1,11 @@
-// Water Wizard — experimental v0.9119 (Fix hybrid lake-entry join for deep rivers and 1-tile water endpoints).
+// Water Wizard — experimental v0.9120 (Fix Fidwell colorable waterfall wall colour to match park water palette).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9119";
+var PLUGIN_VERSION = "0.9120";
 var WATERFALL_SCENERY_HEIGHT = 32;
+// OpenRCT2 colour index for recolorable waterfall walls (7 = Light blue).
+var WATERFALL_WALL_PRIMARY_COLOUR = 7;
+var WATERFALL_WALL_SECONDARY_COLOUR = 7;
 // Shared concurrency guard for integrated waterfall construction.
 var waterfallBuildBusy = false;
 var WINDOW_CLASS = "river-waterfall-builder";
@@ -7008,7 +7011,9 @@ function waterfallWizardBuildCore(perf){
         var job=jobs[n];
         if(waterfallWallExists(job.x,job.y,job.z,job.edge,obj.index)){already++;next(n+1);return;}
         var args={x:job.x*32,y:job.y*32,z:job.z,object:obj.index,edge:job.edge,
-            primaryColour:26,secondaryColour:18,tertiaryColour:0};
+            primaryColour:WATERFALL_WALL_PRIMARY_COLOUR,
+            secondaryColour:WATERFALL_WALL_SECONDARY_COLOUR,
+            tertiaryColour:0};
         try{context.queryAction('wallplace',args,function(q){
             if(!waterfallActionOK(q)){failed++;if(failed<=8)log('WALL QUERY FAILED '+JSON.stringify(q));next(n+1);return;}
             context.executeAction('wallplace',args,function(r){
@@ -10889,22 +10894,24 @@ function startDrawingTool() {
 function waterfallActionOK(r) { return !!r && (r.error === 0 || r.error === undefined); }
 // Resolve stable object identifiers into this park's wall object slots.
 function waterfallResolveObject() {
-    var preferred="fidwell.v1.scenery_wall.wallwf32";
+    var preferredV1="fidwell.v1.scenery_wall.wallwf32";
+    var preferredLegacy="fidwell.scenery_wall.wallwf32";
     var fallback="rct2.scenery_wall.wallwf32";
     var objects;
     try { objects=objectManager.getAllObjects("wall"); }
     catch(e) { return {error:"Cannot enumerate wall objects: "+e}; }
     if(!objects || typeof objects.length!=="number")
         return {error:"Object Manager returned no wall-object list."};
-    var custom=null,standard=null;
+    var customV1=null,customLegacy=null,standard=null;
     for(var i=0;i<objects.length;i++){
         var o=objects[i];if(!o)continue;
         var id;
         try{id=o.identifier;}catch(e){continue;}
-        if(id===preferred) custom={index:typeof o.index==="number"?o.index:i,identifier:id,colorable:true};
+        if(id===preferredV1) customV1={index:typeof o.index==="number"?o.index:i,identifier:id,colorable:true};
+        if(id===preferredLegacy) customLegacy={index:typeof o.index==="number"?o.index:i,identifier:id,colorable:true};
         if(id===fallback) standard={index:typeof o.index==="number"?o.index:i,identifier:id,colorable:false};
     }
-    return custom||standard||{error:"Neither supported waterfall wall object is loaded ("+preferred+" / "+fallback+")."};
+    return customV1||customLegacy||standard||{error:"Neither supported waterfall wall object is loaded ("+preferredV1+" / "+preferredLegacy+" / "+fallback+")."};
 }
 function waterfallWallExists(x,y,z,edge,objectIndex) {
     var t=map.getTile(x,y);
@@ -12788,7 +12795,7 @@ function openMainWindow() {
             { type: "label", x: 20, y: 108, width: 350, height: 22, text: "Version: " + PLUGIN_VERSION },
             { type: "groupbox", x: 16, y: 152, width: 358, height: 94, text: "Release Notes" },
             { type: "label", x: 20, y: 174, width: 350, height: 62,
-                text: "v" + PLUGIN_VERSION + ": Fix hybrid lake-entry join on deep rivers & 1-tile lake endpoints.\nSee CHANGELOG.md for full history:\nhttps://github.com/JeremyRadosh/Water-Wizard" }
+                text: "v" + PLUGIN_VERSION + ": Fix Fidwell colorable waterfall wall colour to match park water.\nSee CHANGELOG.md for full history:\nhttps://github.com/JeremyRadosh/Water-Wizard" }
         
             ]).concat([
                 {type:"button",name:"saveUserSettingsButton",
