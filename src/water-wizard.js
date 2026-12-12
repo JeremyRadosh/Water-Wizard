@@ -1,17 +1,21 @@
-// Water Wizard — experimental v0.9120 (Fix Fidwell colorable waterfall wall colour to match park water palette).
+// Water Wizard — experimental v0.9121 (OpenRCT2-native tabbed UI redesign, waterfall colour picker, and auto-save settings).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9120";
+var PLUGIN_VERSION = "0.9121";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // OpenRCT2 colour index for recolorable waterfall walls (7 = Light blue).
-var WATERFALL_WALL_PRIMARY_COLOUR = 7;
-var WATERFALL_WALL_SECONDARY_COLOUR = 7;
+var WATERFALL_WALL_DEFAULT_COLOUR = 7;
+var WATERFALL_WALL_PRIMARY_COLOUR = WATERFALL_WALL_DEFAULT_COLOUR;
+var WATERFALL_WALL_SECONDARY_COLOUR = WATERFALL_WALL_DEFAULT_COLOUR;
 // Shared concurrency guard for integrated waterfall construction.
 var waterfallBuildBusy = false;
 var WINDOW_CLASS = "river-waterfall-builder";
 var TOOL_ID = "river-waterfall-builder-draw";
+var MAIN_WINDOW_WIDTH = 340;
+var MAIN_WINDOW_RIVER_HEIGHT = 346;
+var MAIN_WINDOW_INFO_HEIGHT = 293;
 var activeTab = "river";
-var pendingWindowPosition = null;
+var lastWindowPosition = null;
 var TILE_SIZE = 32;
 var TERRAIN_BASE_STEP_Z = 8;
 var WATER_SURFACE_STEP_Z = 16;
@@ -82,19 +86,72 @@ var landscapingOptions = {
     cliffs: false
 };
 var USER_SETTINGS_KEY="OpenAI.RiverWaterfallBuilder.UserPreferences.v1";
-function saveUserSettings(){
+var autoSaveSettings = true;
+function isValidWaterfallColour(colour){
+    return typeof colour==="number"&&Number.isInteger(colour)&&colour>=0&&colour<=55;
+}
+function isWaterfallColorable(){
+    var resolved=waterfallResolveObject();
+    return !!(resolved&&!resolved.error&&resolved.colorable);
+}
+function buildUserSettingsPayload(){
+    return {format:1,riverWidth:riverWidth,riverDepth:riverDepth,
+        waterLevel:waterLevel,generateWater:true,
+        selectedBankType:selectedBankType,landscapingWidth:landscapingWidth,
+        landscapingOptions:JSON.parse(JSON.stringify(landscapingOptions)),
+        waterfallChurnEnabled:!!waterfallChurnEnabled,
+        waterfallColour:WATERFALL_WALL_PRIMARY_COLOUR,
+        autoSaveSettings:!!autoSaveSettings};
+}
+function saveUserSettings(isAuto){
     if(generationInProgress||waterfallBuildBusy||waterfallWizardBusy){
-        statusText="Finish current construction before saving settings.";refreshWindow();return;
+        if(!isAuto){statusText="Finish current construction before saving settings.";refreshWindow();}
+        return;
     }
     try{
-        var prefs={format:1,riverWidth:riverWidth,riverDepth:riverDepth,
-            waterLevel:waterLevel,generateWater:true,
-            selectedBankType:selectedBankType,landscapingWidth:landscapingWidth,
-            landscapingOptions:JSON.parse(JSON.stringify(landscapingOptions))};
+        var prefs=buildUserSettingsPayload();
         context.sharedStorage.set(USER_SETTINGS_KEY,prefs);
-        statusText="Settings saved. They will load when the plugin starts.";
-        log("USER SETTINGS SAVED: width="+riverWidth+", depth="+riverDepth+", water level="+waterLevel);
-    }catch(e){statusText="Could not save settings: "+String(e);addDiagnostic(statusText,true);}
+        if(!isAuto){
+            statusText="Settings saved as defaults.";
+            log("USER SETTINGS SAVED: width="+riverWidth+", depth="+riverDepth+", water level="+waterLevel+
+                ", waterfall colour="+WATERFALL_WALL_PRIMARY_COLOUR+", auto-save="+(autoSaveSettings?"on":"off"));
+        }
+    }catch(e){
+        if(!isAuto)statusText="Could not save settings: "+String(e);
+        addDiagnostic("Could not save settings: "+String(e),true);
+    }
+    if(!isAuto)refreshWindow();
+}
+function maybeAutoSaveUserSettings(){
+    if(autoSaveSettings)saveUserSettings(true);
+}
+function setAutoSaveSettings(enabled){
+    autoSaveSettings=!!enabled;
+    try{
+        if(autoSaveSettings){
+            saveUserSettings(true);
+            statusText="Auto-save enabled; current settings saved.";
+        }else{
+            var existing=context.sharedStorage.get(USER_SETTINGS_KEY);
+            var payload=(existing&&existing.format===1)
+                ? JSON.parse(JSON.stringify(existing))
+                : buildUserSettingsPayload();
+            payload.autoSaveSettings=false;
+            context.sharedStorage.set(USER_SETTINGS_KEY,payload);
+            statusText="Auto-save off. Click Save Now to save defaults.";
+        }
+        log("USER AUTO-SAVE SETTING: "+(autoSaveSettings?"enabled":"disabled")+".");
+    }catch(e){
+        addDiagnostic("Could not update auto-save setting: "+String(e),true);
+    }
+    refreshWindow();
+}
+function setWaterfallWallColour(colour){
+    if(!isValidWaterfallColour(colour))return;
+    WATERFALL_WALL_PRIMARY_COLOUR=colour;
+    WATERFALL_WALL_SECONDARY_COLOUR=colour;
+    log("Waterfall wall colour set to palette index "+colour+".");
+    maybeAutoSaveUserSettings();
     refreshWindow();
 }
 function loadUserSettings(){
@@ -123,12 +180,19 @@ function loadUserSettings(){
             for(k in landscapingOptions)if(Object.prototype.hasOwnProperty.call(landscapingOptions,k))
                 landscapingOptions[k]=(k===persistedChoice);
         }
-        log("USER SETTINGS LOADED: width="+riverWidth+", depth="+riverDepth+", water level="+waterLevel);
+        if(typeof p.waterfallChurnEnabled==="boolean")waterfallChurnEnabled=p.waterfallChurnEnabled;
+        if(isValidWaterfallColour(p.waterfallColour)){
+            WATERFALL_WALL_PRIMARY_COLOUR=p.waterfallColour;
+            WATERFALL_WALL_SECONDARY_COLOUR=p.waterfallColour;
+        }
+        if(typeof p.autoSaveSettings==="boolean")autoSaveSettings=p.autoSaveSettings;
+        log("USER SETTINGS LOADED: width="+riverWidth+", depth="+riverDepth+", water level="+waterLevel+
+            ", waterfall colour="+WATERFALL_WALL_PRIMARY_COLOUR+", auto-save="+(autoSaveSettings?"on":"off"));
     }catch(e){addDiagnostic("Saved settings could not be loaded; defaults retained: "+String(e),true);}
 }
 var isDrawing = false;
 var dragActive = false;
-var statusText = "Ready. Set the river bed width and depth, then draw a river path.";
+var statusText = "Click Select River Path, then drag on the map.";
 var generationInProgress = false;
 var savedTileSelection = null;
 var selectionOverlayWarningShown = false;
@@ -10608,24 +10672,61 @@ function riverBuildFromWorkflow(precomputedBumps){
     });
     },30); // grouping stage
 }
+function formatFootprintSummary(){
+    return "Footprint: "+getCalculatedTotalWidth()+" tiles wide";
+}
+function formatEdgeSummary(){
+    return landscapingWidth>0?("With edge: "+getCalculatedTotalLandscapingWidth()+" tiles"):"No edge halo";
+}
 function refreshWindow() {
     var win = ui.getWindow(WINDOW_CLASS);
     if (!win) return;
 
-    var generateButton = win.findWidget("generateButton");
     var bankPicker=win.findWidget("riverBankTypeDropdown");
     if(bankPicker)bankPicker.selectedIndex=BANK_TYPES.indexOf(selectedBankType);
     var landscapingPicker=win.findWidget("landscapingTypeDropdown");
     if(landscapingPicker)landscapingPicker.selectedIndex=getLandscapingDropdownIndex();
 
+    var selectButton = win.findWidget("selectPathButton");
+    if(selectButton){
+        selectButton.isPressed=isDrawing;
+        selectButton.isDisabled=generationInProgress;
+    }
+    var undoButton = win.findWidget("undoButton");
+    if(undoButton)undoButton.isDisabled=riverPoints.length===0||generationInProgress;
+    var clearButton = win.findWidget("clearButton");
+    if(clearButton)clearButton.isDisabled=riverPoints.length===0||generationInProgress;
+    var generateButton = win.findWidget("generateButton");
     if(generateButton){
         generateButton.text="Build River";
-        generateButton.isDisabled=riverPoints.length<2;
+        generateButton.isDisabled=riverPoints.length<2||generationInProgress;
     }
+    var statusLabel = win.findWidget("statusLabel");
+    if(statusLabel)statusLabel.text=statusText;
+
     var totalWidthLabel = win.findWidget("totalWidthLabel");
-    if(totalWidthLabel)totalWidthLabel.text=getCalculatedTotalWidth()+" tiles";
+    if(totalWidthLabel)totalWidthLabel.text=formatFootprintSummary();
     var landscapeLabel=win.findWidget("landscapingTotalLabel");
-    if(landscapeLabel)landscapeLabel.text=getCalculatedTotalLandscapingWidth()+" tiles";
+    if(landscapeLabel)landscapeLabel.text=formatEdgeSummary();
+
+    var churnCheckbox = win.findWidget("waterfallChurnOption");
+    if(churnCheckbox)churnCheckbox.isChecked=waterfallChurnEnabled;
+    var colorable=isWaterfallColorable();
+    var colourLabel = win.findWidget("waterfallColourLabel");
+    if(colourLabel)colourLabel.isVisible=colorable;
+    var colourPicker = win.findWidget("waterfallColourPicker");
+    if(colourPicker){
+        colourPicker.isVisible=colorable;
+        colourPicker.colour=WATERFALL_WALL_PRIMARY_COLOUR;
+    }
+
+    var autoSaveCheckbox = win.findWidget("autoSaveSettingsCheckbox");
+    if(autoSaveCheckbox)autoSaveCheckbox.isChecked=autoSaveSettings;
+    var saveButton = win.findWidget("saveUserSettingsButton");
+    if(saveButton){
+        saveButton.isDisabled=autoSaveSettings||generationInProgress||waterfallBuildBusy||waterfallWizardBusy;
+    }
+
     refreshNumericOption(win,"riverWidth");
     refreshNumericOption(win,"riverDepth");
     refreshNumericOption(win,"waterLevel");
@@ -10738,6 +10839,7 @@ function refreshPathPreview() {
 function selectBankType(bankType) {
     if (BANK_TYPES.indexOf(bankType) === -1) return;
     selectedBankType = bankType;
+    maybeAutoSaveUserSettings();
     refreshWindow();
 }
 
@@ -10756,6 +10858,7 @@ function setLandscapingOption(optionName, isChecked) {
     if(!isChecked){refreshWindow();return;} // Cannot uncheck a radio choice.
     for(var k in landscapingOptions)if(Object.prototype.hasOwnProperty.call(landscapingOptions,k))
         landscapingOptions[k]=(k===selected);
+    maybeAutoSaveUserSettings();
     refreshWindow();
 }
 
@@ -10820,6 +10923,16 @@ function cancelDrawingTool() {
     }
 }
 
+function toggleDrawingTool() {
+    if (generationInProgress) return;
+    if (isDrawing) {
+        cancelDrawingTool();
+        refreshWindow();
+        return;
+    }
+    startDrawingTool();
+}
+
 function startDrawingTool() {
     if (generationInProgress) return;
     if (ui.tool && ui.tool.id === TOOL_ID) cancelDrawingTool();
@@ -10830,7 +10943,7 @@ function startDrawingTool() {
     invalidateRiverAnalysis();
     isDrawing = true;
     dragActive = false;
-    statusText = "Drag across the map to add the first section. Release, then drag again to extend the route.";
+    statusText = "Drag across the map to draw your river path.";
 
     ui.activateTool({
         id: TOOL_ID,
@@ -10869,7 +10982,7 @@ function startDrawingTool() {
             if (riverPoints.length > riverStrokeActiveStart) riverStrokeStarts.push(riverStrokeActiveStart);
             riverStrokeActiveStart = -1;
             lastValidDragMapCoords = null;
-            statusText = "Route now has " + riverPoints.length + " points. Drag again to extend it, or click Generate River.";
+            statusText = "Path ready (" + riverPoints.length + " pts). Drag more or Build River.";
             riverRefreshSelectionWithFeedback();
         },
         onFinish: function () {
@@ -10878,11 +10991,11 @@ function startDrawingTool() {
             lastValidDragMapCoords = null;
             if (riverPreviewDismissedAfterBuild) return;
             if (riverPoints.length > 0) {
-                statusText = "Path captured: " + riverPoints.length + " points. The highlighted map tiles show the route preview.";
+                statusText = "Path ready (" + riverPoints.length + " pts). Click Build River.";
                 refreshPathPreview();
             } else {
                 restoreOriginalTileSelection();
-                statusText = "Drawing stopped. No route was captured.";
+                statusText = "Click Select River Path, then drag on the map.";
             }
             refreshWindow();
         }
@@ -10923,21 +11036,33 @@ function waterfallWallExists(x,y,z,edge,objectIndex) {
     return false;
 }
 
+function handleMainWindowTabChange(win) {
+    var targetWin = win || ui.getWindow(WINDOW_CLASS);
+    var nextTab = (targetWin && targetWin.tabIndex === 1) ? "info" : "river";
+    activeTab = nextTab;
+    if (activeTab === "info") {
+        if (ui.tool && ui.tool.id === TOOL_ID) cancelDrawingTool();
+        restoreOriginalTileSelection();
+    } else if (riverPoints.length > 0) {
+        applyPathHighlight();
+    }
+    if (targetWin) {
+        targetWin.height = activeTab === "info" ? MAIN_WINDOW_INFO_HEIGHT : MAIN_WINDOW_RIVER_HEIGHT;
+    }
+    refreshWindow();
+}
+
 function switchTab(tab) {
     if (tab !== "river" && tab !== "info") return;
-    if (tab === activeTab) return;
+    var targetIndex = tab === "info" ? 1 : 0;
+    activeTab = tab;
     var win = ui.getWindow(WINDOW_CLASS);
     if (win) {
-        pendingWindowPosition = { x: win.x, y: win.y };
+        if (win.tabIndex !== targetIndex) win.tabIndex = targetIndex;
+        handleMainWindowTabChange(win);
+        return;
     }
-    if (ui.tool && ui.tool.id === TOOL_ID) cancelDrawingTool();
-    restoreOriginalTileSelection();
-    activeTab = tab;
-    if (win) win.close();
-    context.setTimeout(function () {
-        openMainWindow();
-        if (activeTab === "river" && riverPoints.length > 0) applyPathHighlight();
-    }, 1);
+    openMainWindow();
 }
 
 function undoPoint() {
@@ -12670,35 +12795,141 @@ function stepNumericOption(name,direction,change) {
 function refreshNumericOption(win,name) {
     var state=numericOptionState(name);
     if(!state)return;
-    var index=state.allowed.indexOf(state.value);
-    var value=win.findWidget(name+"Value");
-    var minus=win.findWidget(name+"Minus");
-    var plus=win.findWidget(name+"Plus");
-    if(value)value.text=String(state.value);
-    if(minus)minus.isDisabled=index<=0;
-    if(plus)plus.isDisabled=index<0||index>=state.allowed.length-1;
+    var spinner=win.findWidget(name+"Spinner");
+    if(spinner)spinner.text=String(state.value);
 }
 
-// Four compact read-only numeric steppers for the River Options panel.
+// Native OpenRCT2 spinner helper for compact River Dimensions & Landscaping controls.
 function getWaterLevelNumbers() {
     var values=[];
     for(var n=1;n<=riverDepth;n++)values.push(n);
     return values;
 }
-function numericStepperWidgets(name, caption, labelX, y, controlX, controlWidth, value, allowed, change) {
-    var index=allowed.indexOf(value);
-    var previous=index>0?allowed[index-1]:null;
-    var next=index>=0&&index<allowed.length-1?allowed[index+1]:null;
-    var buttonWidth=19, displayWidth=controlWidth-2*buttonWidth-4;
+function nativeSpinnerWidgets(name, caption, labelX, y, labelWidth, controlX, controlWidth, value, tooltip, change) {
     return [
-        {type:"label",x:labelX,y:y+4,width:controlX-labelX-2,height:16,text:caption},
-        {type:"button",name:name+"Minus",x:controlX,y:y,width:buttonWidth,height:20,
-            text:"-",isDisabled:previous===null,onClick:function(){stepNumericOption(name,-1,change);}},
-        {type:"label",name:name+"Value",x:controlX+buttonWidth+2,y:y+3,
-            width:displayWidth,height:16,textAlign:"centred",text:String(value)},
-        {type:"button",name:name+"Plus",x:controlX+controlWidth-buttonWidth,y:y,
-            width:buttonWidth,height:20,text:"+",isDisabled:next===null,
-            onClick:function(){stepNumericOption(name,1,change);}}
+        {type:"label",x:labelX,y:y+2,width:labelWidth,height:14,text:caption},
+        {type:"spinner",name:name+"Spinner",x:controlX,y:y,width:controlWidth,height:15,
+            text:String(value),tooltip:tooltip,
+            onDecrement:function(){stepNumericOption(name,-1,change);},
+            onIncrement:function(){stepNumericOption(name,1,change);}}
+    ];
+}
+
+function buildRiverTabWidgets() {
+    var colorable = isWaterfallColorable();
+    return [
+        // Group 1: River Dimensions (flat single-level layout)
+        { type:"groupbox", x:8, y:49, width:324, height:84, text:"River Dimensions" },
+        ...nativeSpinnerWidgets("riverWidth", "Bed Width:", 16, 65, 74, 92, 70, riverWidth,
+            "Flat riverbed width in tiles", function(v){
+                riverWidth=v;riverHighlightCache=null;invalidateRiverAnalysis();
+                refreshPathPreview();maybeAutoSaveUserSettings();refreshWindow();
+            }),
+        ...nativeSpinnerWidgets("riverDepth", "Depth:", 172, 65, 42, 216, 108, riverDepth,
+            "River depth in height levels", function(v){
+                riverDepth=v;if(waterLevel>riverDepth)waterLevel=riverDepth;
+                riverHighlightCache=null;invalidateRiverAnalysis();
+                refreshPathPreview();maybeAutoSaveUserSettings();refreshWindow();
+            }),
+        ...nativeSpinnerWidgets("waterLevel", "Water Level:", 16, 85, 74, 92, 70, waterLevel,
+            "Water depth above the flat riverbed", function(v){
+                waterLevel=v;maybeAutoSaveUserSettings();refreshWindow();
+            }),
+        { type:"label", x:172, y:87, width:42, height:14, text:"Bank:" },
+        { type:"dropdown", name:"riverBankTypeDropdown", x:216, y:85, width:108, height:15,
+            items:["Gentle Slope","Riverwalk","Cliffs","Beach"],
+            selectedIndex:BANK_TYPES.indexOf(selectedBankType),
+            tooltip:"Riverbank slope and wall style",
+            onChange:function(i){if(i>=0&&i<BANK_TYPES.length)selectBankType(BANK_TYPES[i]);} },
+        { type:"label", name:"totalWidthLabel", x:16, y:109, width:152, height:14,
+            text:formatFootprintSummary() },
+        { type:"label", name:"landscapingTotalLabel", x:172, y:109, width:152, height:14,
+            text:formatEdgeSummary() },
+
+        // Group 2: Landscaping & Waterfalls
+        { type:"groupbox", x:8, y:139, width:324, height:68, text:"Landscaping & Waterfalls" },
+        { type:"label", x:16, y:157, width:36, height:14, text:"Style:" },
+        { type:"dropdown", name:"landscapingTypeDropdown", x:54, y:155, width:156, height:15,
+            items:["None","Forest","Rocky Shore","Pathways and Walls","Tropical Beach","Cliffs"],
+            selectedIndex:getLandscapingDropdownIndex(),
+            tooltip:"Optional shoreline terrain and scenery style",
+            onChange:function(i){
+                var options=["none","lushVegetation","rockyShore","pathwaysWalls","sandyShore","cliffs"];
+                if(i>=0&&i<options.length)setLandscapingOption(options[i],true);
+            } },
+        ...nativeSpinnerWidgets("landscapingWidth", "Edge:", 218, 155, 34, 254, 70, landscapingWidth,
+            "Decorative landscaping halo width outside the riverbanks", function(v){
+                landscapingWidth=v;riverHighlightCache=null;riverHighlightKeySet={};
+                riverHighlightCachedStrokes=0;riverHighlightWidthSignature="";
+                refreshPathPreview();maybeAutoSaveUserSettings();refreshWindow();
+            }),
+        { type:"checkbox", name:"waterfallChurnOption", x:16, y:180, width:158, height:15,
+            text:"Waterfall churn", isChecked:waterfallChurnEnabled,
+            tooltip:"Add animated whitewater churn at waterfall drops",
+            onChange:function(checked){
+                waterfallChurnEnabled=!!checked;
+                log("Waterfall churn "+(checked?"enabled":"disabled")+".");
+                maybeAutoSaveUserSettings();
+                refreshWindow();
+            } },
+        { type:"label", name:"waterfallColourLabel", x:246, y:181, width:60, height:14,
+            text:"Waterfall:", isVisible:colorable },
+        { type:"colourpicker", name:"waterfallColourPicker", x:310, y:180, width:14, height:14,
+            colour:WATERFALL_WALL_PRIMARY_COLOUR, isVisible:colorable,
+            tooltip:"Waterfall colour (used by colorable waterfall objects)",
+            onChange:function(colour){setWaterfallWallColour(colour);} },
+
+        // Group 3: Build Waterway
+        { type:"groupbox", x:8, y:213, width:324, height:96, text:"Build Waterway" },
+        { type:"button", name:"selectPathButton", x:16, y:229, width:184, height:22,
+            text:"Select River Path", isPressed:isDrawing, isDisabled:generationInProgress,
+            tooltip:"Toggle map drawing tool to drag a river path",
+            onClick:toggleDrawingTool },
+        { type:"button", name:"undoButton", x:206, y:229, width:56, height:22,
+            text:"Undo", isDisabled:riverPoints.length===0||generationInProgress,
+            tooltip:"Remove the last drawn stroke",
+            onClick:undoPoint },
+        { type:"button", name:"clearButton", x:268, y:229, width:56, height:22,
+            text:"Clear", isDisabled:riverPoints.length===0||generationInProgress,
+            tooltip:"Clear the entire selected river path",
+            onClick:clearPath },
+        { type:"button", name:"generateButton", x:16, y:257, width:308, height:24,
+            text:"Build River", isDisabled:riverPoints.length<2||generationInProgress,
+            tooltip:"Build the river terrain, water, banks, and waterfalls",
+            onClick:riverBuildWithFeedback },
+        { type:"label", name:"statusLabel", x:16, y:287, width:308, height:14,
+            text:statusText },
+
+        // Bottom settings persistence row (River tab only)
+        { type:"checkbox", name:"autoSaveSettingsCheckbox", x:10, y:319, width:200, height:15,
+            text:"Auto-save settings", isChecked:autoSaveSettings,
+            tooltip:"Automatically remember your options whenever you change them",
+            onChange:function(checked){setAutoSaveSettings(checked);} },
+        { type:"button", name:"saveUserSettingsButton", x:246, y:316, width:86, height:20,
+            text:"Save Now",
+            isDisabled:autoSaveSettings||generationInProgress||waterfallBuildBusy||waterfallWizardBusy,
+            tooltip:"Save current options as your default settings",
+            onClick:function(){saveUserSettings(false);} }
+    ];
+}
+
+function buildInfoTabWidgets() {
+    return [
+        { type:"groupbox", x:8, y:49, width:324, height:86, text:"About Water Wizard" },
+        { type:"label", x:16, y:65, width:308, height:14, text:PLUGIN_NAME+" (v"+PLUGIN_VERSION+")" },
+        { type:"label", x:16, y:81, width:308, height:14, text:"River, bank, waterfall & landscaping builder." },
+        { type:"label", x:16, y:97, width:308, height:14, text:"github.com/JeremyRadosh/Water-Wizard" },
+        { type:"label", x:16, y:113, width:308, height:14, text:"Authors: Jeremy Radosh & OpenAI | MIT" },
+
+        { type:"groupbox", x:8, y:141, width:324, height:72, text:"Quick Guide" },
+        { type:"label", x:16, y:157, width:308, height:14, text:"1. Set river dimensions, bank, and landscaping." },
+        { type:"label", x:16, y:173, width:308, height:14, text:"2. Click Select River Path and drag on the map." },
+        { type:"label", x:16, y:189, width:308, height:14, text:"3. Click Build River, then configure waterfalls." },
+
+        { type:"groupbox", x:8, y:219, width:324, height:64, text:"Latest Changes" },
+        { type:"label", x:16, y:235, width:308, height:14, text:"v"+PLUGIN_VERSION+": OpenRCT2-native tabbed UI redesign," },
+        { type:"label", x:16, y:251, width:308, height:14, text:"waterfall colour picker, and auto-save option." },
+        { type:"label", x:16, y:267, width:308, height:14, text:"See CHANGELOG.md on GitHub for full history." }
     ];
 }
 
@@ -12711,100 +12942,33 @@ function openMainWindow() {
         return;
     }
 
-    var position = pendingWindowPosition;
-    pendingWindowPosition = null;
-    ui.openWindow({
+    var startTabIndex = activeTab === "info" ? 1 : 0;
+    var winDesc = {
         classification: WINDOW_CLASS,
-        x: position ? position.x : undefined,
-        y: position ? position.y : undefined,
         title: PLUGIN_NAME,
-        width: 500,
-        height: activeTab === "info" ? 314 : 526,
+        width: MAIN_WINDOW_WIDTH,
+        height: startTabIndex === 1 ? MAIN_WINDOW_INFO_HEIGHT : MAIN_WINDOW_RIVER_HEIGHT,
         colours: [7, 7, 7],
-        widgets: [
-            { type: "groupbox", x: 10, y: 52, width: 480,
-                height: activeTab === "river" ? 427 : 201, text: "" },
-            { type: "button", x: 18, y: 28, width: 114, height: 24,
-                text: "River", isPressed: activeTab === "river", onClick: function () { switchTab("river"); } },
-            { type: "button", x: 139, y: 28, width: 114, height: 24,
-                text: "Info", isPressed: activeTab === "info", onClick: function () { switchTab("info"); } }
-        ].concat(activeTab === "river" ? [
-            { type:"groupbox",x:16,y:65,width:468,height:305,text:"Options" },
-            // Side-by-side numeric controls with room for full captions.
-            ...numericStepperWidgets("riverWidth", "Riverbed Width:", 35, 90, 145, 76,
-                riverWidth, [1,2,3,4,5,6,8,10], function(v){
-                    riverWidth=v;riverHighlightCache=null;invalidateRiverAnalysis();
-                    refreshPathPreview();refreshWindow();
-                }),
-            ...numericStepperWidgets("riverDepth", "River Depth:", 35, 115, 145, 76,
-                riverDepth, [1,2,3,4,5,6,8], function(v){
-                    riverDepth=v;if(waterLevel>riverDepth)waterLevel=riverDepth;
-                    riverHighlightCache=null;invalidateRiverAnalysis();
-                    refreshPathPreview();refreshWindow();
-                }),
-            ...numericStepperWidgets("waterLevel", "Water Level:", 35, 140, 145, 76,
-                waterLevel, getWaterLevelNumbers(), function(v){
-                    waterLevel=v;refreshWindow();
-                }),
-            ...numericStepperWidgets("landscapingWidth", "Landscape Edge:", 260, 90, 389, 76,
-                landscapingWidth, LANDSCAPING_WIDTHS, function(v){
-                    landscapingWidth=v;riverHighlightCache=null;riverHighlightKeySet={};
-                    riverHighlightCachedStrokes=0;riverHighlightWidthSignature="";
-                    refreshPathPreview();refreshWindow();
-                }),
-            { type:"checkbox",name:"waterfallChurnOption",x:260,y:119,width:205,height:18,
-                text:"Add waterfall churn",isChecked:waterfallChurnEnabled,
-                onChange:function(checked){
-                    waterfallChurnEnabled=!!checked;
-                    log("Waterfall churn "+(checked?"enabled":"disabled")+".");
-                } },
-            { type:"groupbox",x:27,y:175,width:446,height:54,text:"" },
-            { type:"label",x:105,y:186,width:174,height:16,textAlign:"right",
-                text:"Total River Width:" },
-            { type:"label",name:"totalWidthLabel",x:286,y:186,width:112,height:16,
-                text:getCalculatedTotalWidth()+" tiles" },
-            { type:"label",x:105,y:204,width:174,height:16,textAlign:"right",
-                text:"Total Landscaping Edge:" },
-            { type:"label",name:"landscapingTotalLabel",x:286,y:204,width:112,height:16,
-                text:getCalculatedTotalLandscapingWidth()+" tiles" },
-            { type:"groupbox",x:27,y:240,width:215,height:115,text:"River Bank Type" },
-            { type:"dropdown",name:"riverBankTypeDropdown",x:35,y:268,width:199,height:22,
-                items:["Gentle Slope","Riverwalk","Cliffs","Beach"],
-                selectedIndex:BANK_TYPES.indexOf(selectedBankType),
-                onChange:function(i){if(i>=0&&i<BANK_TYPES.length)selectBankType(BANK_TYPES[i]);} },
-            { type:"groupbox",x:250,y:240,width:223,height:115,text:"Landscaping" },
-            { type:"dropdown",name:"landscapingTypeDropdown",x:258,y:268,width:207,height:22,
-                items:["None","Forest","Rocky Shore","Pathways and Walls","Tropical Beach","Cliffs"],
-                selectedIndex:getLandscapingDropdownIndex(),
-                onChange:function(i){
-                    var options=["none","lushVegetation","rockyShore","pathwaysWalls","sandyShore","cliffs"];
-                    if(i>=0&&i<options.length)setLandscapingOption(options[i],true);
-                } },
-
-            { type:"groupbox",x:16,y:383,width:468,height:87,text:"Create Waterway" },
-            { type:"button",x:24,y:403,width:220,height:20,text:"Select River Path",onClick:startDrawingTool },
-            { type:"button",x:251,y:403,width:102,height:20,text:"Undo Last",onClick:undoPoint },
-            { type:"button",x:360,y:403,width:114,height:20,text:"Clear All",onClick:clearPath },
-            { type:"button",name:"generateButton",x:24,y:431,width:450,height:23,
-                text:"Build River",isDisabled:riverPoints.length<2,
-                onClick:riverBuildWithFeedback }
-            ] : [
-
-            { type: "groupbox", x: 16, y: 66, width: 358, height: 76, text: "Plugin Information" },
-            { type: "label", x: 20, y: 88, width: 350, height: 18, text: PLUGIN_NAME },
-            { type: "label", x: 20, y: 108, width: 350, height: 22, text: "Version: " + PLUGIN_VERSION },
-            { type: "groupbox", x: 16, y: 152, width: 358, height: 94, text: "Release Notes" },
-            { type: "label", x: 20, y: 174, width: 350, height: 62,
-                text: "v" + PLUGIN_VERSION + ": Fix Fidwell colorable waterfall wall colour to match park water.\nSee CHANGELOG.md for full history:\nhttps://github.com/JeremyRadosh/Water-Wizard" }
-        
-            ]).concat([
-                {type:"button",name:"saveUserSettingsButton",
-                    x:activeTab==="river"?178:123,
-                    y:activeTab==="river"?484:274,
-                    width:144,height:27,text:"Save Settings",onClick:saveUserSettings}
-            ]),
-
-    });
+        tabIndex: startTabIndex,
+        tabs: [
+            { image: "water", widgets: buildRiverTabWidgets() },
+            { image: "question", widgets: buildInfoTabWidgets() }
+        ],
+        onTabChange: function () {
+            handleMainWindowTabChange();
+        },
+        onClose: function () {
+            var closing = ui.getWindow(WINDOW_CLASS);
+            if (closing && typeof closing.x === "number" && typeof closing.y === "number") {
+                lastWindowPosition = { x: closing.x, y: closing.y };
+            }
+        }
+    };
+    if (lastWindowPosition) {
+        winDesc.x = lastWindowPosition.x;
+        winDesc.y = lastWindowPosition.y;
+    }
+    ui.openWindow(winDesc);
     windowWasOpen = true;
 }
 

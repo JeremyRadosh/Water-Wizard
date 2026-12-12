@@ -10,6 +10,7 @@ assert(!/WATERFALL_TOOL_ID|startWaterfallSelectionTool|waterfallLinePoints/.test
 for (const symbol of ["function generateRiver(", "function waterfallResolveObject(", "function waterfallActionOK(", "function waterfallWallExists(", "waterfallWizardBusy", "waterfallBuildBusy"]) {
   assert(source.includes(symbol), "required integrated construction dependency missing: " + symbol);
 }
-assert(/switchTab\(["']river["']\)/.test(source), "River tab must remain");
-assert(/switchTab\(["']info["']\)/.test(source), "Info tab must remain");
-console.log("PASS: obsolete tab absent, River/Info retained, integrated waterfall dependencies retained");
+assert(/image:\s*["']water["']/.test(source), "Native River icon tab must remain");
+assert(/image:\s*["']question["']/.test(source), "Native Info icon tab must remain");
+assert(/function switchTab\(tab\)/.test(source), "Programmatic switchTab helper must remain");
+console.log("PASS: obsolete tab absent, native River/Info tabs retained, integrated waterfall dependencies retained");
