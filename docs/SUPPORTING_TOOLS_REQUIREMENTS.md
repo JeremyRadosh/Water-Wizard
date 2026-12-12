@@ -28,7 +28,19 @@ POIP (`tools/poip/poip.js`) is a standalone development tool used to catalog Ope
 
 **POIP-08 — Diagnostics.** Log placement rotations, elevation migrations, and errors cleanly to assist recipe debugging without interfering with Water Wizard operation.
 
-## 3. Other diagnostic utilities
+## 3. Water Wizard Tester
+
+Water Wizard Tester (`tools/ww-tester/ww-tester.js`, deployed locally as `ww-tester.js`) is a standalone companion plugin that provides in-game developer test controls without adding test or diagnostic buttons to the end-user Water Wizard window.
+
+**WWT-01 — End-user UI isolation.** Keep test-case management (`Save Test Data`, `Load Test Data`, `Delete`) and diagnostic log export (`Save Water Wizard Log`) out of Water Wizard's UI; expose them only in Water Wizard Tester.
+
+**WWT-02 — Backward-compatible test storage.** Read and write saved test cases using the established `OpenAI.RiverWaterfallBuilder.NamedTestData.v1` `sharedStorage` key (with automatic import of legacy `TestSelection.v1` entries) so existing saved test cases continue working seamlessly.
+
+**WWT-03 — Engine-agnostic companion bridge.** Communicate with Water Wizard through a minimal invisible bridge supporting both direct runtime invocation (`globalThis`) and a `context.sharedStorage` request/response mailbox fallback, failing with a clear message if Water Wizard is not loaded.
+
+**WWT-04 — Safe deletion and log export.** Require confirmation before deleting a saved test case and allow silent export of Water Wizard's diagnostic log snapshot to `plugin.store.json`.
+
+## 4. Other diagnostic utilities
 
 **DIAG-01.** Focused probes may inspect object placement, scripting APIs, terrain actions, performance, or game state to resolve specific engineering questions.
 
@@ -36,8 +48,8 @@ POIP (`tools/poip/poip.js`) is a standalone development tool used to catalog Ope
 
 **DIAG-03.** Experimental tooling must remain independent of normal Water Wizard operation and must not silently modify user parks outside explicit user-initiated placement/test actions.
 
-## 4. Engineering conventions
+## 5. Engineering conventions
 
-POIP lives at `tools/poip/poip.js` (deployed locally as `poip.js` in OpenRCT2's plugin directory). POIP versions use three digits after the decimal (e.g. `v0.021`). Detailed conventions live in `docs/DEVELOPMENT_STANDARDS.md`.
+Supporting tools live under `tools/` — POIP at `tools/poip/poip.js` (deployed locally as `poip.js`) and Water Wizard Tester at `tools/ww-tester/ww-tester.js` (deployed locally as `ww-tester.js`). Supporting tool versions use three digits after the decimal (e.g. `v0.001`, `v0.021`). Detailed conventions live in `docs/DEVELOPMENT_STANDARDS.md`.
 
 Development status and retirement decisions belong in GitHub Issues, not in this requirements document.
