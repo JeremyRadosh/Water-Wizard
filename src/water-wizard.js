@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9121 (OpenRCT2-native tabbed UI redesign, waterfall colour picker, and auto-save settings).
+// Water Wizard — experimental v0.9122 (Fix jagged cliff seams at same-level river intersections in JOINT TERRAIN v0.9008).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9121";
+var PLUGIN_VERSION = "0.9122";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // OpenRCT2 colour index for recolorable waterfall walls (7 = Light blue).
 var WATERFALL_WALL_DEFAULT_COLOUR = 7;
@@ -1026,7 +1026,7 @@ function riverPlanCombinedJunctionV09008(lakeSections,constructedSections){
     }
 }
 function riverBuildCombinedJunctionV09008(){
-    var tr=riverSeamTraceBaselineV0889,plans=riverJointBlueprintV09008||[],modified=0,connected=0;
+    var tr=riverSeamTraceBaselineV0889,plans=riverJointBlueprintV09008||[],modified=0,connected=0,rebuiltIds={},rebuiltChanges=[],rebuiltWaters=[];
     function say(s){log('JOINT TERRAIN v0.9008: '+s);}
     if(!tr||!tr.start||!plans.length){say('No compatible original-water-to-new-bed plan');return false;}
     if(typeof network!=='undefined'&&network.mode!=='none'){say('Only enabled in single-player');return false;}
@@ -1036,7 +1036,8 @@ function riverBuildCombinedJunctionV09008(){
     function vertices(x,y){return [[x,y],[x,y+1],[x+1,y+1],[x+1,y]];}
     function rawHeights(t){return rwbRawCorners(t.b,rotateCornerBits(t.m),false);}
     function read(x,y){var s=getSurface(x,y);return s?{x:x,y:y,b:s.baseHeight,m:s.slope,w:s.waterHeight}:null;}
-    function representable(m){return m===0||m===1||m===2||m===3||m===4||m===6||m===7||m===8||m===9||m===11||m===12||m===13||m===14;}
+    // All 15 non-trivial 4-bit corner masks (0..14), including opposite-corner saddles (5, 10), are native OpenRCT2 slopes.
+    function representable(m){return m>=0&&m<=14;}
     var pairs=RWB_EDGE_PAIRS_2,allIds=Object.keys(tr.start);
     for(var pi=0;pi<plans.length;pi++){
         var bp=plans[pi],z=bp.z,zBase=z/8,patch={},eligible={},held={},surface;
@@ -1054,45 +1055,68 @@ function riverBuildCombinedJunctionV09008(){
         }
         var ids=Object.keys(patch);
         if(ids.length<4||ids.length>650){say('Mouth '+bp.number+': editable region '+ids.length+' outside 4..650 cap; skipped');continue;}
-        var bValues={},boundary={},vSet={},fullPts={};
-        for(i=0;i<ids.length;i++){
-            t=patch[ids[i]];var vs=vertices(t.x,t.y);
-            for(j=0;j<4;j++){
-                var vv=vs[j],vk=key(vv[0],vv[1]);vSet[vk]=vv;
-                var tc=[[vv[0],vv[1],0],[vv[0],vv[1]-1,1],[vv[0]-1,vv[1]-1,2],[vv[0]-1,vv[1],3]];
-                for(var q=0;q<4;q++){
-                    var cell=tc[q],nid=key(cell[0],cell[1]);if(patch[nid])continue;
-                    var outside=read(cell[0],cell[1]);if(!outside)continue;
-                    var bh=rawHeights(outside)[cell[2]];
-                    if(!bValues[vk])bValues[vk]=[];bValues[vk].push(bh);
+        var bValues={},boundary={},vSet={},boundPts=[],vertexCache={},vIds=[];
+        for(var expandPass=0;expandPass<3;expandPass++){
+            ids=Object.keys(patch);
+            bValues={};boundary={};vSet={};
+            for(i=0;i<ids.length;i++){
+                t=patch[ids[i]];var vs=vertices(t.x,t.y);
+                for(j=0;j<4;j++){
+                    var vv=vs[j],vk=key(vv[0],vv[1]);vSet[vk]=vv;
+                    var tc=[[vv[0],vv[1],0],[vv[0],vv[1]-1,1],[vv[0]-1,vv[1]-1,2],[vv[0]-1,vv[1],3]];
+                    for(var q=0;q<4;q++){
+                        var cell=tc[q],nid=key(cell[0],cell[1]);if(patch[nid])continue;
+                        var outside=read(cell[0],cell[1]);if(!outside)continue;
+                        var bh=rawHeights(outside)[cell[2]];
+                        if(!bValues[vk])bValues[vk]=[];bValues[vk].push(bh);
+                    }
                 }
             }
-        }
-        var boundaryIds=Object.keys(bValues);
-        for(i=0;i<boundaryIds.length;i++){
-            k=boundaryIds[i];var values=bValues[k],avg=0;
-            for(j=0;j<values.length;j++)avg+=values[j];
-            var xy=k.split(',');boundary[k]={x:+xy[0],y:+xy[1],h:2*Math.round(avg/(2*values.length))};
-        }
-        var boundPts=Object.keys(boundary).map(function(id){return boundary[id];});
-        var vertexCache={},vIds=Object.keys(vSet);
-        for(i=0;i<vIds.length;i++){
-            k=vIds[i];vv=vSet[k];var ub=9999,lb=2;
-            for(j=0;j<bp.seeds.length;j++){
-                var a=bp.seeds[j],d=Math.max(Math.abs(vv[0]-a.x),Math.abs(vv[1]-a.y));
-                ub=Math.min(ub,a.h+2*d);
+            var boundaryIds=Object.keys(bValues);
+            for(i=0;i<boundaryIds.length;i++){
+                k=boundaryIds[i];var values=bValues[k],avg=0;
+                for(j=0;j<values.length;j++)avg+=values[j];
+                var xy=k.split(',');boundary[k]={x:+xy[0],y:+xy[1],h:2*Math.round(avg/(2*values.length))};
             }
-            for(j=0;j<boundPts.length;j++){
-                a=boundPts[j];d=Math.max(Math.abs(vv[0]-a.x),Math.abs(vv[1]-a.y));
-                lb=Math.max(lb,a.h-2*d);
+            boundPts=Object.keys(boundary).map(function(id){return boundary[id];});
+            vertexCache={};vIds=Object.keys(vSet);
+            var addedBorder=0;
+            for(i=0;i<vIds.length;i++){
+                k=vIds[i];vv=vSet[k];var ub=9999,lb=2;
+                for(j=0;j<bp.seeds.length;j++){
+                    var a=bp.seeds[j],d=Math.max(Math.abs(vv[0]-a.x),Math.abs(vv[1]-a.y));
+                    ub=Math.min(ub,a.h+2*d);
+                }
+                for(j=0;j<boundPts.length;j++){
+                    a=boundPts[j];d=Math.max(Math.abs(vv[0]-a.x),Math.abs(vv[1]-a.y));
+                    lb=Math.max(lb,a.h-2*d);
+                }
+                var high=9999;
+                for(j=0;j<boundPts.length;j++){
+                    a=boundPts[j];d=Math.max(Math.abs(vv[0]-a.x),Math.abs(vv[1]-a.y));
+                    high=Math.min(high,a.h+2*d);
+                }
+                vertexCache[k]=Math.min(high,Math.max(lb,ub));
+                // If an interior riverbed sits too close to an exterior bank boundary
+                // vertex for a single gentle slope step, admit adjacent plain owned tiles
+                // so the shared-corner mesh can taper smoothly with zero cliff seams.
+                if(expandPass<2&&boundary[k]&&vertexCache[k]!==boundary[k].h&&Object.keys(patch).length<650){
+                    var bCells=[[vv[0],vv[1]],[vv[0],vv[1]-1],[vv[0]-1,vv[1]-1],[vv[0]-1,vv[1]]];
+                    for(var bc=0;bc<4;bc++){
+                        var bx=bCells[bc][0],by=bCells[bc][1],bk=key(bx,by);
+                        if(patch[bk]||tr.builtBeds[bk])continue;
+                        var bsf=getSurface(bx,by);
+                        if(!bsf||!riverIsOwnedSurface(bsf)||!plain(bx,by))continue;
+                        var bcur=read(bx,by);
+                        if(!bcur||(bcur.m&16)||(bcur.w>0&&bcur.w!==z))continue;
+                        if(!near(bcur,bp.mouth,9)||!near(bcur,bp.bed,12))continue;
+                        patch[bk]=bcur;addedBorder++;
+                    }
+                }
             }
-            var high=9999;
-            for(j=0;j<boundPts.length;j++){
-                a=boundPts[j];d=Math.max(Math.abs(vv[0]-a.x),Math.abs(vv[1]-a.y));
-                high=Math.min(high,a.h+2*d);
-            }
-            vertexCache[k]=Math.min(high,Math.max(lb,ub));
+            if(!addedBorder)break;
         }
+        ids=Object.keys(patch);
         var proposals={},reject={};
         function nope(reason){reject[reason]=(reject[reason]||0)+1;}
         for(i=0;i<ids.length;i++){
@@ -1110,7 +1134,9 @@ function riverBuildCombinedJunctionV09008(){
             if(!valid||!representable(mask)){nope('nonrepresentable-slope');continue;}
             var encodedMask=rotateCornerBits(mask);
             if(lo===t.b&&encodedMask===t.m){nope('already-correct');continue;}
-            if(t.w>0&&hi>=t.w/8){nope('would-dry-flooded-tile');continue;}
+            // A sloped shoreline tile with lo < w/8 and hi === w/8 remains flooded;
+            // only reject if the base reaches/exceeds water level or top rises above it.
+            if(t.w>0&&(lo>=t.w/8||hi>t.w/8)){nope('would-dry-flooded-tile');continue;}
             if(lo<2||Math.abs(lo-t.b)>10){nope('height-beyond-five-steps');continue;}
             proposals[k]={x:t.x,y:t.y,b:lo,m:encodedMask,w:t.w,oldBase:t.b,oldSlope:t.m};
         }
@@ -1199,6 +1225,11 @@ function riverBuildCombinedJunctionV09008(){
             say('Mouth '+bp.number+' ROLLBACK '+e);continue;
         }
         modified+=changes.length;connected++;
+        for(i=0;i<changes.length;i++){
+            var ch=changes[i],ck=key(ch.x,ch.y);
+            rebuiltIds[ck]=z;
+            rebuiltChanges.push({x:ch.x,y:ch.y,oldWater:tr.start[ck]?tr.start[ck].w:ch.w});
+        }
         for(i=0;i<changes.length;i+=16){
             say('Mouth '+bp.number+' EDITS '+(i+1)+'-'+Math.min(i+16,changes.length)+': '+changes.slice(i,i+16).map(function(s){
                 return s.x+','+s.y+':'+s.oldBase+'/0x'+s.oldSlope.toString(16)+'>'+s.b+'/0x'+s.m.toString(16);
@@ -1207,10 +1238,15 @@ function riverBuildCombinedJunctionV09008(){
     }
     if(!connected){say('COMPLETE: no accepted joint meshes, legacy shoreline steps remain available.');return false;}
     var newWater=0,dirs4=[[1,0],[-1,0],[0,1],[0,-1]];
-    for(var iter=0;iter<3;iter++){
+    var fillPool={},fpIds=[];
+    for(var ai=0;ai<allIds.length;ai++)if(tr.painted[allIds[ai]])fillPool[allIds[ai]]=true;
+    var rKeys=Object.keys(rebuiltIds);
+    for(ai=0;ai<rKeys.length;ai++)fillPool[rKeys[ai]]=true;
+    fpIds=Object.keys(fillPool);
+    for(var iter=0;iter<6;iter++){
         var fills=[];
-        for(var xi=0;xi<allIds.length;xi++){
-            var id=allIds[xi];if(!tr.painted[id])continue;
+        for(var xi=0;xi<fpIds.length;xi++){
+            var id=fpIds[xi];
             var xy=id.split(','),x=+xy[0],y=+xy[1],sf=getSurface(x,y);
             if(!sf||sf.waterHeight||!riverIsOwnedSurface(sf)||!plain(x,y))continue;
             var nearZ={},levels=[];
@@ -1220,8 +1256,10 @@ function riverBuildCombinedJunctionV09008(){
             }
             levels=Object.keys(nearZ).map(Number);
             if(levels.length!==1)continue;
-            var dest=levels[0],approved=false;
-            for(var ap=0;ap<plans.length;ap++)if(plans[ap].z===dest&&near({x:x,y:y},plans[ap].bed,4)&&near({x:x,y:y},plans[ap].mouth,5))approved=true;
+            var dest=levels[0],approved=rebuiltIds[id]===dest;
+            if(!approved){
+                for(var ap=0;ap<plans.length;ap++)if(plans[ap].z===dest&&near({x:x,y:y},plans[ap].bed,4)&&near({x:x,y:y},plans[ap].mouth,5))approved=true;
+            }
             if(!approved||sf.baseHeight>=dest/8||sf.slope&16)continue;
             var hs=rawHeights({b:sf.baseHeight,m:sf.slope}),max=Math.max.apply(Math,hs);
             if(max>dest/8)continue;
@@ -1232,13 +1270,19 @@ function riverBuildCombinedJunctionV09008(){
             var fill=fills[xi],waterSf=getSurface(fill.x,fill.y);
             if(waterSf&&waterSf.waterHeight===0&&waterSf.baseHeight<fill.z/8){
                 waterSf.waterHeight=fill.z;
-                if(waterSf.waterHeight===fill.z)newWater++;
+                if(waterSf.waterHeight===fill.z){
+                    newWater++;
+                    var fk=key(fill.x,fill.y);
+                    rebuiltWaters.push({x:fill.x,y:fill.y,oldWater:tr.start[fk]?tr.start[fk].w:0});
+                }
             }
         }
     }
-    say('COMPLETE: '+connected+' combined mouth(s), '+modified+' terrain tiles rebuilt, '+newWater+
+    if(rebuiltChanges.length||rebuiltWaters.length)
+        riverLogJoinedSandV09101(riverPaintNewJoinTilesV09101(rebuiltChanges,rebuiltWaters),'joint terrain');
+    say('COMPLETE: '+connected+'/'+plans.length+' combined mouth(s), '+modified+' terrain tiles rebuilt, '+newWater+
         ' originally dry selected river-mouth tiles connected with water; original water levels unchanged.');
-    return true;
+    return connected===plans.length;
 }
 
 function riverJoinSameLevelLakeMouths(lakeSections,constructedSections) {
@@ -12919,8 +12963,8 @@ function buildInfoTabWidgets() {
         { type:"label", x:16, y:189, width:308, height:14, text:"3. Click Build River, then configure waterfalls." },
 
         { type:"groupbox", x:8, y:219, width:324, height:64, text:"Latest Changes" },
-        { type:"label", x:16, y:235, width:308, height:14, text:"v"+PLUGIN_VERSION+": OpenRCT2-native tabbed UI redesign," },
-        { type:"label", x:16, y:251, width:308, height:14, text:"waterfall colour picker, and auto-save option." },
+        { type:"label", x:16, y:235, width:308, height:14, text:"v"+PLUGIN_VERSION+": Smooth shared-corner river intersections," },
+        { type:"label", x:16, y:251, width:308, height:14, text:"native tabbed UI, waterfall color & auto-save." },
         { type:"label", x:16, y:267, width:308, height:14, text:"See CHANGELOG.md on GitHub for full history." }
     ];
 }
