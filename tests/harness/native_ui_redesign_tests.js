@@ -222,10 +222,21 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(autoBox.isChecked, true, 'Auto-save defaults ON');
     assert.equal(saveBtn.isDisabled, true, 'Save Now is disabled while Auto-save is ON');
 
-    // Increment width (4 -> 5), change waterfall colour to Dark water (9) -> auto-saved immediately
+    // Style defaults to None -> Edge label & spinner must be disabled/grayed out
+    assert.equal(win.findWidget('landscapingTypeDropdown').selectedIndex, 0);
+    assert.equal(win.findWidget('landscapingWidthLabel').isDisabled, true, 'Edge label disabled when Style is None');
+    assert.equal(win.findWidget('landscapingWidthSpinner').isDisabled, true, 'Edge spinner disabled when Style is None');
+    assert.equal(win.findWidget('landscapingTotalLabel').text, 'Edge: off');
+
+    // Increment width (4 -> 5), switch Style to Forest -> Edge enables & footprint includes Edge
     win.findWidget('riverWidthSpinner').onIncrement();
     assert.equal(win.findWidget('riverWidthSpinner').text, '5');
     assert.equal(win.findWidget('totalWidthLabel').text, 'Footprint: 9 tiles wide');
+    assert.equal(win.findWidget('landscapingTotalLabel').text, 'Edge: off');
+
+    win.findWidget('landscapingTypeDropdown').onChange(1); // Forest
+    assert.equal(win.findWidget('landscapingWidthLabel').isDisabled, false, 'Edge label enabled when Style is Forest');
+    assert.equal(win.findWidget('landscapingWidthSpinner').isDisabled, false, 'Edge spinner enabled when Style is Forest');
     assert.equal(win.findWidget('landscapingTotalLabel').text, 'With edge: 15 tiles');
 
     win.findWidget('waterfallColourPicker').onChange(9);
@@ -237,6 +248,14 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(savedAuto.riverWidth, 5);
     assert.equal(savedAuto.waterfallColour, 9);
     assert.equal(savedAuto.autoSaveSettings, true);
+    assert.equal(savedAuto.landscapingOptions.lushVegetation, true);
+
+    // Switching Style back to None disables Edge again without erasing stored Edge width
+    win.findWidget('landscapingTypeDropdown').onChange(0); // None
+    assert.equal(win.findWidget('landscapingWidthSpinner').isDisabled, true);
+    assert.equal(win.findWidget('landscapingTotalLabel').text, 'Edge: off');
+    win.findWidget('landscapingTypeDropdown').onChange(1); // Back to Forest for Edge=0 test below
+    assert.equal(win.findWidget('landscapingWidthSpinner').isDisabled, false);
 
     // Turn Auto-save OFF -> Save Now becomes enabled, subsequent tweaks do NOT overwrite stored defaults
     autoBox.onChange(false);

@@ -46,8 +46,12 @@ function run(width,kind){
 }
 for(const kind of ['sand','forest']){
  const off=run(0,kind);
+ assert.notEqual(off.surfaces['18,12'].surfaceStyle,0,
+  kind+' width 0 must still paint structural riverbanks');
+ assert.equal(off.surfaces['18,13'].surfaceStyle,0,
+  kind+' width 0 must not paint any flat ground outside structural riverbanks');
  assert.equal(off.surfaces['18,15'].surfaceStyle,0,
-  kind+' width 0 must not paint beyond original 3-from-water look');
+  kind+' width 0 must not paint outer tiles beyond riverbanks');
  const one=run(1,kind);
  assert.equal(one.surfaces['18,13'].surfaceStyle,kind==='sand'?6:7,
   kind+' first additional ring uses correct texture');

@@ -272,7 +272,11 @@ function getCalculatedTotalWidth() {
 }
 // Preview/decorative width ONLY; structural construction remains unchanged.
 function getCalculatedTotalLandscapingWidth(){
-    return getCalculatedTotalWidth()+2*landscapingWidth;
+    var active=(typeof landscapingOptions==='undefined')||
+        !!(landscapingOptions.lushVegetation||landscapingOptions.rockyShore||
+           landscapingOptions.pathwaysWalls||landscapingOptions.sandyShore||
+           landscapingOptions.cliffs);
+    return getCalculatedTotalWidth()+2*(active?landscapingWidth:0);
 }
 
 function getWaterLevelItems() {
@@ -10676,6 +10680,7 @@ function formatFootprintSummary(){
     return "Footprint: "+getCalculatedTotalWidth()+" tiles wide";
 }
 function formatEdgeSummary(){
+    if(!isLandscapingStyleSelected())return "Edge: off";
     return landscapingWidth>0?("With edge: "+getCalculatedTotalLandscapingWidth()+" tiles"):"No edge halo";
 }
 function refreshWindow() {
@@ -10686,6 +10691,11 @@ function refreshWindow() {
     if(bankPicker)bankPicker.selectedIndex=BANK_TYPES.indexOf(selectedBankType);
     var landscapingPicker=win.findWidget("landscapingTypeDropdown");
     if(landscapingPicker)landscapingPicker.selectedIndex=getLandscapingDropdownIndex();
+    var landscapingActive=isLandscapingStyleSelected();
+    var edgeLabel=win.findWidget("landscapingWidthLabel");
+    if(edgeLabel)edgeLabel.isDisabled=!landscapingActive;
+    var edgeSpinner=win.findWidget("landscapingWidthSpinner");
+    if(edgeSpinner)edgeSpinner.isDisabled=!landscapingActive;
 
     var selectButton = win.findWidget("selectPathButton");
     if(selectButton){
@@ -10849,6 +10859,10 @@ function getLandscapingDropdownIndex() {
     return 0;
 }
 
+function isLandscapingStyleSelected() {
+    return getLandscapingDropdownIndex() > 0;
+}
+
 function setLandscapingOption(optionName, isChecked) {
     // OpenRCT2 scripting exposes native checkboxes, not radio widgets.
     // Keep their familiar appearance but enforce radio-button semantics:
@@ -10858,6 +10872,9 @@ function setLandscapingOption(optionName, isChecked) {
     if(!isChecked){refreshWindow();return;} // Cannot uncheck a radio choice.
     for(var k in landscapingOptions)if(Object.prototype.hasOwnProperty.call(landscapingOptions,k))
         landscapingOptions[k]=(k===selected);
+    riverHighlightCache=null;riverHighlightKeySet={};
+    riverHighlightCachedStrokes=0;riverHighlightWidthSignature="";
+    if(riverPoints.length>0)refreshPathPreview();
     maybeAutoSaveUserSettings();
     refreshWindow();
 }
@@ -12280,37 +12297,10 @@ function riverPaintForestV09102(bedTiles,bankTiles,joinMode){
             isBed:!joinMode&&i<(bedTiles||[]).length,dist:99,rock:false,
             outerOnly:!!p.landscapeOuter,landscapeOuter:!!p.landscapeOuter};
     }
-    // v0.9106: collect ALL dry shoreline cells within three tiles of
-    // constructed water, not just cells exactly three tiles away.
-    // Bank footprints can be narrower or uneven; collecting only the outer
-    // radius left an unpainted gap between the old banks and the new band.
-    // Paint these extra cells with dirt-and-grass only, leaving original
-    // in-footprint 3/5-tile rock patches unchanged. Never modify water,
-    // terrain geometry or unowned / pre-existing wet surfaces.
-    var all=Object.keys(cells),wet={},waterSources=[];
-    for(i=0;i<all.length;i++){
-        p=cells[all[i]];
-        if(p.wet){wet[all[i]]=true;waterSources.push(p);}
-    }
-    for(i=0;i<waterSources.length;i++){
-        var source=waterSources[i];
-        for(var outerDy=-3;outerDy<=3;outerDy++){
-            for(var outerDx=-3;outerDx<=3;outerDx++){
-                var outsideDistance=Math.max(Math.abs(outerDx),Math.abs(outerDy));
-                if(outsideDistance<1||outsideDistance>3)continue;
-                var outerX=source.x+outerDx,outerY=source.y+outerDy;
-                key=outerX+','+outerY;
-                if(cells[key])continue;
-                s=getSurface(outerX,outerY);
-                if(!s||s.waterHeight>0||!riverIsOwnedSurface(s))continue;
-                if(typeof s.surfaceStyle!=='number')
-                    return {skipped:'surfaceStyle unavailable'};
-                cells[key]={x:outerX,y:outerY,wet:false,old:s.surfaceStyle,
-                    isBed:false,dist:99,rock:false,outerOnly:true};
-            }
-        }
-    }
-    all=Object.keys(cells);
+    // Only the structural river (bed + banks) and any explicit Edge halo rings
+    // from riverLandscapingExtrasV09108 are eligible. When Edge is 0, Forest
+    // paints only the riverbed and sloped banks with zero spill onto outer land.
+    var all=Object.keys(cells);
     // Include nearby water as a distance anchor, not a painting target.
     // In particular, pre-existing lake tiles may anchor a new dry bank.
     var dirs=[[1,0],[-1,0],[0,1],[0,-1]];
@@ -12326,7 +12316,7 @@ function riverPaintForestV09102(bedTiles,bankTiles,joinMode){
             }
         }
         // Only the first two bank rings may contain rocky outcrops.
-        // The new third ring receives Dirt & Grass Clumps exclusively.
+        // Outer bank rings and extra Edge halo rings receive Dirt & Grass Clumps only.
         if(p.dist<=2&&!p.outerOnly)candidates.push(p);
     }
     // Identify convex dry shoreline tips from actual WATER geometry.
@@ -12438,9 +12428,8 @@ function riverPaintForestV09102(bedTiles,bankTiles,joinMode){
     var edits=[],grassCount=0;
     for(i=0;i<all.length;i++){
         p=cells[all[i]];
-        if(p.dist>3&&!p.landscapeOuter&&landscapingWidth===0)continue;
-        // With a selected edge, all structural banks and the added halo are
-        // filled continuously. Only the first two water-facing rings may rock.
+        // Paint all structural river/bank tiles plus any requested Edge halo.
+        // Only the first two water-facing bank rings may contain rock outcrops.
         var style=(p.outerOnly||p.dist>=3)?grassIndex:
             (p.rock?rockIndex:grassIndex);
         if(style===p.old)continue;
@@ -12469,7 +12458,7 @@ function riverPaintForestV09102(bedTiles,bankTiles,joinMode){
     }
     for(i=0;i<all.length;i++){
         p=cells[all[i]];
-        if((p.dist<=3||p.landscapeOuter||landscapingWidth>0)&&!p.rock)grassCount++;
+        if(!p.rock)grassCount++;
     }
     return {painted:edits.length,grass:grassCount,rock:rockCount,
         patches:patches,tips:tipSeeds.length,tipsSelected:tipQuota,
@@ -12805,11 +12794,12 @@ function getWaterLevelNumbers() {
     for(var n=1;n<=riverDepth;n++)values.push(n);
     return values;
 }
-function nativeSpinnerWidgets(name, caption, labelX, y, labelWidth, controlX, controlWidth, value, tooltip, change) {
+function nativeSpinnerWidgets(name, caption, labelX, y, labelWidth, controlX, controlWidth, value, tooltip, change, isDisabled) {
     return [
-        {type:"label",x:labelX,y:y+2,width:labelWidth,height:14,text:caption},
+        {type:"label",name:name+"Label",x:labelX,y:y+2,width:labelWidth,height:14,
+            text:caption,isDisabled:!!isDisabled},
         {type:"spinner",name:name+"Spinner",x:controlX,y:y,width:controlWidth,height:15,
-            text:String(value),tooltip:tooltip,
+            text:String(value),tooltip:tooltip,isDisabled:!!isDisabled,
             onDecrement:function(){stepNumericOption(name,-1,change);},
             onIncrement:function(){stepNumericOption(name,1,change);}}
     ];
@@ -12817,6 +12807,7 @@ function nativeSpinnerWidgets(name, caption, labelX, y, labelWidth, controlX, co
 
 function buildRiverTabWidgets() {
     var colorable = isWaterfallColorable();
+    var landscapingActive = isLandscapingStyleSelected();
     return [
         // Group 1: River Dimensions (flat single-level layout)
         { type:"groupbox", x:8, y:49, width:324, height:84, text:"River Dimensions" },
@@ -12859,10 +12850,11 @@ function buildRiverTabWidgets() {
             } },
         ...nativeSpinnerWidgets("landscapingWidth", "Edge:", 218, 155, 34, 254, 70, landscapingWidth,
             "Decorative landscaping halo width outside the riverbanks", function(v){
+                if(!isLandscapingStyleSelected())return;
                 landscapingWidth=v;riverHighlightCache=null;riverHighlightKeySet={};
                 riverHighlightCachedStrokes=0;riverHighlightWidthSignature="";
                 refreshPathPreview();maybeAutoSaveUserSettings();refreshWindow();
-            }),
+            }, !landscapingActive),
         { type:"checkbox", name:"waterfallChurnOption", x:16, y:180, width:158, height:15,
             text:"Waterfall churn", isChecked:waterfallChurnEnabled,
             tooltip:"Add animated whitewater churn at waterfall drops",
