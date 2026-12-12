@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9115 (Tier 1 dead-code cleanup).
+// Water Wizard — experimental v0.9116 (Tier 2 diagnostics cleanup).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9115";
+var PLUGIN_VERSION = "0.9116";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // Shared concurrency guard for integrated waterfall construction.
 var waterfallBuildBusy = false;
@@ -26,7 +26,6 @@ var riverStrokeActiveStart = -1;
 var terrainBuildQueue = null;
 var terrainBuildOriginalPath = null;
 var riverHighlightCache = null;
-var riverHighlightDirty = true;
 var riverHighlightKeySet = {};
 var riverHighlightCachedStrokes = 0;
 var riverHighlightWidthSignature = "";
@@ -189,7 +188,6 @@ function riverPathSignature() {
     return riverWidth + "/" + riverDepth + "/" + riverPoints.map(function(p){return p.x+","+p.y;}).join(";");
 }
 function invalidateRiverAnalysis() {
-    riverHighlightDirty = true;
     riverAnalysisReady = false;
     riverAnalysisFlat = false;
     riverAnalysisSignature = "";
@@ -542,7 +540,7 @@ function riverSeamTraceCaptureV0889(lakeSections,constructedSections){
     riverSeamTraceBaselineV0889=null;
     if(!lakeSections||!lakeSections.length||!constructedSections||!constructedSections.length)return;
     var selected=buildRiverTileList(getCalculatedTotalWidth(),true),full={},region={},originalLakes={},builtBeds={},builtBanks={},painted={},snapshots={};
-    var i,j,dx,dy,p,k,s,parts=[],minX=999999,minY=999999,maxX=-1,maxY=-1;
+    var i,j,dx,dy,p,k,s,minX=999999,minY=999999,maxX=-1,maxY=-1;
     function key(x,y){return x+','+y;}
     for(i=0;i<selected.length;i++)full[key(selected[i].x,selected[i].y)]=true;
     var pt=getPaintedRiverbedTiles();
@@ -573,100 +571,16 @@ function riverSeamTraceCaptureV0889(lakeSections,constructedSections){
         if(p.y<minY)minY=p.y;if(p.y>maxY)maxY=p.y;
     }
     riverSeamTraceBaselineV0889={start:snapshots,full:full,originalLakes:originalLakes,builtBeds:builtBeds,builtBanks:builtBanks,painted:painted,
-        minX:minX,maxX:maxX,minY:minY,maxY:maxY,lastStage:snapshots,lastLabel:'PRE-RIVER'};
-    log('LAKE DESIGN TRACE v0.889 PRE-RIVER: '+Object.keys(snapshots).length+' tiles (full footprint '+selected.length+
-        ', plus 2-cell collar); original selected wet='+Object.keys(originalLakes).length+
-        ', planned dry bed='+Object.keys(builtBeds).length+', bbox='+minX+','+minY+'..'+maxX+','+maxY+
-        '; diagnostics only, terrain identical to v0.887.');
+        minX:minX,maxX:maxX,minY:minY,maxY:maxY};
 }
-function riverSeamTraceStageV0889(stage,dumpRows){
-    var tr=riverSeamTraceBaselineV0889;if(!tr)return;
-    var starts=tr.start,previous=tr.lastStage,now={},ids=Object.keys(starts),changes=[],allChanges=0,waterChanges=0,wetEdits=0,dryEdits=0,wetNew=0;
-    var i,k,o,s,t,b,prev;
-    function key(x,y){return x+','+y;}
-    function hex(v){return '0x'+Number(v).toString(16);}
-    function h(c,corner){return c.b+((c.m&(1<<corner))?2:0);}
-    var dirs=[[1,0],[0,1]];
-    var pairs=[[[3,0],[2,1]],[[1,0],[2,3]]];
-    var seam=[],stats={WW:[0,0,0],WD:[0,0,0],DD:[0,0,0]},shoreFaces=[],dryWetEdges=0,highFacing=0;
-    for(i=0;i<ids.length;i++){
-        k=ids[i];o=starts[k];s=getSurface(o.x,o.y);
-        if(!s)continue;
-        t={x:o.x,y:o.y,b:s.baseHeight,m:s.slope,w:s.waterHeight};now[k]=t;
-        if(o.w>0&&t.w!==o.w)waterChanges++;
-        if(!o.w&&t.w>0)wetNew++;
-        prev=previous[k];
-        if(prev&&(prev.b!==t.b||prev.m!==t.m||prev.w!==t.w)){
-            allChanges++;if(t.w)wetEdits++;else dryEdits++;
-            changes.push({x:t.x,y:t.y,o:prev,n:t});
-        }
+function riverCaptureMouthSnapshot(){
+    var tr=riverSeamTraceBaselineV0889;if(!tr)return null;
+    var starts=tr.start,now={},ids=Object.keys(starts);
+    for(var i=0;i<ids.length;i++){
+        var k=ids[i],o=starts[k],s=getSurface(o.x,o.y);
+        if(s)now[k]={x:o.x,y:o.y,b:s.baseHeight,m:s.slope,w:s.waterHeight};
     }
-    for(i=0;i<ids.length;i++){
-        k=ids[i];t=now[k];if(!t)continue;
-        for(var d=0;d<2;d++){
-            var nx=t.x+dirs[d][0],ny=t.y+dirs[d][1],n=now[key(nx,ny)];if(!n)continue;
-            if(!tr.full[k]&&!tr.full[key(nx,ny)])continue;
-            var kind=t.w>0&&n.w>0?'WW':(!t.w&&!n.w?'DD':'WD'),gap=0;
-            for(var q=0;q<2;q++)gap=Math.max(gap,Math.abs(h(t,pairs[d][q][0])-h(n,pairs[d][q][1])));
-            stats[kind][0]++;if(gap>0)stats[kind][1]++;if(gap>2)stats[kind][2]++;
-            if(gap>2&&kind!=='WW')seam.push({x:t.x,y:t.y,nx:nx,ny:ny,gap:gap,kind:kind,one:t,two:n});
-        }
-        if(!t.w&&tr.full[k]){
-            for(var e=0;e<4;e++){
-                var nd=[[1,0],[-1,0],[0,1],[0,-1]][e],v=now[key(t.x+nd[0],t.y+nd[1])];
-                if(!v||v.w===0)continue;
-                dryWetEdges++;
-                var face=[[[3,0],[2,1]],[[0,3],[1,2]],[[1,0],[2,3]],[[0,1],[3,2]]][e];
-                var level=Math.round(v.w/8),rise=Math.max(h(t,face[0][0]),h(t,face[1][0]))-level;
-                if(rise>0){highFacing++;shoreFaces.push({x:t.x,y:t.y,neighbor:v,raise:rise,base:t.b,slope:t.m});}
-            }
-        }
-    }
-    seam.sort(function(a,b){return b.gap-a.gap||a.x-b.x||a.y-b.y;});
-    shoreFaces.sort(function(a,b){return b.raise-a.raise||a.x-b.x||a.y-b.y;});
-    log('LAKE DESIGN TRACE v0.889 '+stage+': since '+tr.lastLabel+' '+allChanges+' surface edits ('+dryEdits+' dry, '+wetEdits+
-        ' wet), new wet from original dry='+wetNew+', ORIGINAL water-level changes='+waterChanges+
-        '; WW edges='+stats.WW.join('/')+', WD edges='+stats.WD.join('/')+', DD edges='+stats.DD.join('/')+
-        ' [total/mismatch/>2]; dry/wet interfaces='+dryWetEdges+', dry faces elevated above adjacent waterline='+highFacing+'.');
-    for(i=0;i<changes.length&&i<160;i+=8){
-        var z=changes.slice(i,i+8).map(function(c){return c.x+','+c.y+':'+c.o.b+'/'+hex(c.o.m)+'/w'+c.o.w+'>'+c.n.b+'/'+hex(c.n.m)+'/w'+c.n.w;});
-        log('LAKE DESIGN EDITS v0.889 '+stage+' #'+(i+1)+'-'+Math.min(changes.length,i+8)+': '+z.join(' | '));
-    }
-    if(changes.length>160)log('LAKE DESIGN TRACE v0.889 '+stage+': +'+(changes.length-160)+' further edits omitted (counts exact).');
-    for(i=0;i<Math.min(24,seam.length);i+=6){
-        log('LAKE DESIGN HARD SEAMS v0.889 '+stage+': '+seam.slice(i,i+6).map(function(a){return a.x+','+a.y+'>'+a.nx+','+a.ny+' '+a.kind+' gap='+a.gap+' ('+a.one.b+'/'+hex(a.one.m)+'/w'+a.one.w+' vs '+a.two.b+'/'+hex(a.two.m)+'/w'+a.two.w+')';}).join(' | '));
-    }
-    for(i=0;i<Math.min(28,shoreFaces.length);i+=7){
-        log('LAKE DESIGN WATERWARD FACES v0.889 '+stage+': '+shoreFaces.slice(i,i+7).map(function(a){return a.x+','+a.y+' b='+a.base+'/'+hex(a.slope)+' towards '+a.neighbor.x+','+a.neighbor.y+'/w'+a.neighbor.w+' rise='+a.raise;}).join(' | '));
-    }
-    if(dumpRows){
-        var aroundOriginal={};
-        var originalLakeIds=Object.keys(tr.originalLakes);
-        for(i=0;i<originalLakeIds.length;i++){
-            o=starts[originalLakeIds[i]];if(!o)continue;
-            for(var ax=-9;ax<=9;ax++)for(var ay=-9;ay<=9;ay++)aroundOriginal[key(o.x+ax,o.y+ay)]=true;
-        }
-        var grouped={};
-        for(i=0;i<ids.length;i++){
-            k=ids[i];t=now[k];if(!t||(!aroundOriginal[k]&&!tr.full[k]))continue;
-            var y=t.y;
-            if(!grouped[y])grouped[y]=[];
-            var original=starts[k],role=tr.originalLakes[k]?'L':(tr.builtBeds[k]?'B':(tr.builtBanks[k]?'K':(tr.painted[k]?'P':(tr.full[k]?'F':'H'))));
-            grouped[y].push({x:t.x,text:t.x+':'+t.b+'/'+hex(t.m)+'/w'+t.w+role+(original.b!==t.b||original.m!==t.m||original.w!==t.w?'*':'')});
-        }
-        var rows=Object.keys(grouped).map(Number).sort(function(a,b){return a-b;});
-        var count=0;
-        for(var ry=0;ry<rows.length;ry++){
-            var entries=grouped[rows[ry]].sort(function(a,b){return a.x-b.x;});
-            for(var ci=0;ci<entries.length;ci+=14){
-                log('LAKE DESIGN GRID v0.889 Y='+rows[ry]+' '+entries.slice(ci,ci+14).map(function(a){return a.text;}).join(' '));
-                count+=Math.min(14,entries.length-ci);
-            }
-        }
-        log('LAKE DESIGN GRID v0.889: '+count+' coordinate samples. Format x:base/slope/water ROLE [*=changed from pre-river]; roles L=selected original lake, B=normal constructed bed, K=normal planned bank, P=painted bed, F=full footprint, H=2-tile outside collar. No terrain modified by this audit.');
-    }
-    if(stage==='AFTER-MOUTH-PASSES'){tr.beforeMouth=previous;tr.afterMouth=now;}
-    tr.lastStage=now;tr.lastLabel=stage;
+    return now;
 }
 
 function riverShallowMouthRampsV0890(){
@@ -765,31 +679,6 @@ function riverShallowMouthRampsV0890(){
 
 
 
-var riverJunctionPlanV09001=null;
-function riverPlanJunctionsV09001(){
-    var painted=getPaintedRiverbedTiles(),seen={},mouths=[],dirs=[[1,0],[-1,0],[0,1],[0,-1]];
-    for(var i=0;i<painted.length;i++){
-        var p=painted[i],sf=getSurface(p.x,p.y);
-        if(sf&&sf.waterHeight>0)seen[p.x+','+p.y]={x:p.x,y:p.y,w:sf.waterHeight};
-    }
-    var visited={};
-    Object.keys(seen).forEach(function(k){
-        if(visited[k])return;
-        var root=seen[k],q=[root],head=0,pts=[];visited[k]=true;
-        while(head<q.length){
-            var a=q[head++];pts.push(a);
-            for(var d=0;d<4;d++){
-                var nk=(a.x+dirs[d][0])+','+(a.y+dirs[d][1]),n=seen[nk];
-                if(n&&!visited[nk]&&n.w===root.w){visited[nk]=true;q.push(n);}
-            }
-        }
-        if(pts.length>=2)mouths.push({water:root.w,tiles:pts});
-    });
-    riverJunctionPlanV09001={mouths:mouths,dual:mouths.length>=2};
-    log('WATERWAY JUNCTION PLAN v0.9001: '+mouths.length+' selected existing-water mouths; '+
-        mouths.map(function(m){return m.tiles.length+' wet tiles at water Z='+m.water;}).join(' | ')+
-        '; dual-ended='+riverJunctionPlanV09001.dual+'; protected original water levels.');
-}
 
 function riverRebuildJunctionFieldV09006(lakeSections,constructedSections){
     var trace=riverSeamTraceBaselineV0889,started=Date.now();
@@ -2395,95 +2284,6 @@ function riverBlendLakeSharedEdgesV0884(lakeSections,constructedSections){
     if(samples.length)log('LAKE COORDINATED BLEND TILES: '+samples.join(' | '));
 }
 
-function riverTraceLakeBankFocusV0885(stage){
-    if(!riverPoints||!riverPoints.length)return;
-    var cx=49,cy=64,nearPaint=false;
-    for(var p=0;p<riverPoints.length;p++){
-        if(Math.abs(riverPoints[p].x-cx)+Math.abs(riverPoints[p].y-cy)<=9){nearPaint=true;break;}
-    }
-    if(!nearPaint)return;  // RJTC01 and other unrelated builds remain quiet.
-    var footprint={},ft=buildRiverTileList(getCalculatedTotalWidth(),true);
-    for(var i=0;i<ft.length;i++)footprint[ft[i].x+','+ft[i].y]=true;
-    var cb=[1,2,4,8],ds=[[1,0],[-1,0],[0,1],[0,-1]];
-    var ps=[[[3,0],[2,1]],[[0,3],[1,2]],[[1,0],[2,3]],[[0,1],[3,2]]];
-    function shape(x,y){
-        var s=getSurface(x,y);
-        if(!s)return null;
-        var h=[];
-        for(var k=0;k<4;k++)h.push(s.baseHeight+((s.slope&cb[k])?2:0));
-        var tile=map.getTile(x,y);
-        return {x:x,y:y,b:s.baseHeight,m:s.slope,w:s.waterHeight,h:h,
-            inside:!!footprint[x+','+y],single:!!(tile&&tile.numElements===1)};
-    }
-    var t=shape(cx,cy);
-    if(!t){log('LAKE FOCUS v0.886 '+stage+': missing tile (49,64)');return;}
-    log('LAKE FOCUS v0.886 '+stage+': TILE '+cx+','+cy+' base='+t.b+' slope=0x'+t.m.toString(16)+
-        ' water='+t.w+' corners[N,E,S,W]='+t.h.join('/')+' in-fulll-width-footprint='+t.inside+
-        ' surface-only='+t.single);
-    for(var d=0;d<4;d++){
-        var n=shape(cx+ds[d][0],cy+ds[d][1]);
-        if(!n)continue;
-        var a=ps[d][0],b=ps[d][1];
-        log('LAKE FOCUS v0.886 '+stage+': '+['+X','-X','+Y','-Y'][d]+' '+n.x+','+n.y+
-            ' base='+n.b+' slope=0x'+n.m.toString(16)+' water='+n.w+
-            ' corners='+n.h.join('/')+' footprint='+n.inside+
-            ' shared-edge diffs='+Math.abs(t.h[a[0]]-n.h[a[1]])+'/'+Math.abs(t.h[b[0]]-n.h[b[1]]));
-    }
-    for(var y=cy-3;y<=cy+3;y++){
-        var cells=[];
-        for(var x=cx-3;x<=cx+3;x++){
-            var v=shape(x,y);
-            cells.push(v? x+':'+v.b+'/0x'+v.m.toString(16)+'/w'+v.w+(v.inside?'*':'!') : x+':missing');
-        }
-        log('LAKE FOCUS GRID v0.886 '+stage+' y='+y+' '+cells.join(' '));
-    }
-    log('LAKE FOCUS v0.886 '+stage+': grid notation x:base/slope/water; *=painted full-width footprint, !=outside footprint; heights use OpenRCT2 baseHeight units. No terrain changed by diagnostic.');
-}
-
-function riverAuditLakeEdgesV0880(lakeSections){
-    if(!lakeSections||!lakeSections.length)return;
-    var footprint=buildRiverTileList(getCalculatedTotalWidth(),true),
-        around={},seen={},total=0,wetDry=0,wetWet=0,dryDry=0,
-        mismatch=0,large=0,maxGap=0,examples=[],i,j;
-    function key(x,y){return x+','+y;}
-    function corners(s){return [rwbWJCorner(s.baseHeight,s.slope,0),
-        rwbWJCorner(s.baseHeight,s.slope,1),
-        rwbWJCorner(s.baseHeight,s.slope,2),
-        rwbWJCorner(s.baseHeight,s.slope,3)];}
-    for(i=0;i<lakeSections.length;i++){
-        var ls=lakeSections[i];
-        for(j=0;j<ls.tiles.length;j++){
-            var p=ls.tiles[j];
-            for(var dx=-5;dx<=5;dx++)for(var dy=-5;dy<=5;dy++)
-                around[key(p.x+dx,p.y+dy)]=true;
-        }
-    }
-    var dirs=[[1,0],[0,1]],edgePairs=[[[3,0],[2,1]],[[1,0],[2,3]]];
-    for(i=0;i<footprint.length;i++){
-        var t=footprint[i],one=getSurface(t.x,t.y);
-        if(!one||!around[key(t.x,t.y)])continue;
-        for(var d=0;d<2;d++){
-            var nx=t.x+dirs[d][0],ny=t.y+dirs[d][1],
-                next=getSurface(nx,ny),id=key(t.x,t.y)+'>'+key(nx,ny);
-            if(!next||seen[id])continue;seen[id]=true;
-            var kind=one.waterHeight>0?(next.waterHeight>0?'WW':'WD'):
-                (next.waterHeight>0?'WD':'DD'),
-                c1=corners(one),c2=corners(next),pair=edgePairs[d],gap=0;
-            for(var n=0;n<2;n++)gap=Math.max(gap,
-                Math.abs(c1[pair[n][0]]-c2[pair[n][1]]));
-            total++;if(kind==='WD')wetDry++;else if(kind==='WW')wetWet++;else dryDry++;
-            if(gap>0){mismatch++;maxGap=Math.max(maxGap,gap);}
-            if(gap>2){large++;if(examples.length<20)
-                examples.push(id+' '+kind+' gap='+gap+' ('+one.baseHeight+'/0x'+one.slope.toString(16)+
-                    '/w'+one.waterHeight+' vs '+next.baseHeight+'/0x'+next.slope.toString(16)+
-                    '/w'+next.waterHeight+')');}
-        }
-    }
-    log('LAKE EDGE AUDIT v0.886: '+total+' local shared edges; '+wetDry+' wet/dry, '+wetWet+
-        ' wet/wet, '+dryDry+' dry/dry; '+mismatch+' with nonzero corner mismatch; '+
-        large+' with gap > 2 base-height units; max gap='+maxGap+'. Audit only; no terrain changed.');
-    if(examples.length)log('LAKE EDGE AUDIT EXAMPLES: '+examples.join(' | '));
-}
 
 function findEnclosedRiverBumps() {
     var full=buildRiverTileList(getCalculatedTotalWidth(),true),inside={},i;
@@ -7386,45 +7186,6 @@ function riverSpillWizard(plan,completed,cancelled){
     }
     show();
 }
-function riverBumpDiagnosticEntry(b,stage,acceptedSet,paintedSet){
-    var s=getSurface(b.x,b.y),key=b.x+","+b.y;
-    return stage+" ("+key+") original="+b.base+"/"+b.slope+
-        " target="+b.target+" current="+(s?s.baseHeight+"/"+s.slope:"missing")+
-        " painted="+(!!paintedSet[key])+" acceptedBed="+(!!acceptedSet[key]);
-}
-function riverBumpDiagnosticBatch(stage,bumps,acceptedSet,paintedSet){
-    if(!bumps.length){log('BUMP TRACE '+stage+': none');return;}
-    log('BUMP TRACE '+stage+': '+bumps.length+' tiles; coordinates and heights follow.');
-    for(var i=0;i<bumps.length;i++)log('BUMP TRACE '+riverBumpDiagnosticEntry(bumps[i],stage,acceptedSet,paintedSet));
-}
-function riverBumpPostBuildAudit(originalBumps,restoredBumps,acceptedSet,paintedSet){
-    riverBumpDiagnosticBatch('AFTER BUILD / NORMALIZED',originalBumps.filter(function(b){return !!acceptedSet[b.x+","+b.y];}),acceptedSet,paintedSet);
-    riverBumpDiagnosticBatch('AFTER BUILD / RESTORED',restoredBumps,acceptedSet,paintedSet);
-    var high=[],inspected=0;
-    for(var key in paintedSet){
-        if(!paintedSet.hasOwnProperty(key))continue;
-        var xy=key.split(','),x=Number(xy[0]),y=Number(xy[1]),s=getSurface(x,y);
-        if(!s)continue;
-        inspected++;
-        var lower=0,wet=0,neighborInfo=[];
-        for(var d=0;d<4;d++){
-            var dx=[0,1,0,-1][d],dy=[-1,0,1,0][d],n=getSurface(x+dx,y+dy);
-            if(!n)continue;
-            if(n.baseHeight<s.baseHeight)lower++;
-            if(n.waterHeight>0)wet++;
-            neighborInfo.push((x+dx)+','+(y+dy)+':'+n.baseHeight+'/'+n.slope+'/w'+n.waterHeight);
-        }
-        if(lower>=2 && wet>=1 && s.waterHeight===0)
-            high.push({x:x,y:y,h:s.baseHeight,slope:s.slope,neighbors:neighborInfo.join(' '),accepted:!!acceptedSet[key]});
-    }
-    log('BUMP POSTBUILD AUDIT: inspected '+inspected+' painted tiles; '+high.length+
-        ' dry raised candidates with >=2 lower neighbors and >=1 wet neighbor (review classification; not automatically defects).');
-    for(var j=0;j<high.length&&j<100;j++){
-        var h=high[j];log('BUMP POSTBUILD CANDIDATE: '+h.x+','+h.y+' base='+h.h+' slope='+h.slope+
-            ' acceptedBed='+h.accepted+' neighbors=['+h.neighbors+']');
-    }
-    if(high.length>100)log('BUMP POSTBUILD AUDIT: '+(high.length-100)+' further candidates omitted from log.');
-}
 function rwbWJKey(x,y){return x+','+y;}
 function rwbWJRotateSlope(mask){
     return (mask&16)|((mask&3)<<2)|((mask&12)>>2);
@@ -10645,8 +10406,6 @@ function riverBuildFromWorkflow(precomputedBumps){
     if(riverAnalysisFlat){riverWorkUpdate("Building river","Preparing flat river section");generateRiver(null,function(){riverWorkClose();});return;}
     riverWaterfallCandidates=[];riverWaterfallCandidateTiles=[];
     var bumps=precomputedBumps||findEnclosedRiverBumps();
-    var bumpTracePainted=riverAuditSet(getPaintedRiverbedTiles());
-    riverBumpDiagnosticBatch('DETECTED',bumps,{},bumpTracePainted);
     riverWorkAddLine("Normalizing enclosed terrain");
     var changedBumps=[];
     riverEnclosedBumpBedSupplement=[];
@@ -10734,7 +10493,7 @@ function riverBuildFromWorkflow(precomputedBumps){
     for(var se=0;se<riverEnclosedBumpBedSupplement.length;se++){
         var st=riverEnclosedBumpBedSupplement[se];riverPaintedBedExclusions[st.x+','+st.y]=true;
     }
-    var constructedBed={},remainingBumps=[],restoredBumps=0,restoredBumpDetails=[];
+    var constructedBed={},remainingBumps=[],restoredBumps=0;
     for(var ci=0;ci<plan.sections.length;ci++){
         var sectionTiles=plan.sections[ci].tiles;
         for(var ti=0;ti<sectionTiles.length;ti++)constructedBed[sectionTiles[ti].x+","+sectionTiles[ti].y]=true;
@@ -10745,13 +10504,11 @@ function riverBuildFromWorkflow(precomputedBumps){
         else{
             var bs=getSurface(bp.x,bp.y);
             if(bs){bs.baseHeight=bp.base;bs.slope=bp.slope;}
-            restoredBumps++;restoredBumpDetails.push(bp);
+            restoredBumps++;
         }
     }
     if(restoredBumps)log('SPILLOVER LAND PROTECTION: restored '+restoredBumps+
         ' normalized bump tile(s) outside the final accepted riverbed.');
-    riverBumpDiagnosticBatch('FINAL ACCEPTED',remainingBumps,constructedBed,bumpTracePainted);
-    riverBumpDiagnosticBatch('RESTORED BY LAND PROTECTION',restoredBumpDetails,constructedBed,bumpTracePainted);
     changedBumps=remainingBumps;
     if(!riverWorkActive)riverWorkShow("Preparing river");
     riverWorkAdvance("Auditing the construction plan");
@@ -10824,7 +10581,6 @@ function riverBuildFromWorkflow(precomputedBumps){
         },30);
         return;
     }
-    riverPlanJunctionsV09001();
     riverSeamTraceCaptureV0889(lakeSectionsForBuild,plan.sections);
     riverPlanCombinedJunctionV09008(lakeSectionsForBuild,plan.sections);
     if(!plan.sections.length){rwbHybridDiscardV09077('no eligible river sections');riverEnclosedBumpBedSupplement=[];statusText='No safe flat sections found. No terrain changed. See diagnostic log.';refreshWindow();riverWorkClose();return;}
@@ -10833,26 +10589,22 @@ function riverBuildFromWorkflow(precomputedBumps){
     function next(){
         if(!terrainBuildQueue||!terrainBuildQueue.length){
             riverWorkUpdate("Connecting waterways","Auditing completed river sections");
-            var finishingStartedV09000=Date.now(), phaseStartedV09000=Date.now();
+            var finishingStartedV09000=Date.now();
             function phaseV09000(title,detail,fn){
                 riverWorkUpdate(title,detail);
                 var started=Date.now();
                 try{return fn();}
                 finally{log('WORK PHASE v0.9000: '+title+' / '+detail+'; elapsed='+(Date.now()-started)+'ms; total='+(Date.now()-finishingStartedV09000)+'ms.');}
             }
-            riverBumpPostBuildAudit(changedBumps,restoredBumpDetails,constructedBed,bumpTracePainted);
             riverPoints=terrainBuildOriginalPath;
             terrainBuildQueue=null;terrainBuildOriginalPath=null;riverPaintedBedExclusions=null;riverEnclosedBumpBedSupplement=[];
-            phaseV09000("Connecting waterways","Tracing river-to-waterway boundaries",function(){
-                riverSeamTraceStageV0889('AFTER-RIVER',false);
-            });
             var jointMeshAcceptedV09008=false;
             phaseV09000("Connecting waterways","Constructing one shared lake and riverbank mesh",function(){
                 try{jointMeshAcceptedV09008=riverBuildCombinedJunctionV09008();}
                 catch(meshError){log('JOINT TERRAIN v0.9008: exception: '+meshError);}
-                riverSeamTraceStageV0889('AFTER-JOINT-MESH',false);
             });
             if(!jointMeshAcceptedV09008){
+            if(riverSeamTraceBaselineV0889)riverSeamTraceBaselineV0889.beforeMouth=riverCaptureMouthSnapshot();
             phaseV09000("Connecting waterways","Identifying and shaping waterway junctions",function(){
                 riverJoinSameLevelLakeMouths(lakeSectionsForBuild,plan.sections);
                 riverReconcileLakeMouthGeometry(lakeSectionsForBuild,plan.sections);
@@ -10860,25 +10612,18 @@ function riverBuildFromWorkflow(precomputedBumps){
             phaseV09000("Connecting waterways","Blending shorelines",function(){
                 riverBlendLakeBankSeamsV0877(lakeSectionsForBuild,plan.sections);
                 riverCompletePaintedLakeMouthsV0878(lakeSectionsForBuild,plan.sections);
-                riverSeamTraceStageV0889('AFTER-MOUTH-PASSES',false);
+                if(riverSeamTraceBaselineV0889)riverSeamTraceBaselineV0889.afterMouth=riverCaptureMouthSnapshot();
             });
-            riverTraceLakeBankFocusV0885('BEFORE-JOINT-BLEND');
-            log('LAKE EDGE BEFORE COORDINATED BLEND v0.886:');
-            riverAuditLakeEdgesV0880(lakeSectionsForBuild);
             phaseV09000("Connecting waterways","Smoothing shared shoreline edges",function(){
                 riverBlendLakeSharedEdgesV0884(lakeSectionsForBuild,plan.sections);
-                riverSeamTraceStageV0889('AFTER-V0887-BLEND',true);
                 riverShallowMouthRampsV0890();
             });
-            riverSeamTraceStageV0889('AFTER-V0890-RAMPS',false);
             phaseV09000("Connecting waterways","Rebuilding shared-corner junctions",function(){
                 try{riverRebuildJunctionFieldV09006(lakeSectionsForBuild,plan.sections);}
                 catch(joinError){log('WATERWAY VERTEX UNION v0.9006: aborted: '+joinError);}
-                riverSeamTraceStageV0889('AFTER-V09006-UNION',false);
             });
             }else{
                 log('JOINT TERRAIN v0.9008: Legacy v0.868-0.9006 terrain regrade passes bypassed; waterfall construction unchanged.');
-                riverSeamTraceStageV0889('AFTER-JOINT-MESH-ONLY',false);
             }
             function finishOverlapReviewV09027(){
             if(!rwbHybridFinishMouthsV09038()){
@@ -10886,9 +10631,6 @@ function riverBuildFromWorkflow(precomputedBumps){
                 addDiagnostic(statusText,true);riverWorkClose();refreshWindow();
                 riverShowBuildFailureV09090('The waterway joins could not be completed safely.');return;
             }
-            riverTraceLakeBankFocusV0885('AFTER-JOINT-BLEND');
-            log('LAKE EDGE AFTER COORDINATED BLEND v0.886:');
-            riverAuditLakeEdgesV0880(lakeSectionsForBuild);
             phaseV09000("Calculating waterfalls","Detecting upper and lower waterway connections",function(){
                 detectRiverWaterfallCandidates(plan.sections.concat(lakeSectionsForBuild));
             });
@@ -11025,7 +10767,6 @@ function ensureRiverHighlightCache() {
         }finally{riverPoints=original;}
         riverHighlightCachedStrokes=stroke+1;
     }
-    riverHighlightDirty=false;
     if(newTiles || added)log("HIGHLIGHT PERF: incremental "+added+" added tiles ("+newTiles+" stroke footprint tiles), "+riverHighlightCache.length+" total cached; "+(Date.now()-started)+"ms; "+(riverHighlightCachedStrokes-1)+" previous strokes reused.");
 }
 function applyPathHighlight() {
@@ -13171,7 +12912,7 @@ function openMainWindow() {
             { type: "label", x: 20, y: 108, width: 350, height: 22, text: "Version: " + PLUGIN_VERSION },
             { type: "groupbox", x: 16, y: 152, width: 358, height: 94, text: "Release Notes" },
             { type: "label", x: 20, y: 174, width: 350, height: 62,
-                text: "v" + PLUGIN_VERSION + ": Tier 1 dead-code cleanup.\nSee CHANGELOG.md for full history:\nhttps://github.com/JeremyRadosh/Water-Wizard" }
+                text: "v" + PLUGIN_VERSION + ": Tier 2 diagnostics cleanup.\nSee CHANGELOG.md for full history:\nhttps://github.com/JeremyRadosh/Water-Wizard" }
         
             ]).concat([
                 {type:"button",name:"saveUserSettingsButton",x:123,
