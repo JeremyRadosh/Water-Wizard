@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9118 (Tier 3 single-file geometry and helper deduplication).
+// Water Wizard — experimental v0.9119 (Fix hybrid lake-entry join for deep rivers and 1-tile water endpoints).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9118";
+var PLUGIN_VERSION = "0.9119";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // Shared concurrency guard for integrated waterfall construction.
 var waterfallBuildBusy = false;
@@ -10112,9 +10112,19 @@ function rwbHybridFinishMouthsV09038(){
         for(var i=0;i<hybrid.mouths.length;i++){
             var m=hybrid.mouths[i];riverPoints=hybrid.route.slice(m.lo,m.hi+1);
             var adjustedRadius=m.name.indexOf('entry-to-water-')===0?Math.max(1,riverDepth-1):riverDepth;
+            var wjOpts={allowedTiles:m.allowed,
+                hybridMinorSeam:true,hybridShorelineWaterlineCap:false,hybridMouthBankRadius:adjustedRadius};
+            var firstPt=riverPoints[0],lastPt=riverPoints[riverPoints.length-1];
+            var firstSurf=firstPt?getSurface(firstPt.x,firstPt.y):null,lastSurf=lastPt?getSurface(lastPt.x,lastPt.y):null;
+            if(m.name.indexOf('entry-to-water-')===0&&lastSurf&&lastSurf.waterHeight===m.waterZ)wjOpts.virtualEndWater=m.waterZ;
+            if(m.name.indexOf('exit-from-water-')===0&&firstSurf&&firstSurf.waterHeight===m.waterZ)wjOpts.virtualStartWater=m.waterZ;
             log('HYBRID MOUTH BANK v0.9039: '+m.name+' radius='+adjustedRadius+'; configured river depth='+riverDepth+' (preserved).');
-            var p=rwbWaterJoinV9012Plan(m.bed,{allowedTiles:m.allowed,
-                hybridMinorSeam:true,hybridShorelineWaterlineCap:false,hybridMouthBankRadius:adjustedRadius});
+            var p=rwbWaterJoinV9012Plan(m.bed,wjOpts);
+            if((!p||p.error)&&adjustedRadius<riverDepth){
+                wjOpts.hybridMouthBankRadius=riverDepth;
+                log('HYBRID MOUTH BANK FALLBACK: '+m.name+' retrying with full riverDepth radius='+riverDepth+'.');
+                p=rwbWaterJoinV9012Plan(m.bed,wjOpts);
+            }
             if(!p||p.error||p.mode!=='water_join_v9012'){
                 log('HYBRID RJ v0.9038 STOP: '+m.name+'; '+(p&&p.error||'no two-sided wet connection'));
                 return false;
@@ -10493,6 +10503,9 @@ function riverBuildFromWorkflow(precomputedBumps){
             }
             riverPoints=terrainBuildOriginalPath;
             terrainBuildQueue=null;terrainBuildOriginalPath=null;riverPaintedBedExclusions=null;riverEnclosedBumpBedSupplement=[];
+            if(rwbHybridSessionV09038){
+                log('HYBRID ROUTE: bypassing legacy lake-mouth passes so protected mouths stay intact for hybrid water-join.');
+            }else{
             var jointMeshAcceptedV09008=false;
             phaseV09000("Connecting waterways","Constructing one shared lake and riverbank mesh",function(){
                 try{jointMeshAcceptedV09008=riverBuildCombinedJunctionV09008();}
@@ -10519,6 +10532,7 @@ function riverBuildFromWorkflow(precomputedBumps){
             });
             }else{
                 log('JOINT TERRAIN v0.9008: Legacy v0.868-0.9006 terrain regrade passes bypassed; waterfall construction unchanged.');
+            }
             }
             function finishOverlapReviewV09027(){
             if(!rwbHybridFinishMouthsV09038()){
@@ -12774,7 +12788,7 @@ function openMainWindow() {
             { type: "label", x: 20, y: 108, width: 350, height: 22, text: "Version: " + PLUGIN_VERSION },
             { type: "groupbox", x: 16, y: 152, width: 358, height: 94, text: "Release Notes" },
             { type: "label", x: 20, y: 174, width: 350, height: 62,
-                text: "v" + PLUGIN_VERSION + ": Tier 3 internal geometry & helper cleanup.\nSee CHANGELOG.md for full history:\nhttps://github.com/JeremyRadosh/Water-Wizard" }
+                text: "v" + PLUGIN_VERSION + ": Fix hybrid lake-entry join on deep rivers & 1-tile lake endpoints.\nSee CHANGELOG.md for full history:\nhttps://github.com/JeremyRadosh/Water-Wizard" }
         
             ]).concat([
                 {type:"button",name:"saveUserSettingsButton",
