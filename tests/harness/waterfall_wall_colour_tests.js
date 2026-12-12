@@ -27,14 +27,14 @@ function loadWithWalls(walls) {
     return sandbox;
 }
 
-// 2. Verify dynamic water colour constants (OpenRCT2 10 = Light water, 9 = Dark water)
+// 2. Verify colour constants (OpenRCT2 7 = Light blue)
 {
     const ctx = loadWithWalls([
         { index: 3, identifier: 'rct2.scenery_wall.wallwf32' },
         { index: 7, identifier: 'fidwell.v1.scenery_wall.wallwf32' }
     ]);
-    assert.equal(ctx.WATERFALL_WALL_PRIMARY_COLOUR, 10, 'Primary colour must be Light water (10)');
-    assert.equal(ctx.WATERFALL_WALL_SECONDARY_COLOUR, 9, 'Secondary colour must be Dark water (9)');
+    assert.equal(ctx.WATERFALL_WALL_PRIMARY_COLOUR, 7, 'Primary colour must be Light blue (7)');
+    assert.equal(ctx.WATERFALL_WALL_SECONDARY_COLOUR, 7, 'Secondary colour must be Light blue (7)');
     const resolved = vm.runInContext('waterfallResolveObject()', ctx);
     assert.equal(resolved.identifier, 'fidwell.v1.scenery_wall.wallwf32');
     assert.equal(resolved.index, 7);
@@ -69,4 +69,4 @@ function loadWithWalls(walls) {
     assert(resolved.error && resolved.error.includes('wallwf32'), 'Missing waterfall object must return error');
 }
 
-console.log('PASS: Fidwell waterfall wall colour (Light water=10 / Dark water=9) and object resolution verified');
+console.log('PASS: Fidwell waterfall wall colour (Light blue=7) and object resolution verified');

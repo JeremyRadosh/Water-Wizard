@@ -3,10 +3,9 @@
 var PLUGIN_NAME = "Water Wizard";
 var PLUGIN_VERSION = "0.9120";
 var WATERFALL_SCENERY_HEIGHT = 32;
-// OpenRCT2 dynamic water-palette colour indices (10 = Light water, 9 = Dark water);
-// automatically adapt to any loaded park water object (cyan, green, pink, custom).
-var WATERFALL_WALL_PRIMARY_COLOUR = 10;
-var WATERFALL_WALL_SECONDARY_COLOUR = 9;
+// OpenRCT2 colour index for recolorable waterfall walls (7 = Light blue).
+var WATERFALL_WALL_PRIMARY_COLOUR = 7;
+var WATERFALL_WALL_SECONDARY_COLOUR = 7;
 // Shared concurrency guard for integrated waterfall construction.
 var waterfallBuildBusy = false;
 var WINDOW_CLASS = "river-waterfall-builder";
