@@ -24,7 +24,11 @@ jobs:
       - name: Fast opposite-corner bank slope regression
         run: node tests/harness/river_fast_opposite_corners_tests.js
       - name: JavaScript syntax
-        run: node --check src/water-wizard.js
+        run: |
+          node --check src/water-wizard.js
+          node --check tools/ww-tester/ww-tester.js
+      - name: Clean end-user UI, stencil removal, and Water Wizard Tester bridge regression
+        run: node tests/harness/ww_tester_bridge_tests.js
       - name: Obsolete Waterfall tab regression
         run: node tests/harness/rwb_tab_removal_tests.js src/water-wizard.js
       - name: Churn shoreline regression

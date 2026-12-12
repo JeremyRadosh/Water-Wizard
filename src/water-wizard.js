@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9116 (Tier 2 diagnostics cleanup).
+// Water Wizard — experimental v0.9117 (Remove single-park stencil; extract test/log tools to Water Wizard Tester).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9116";
+var PLUGIN_VERSION = "0.9117";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // Shared concurrency guard for integrated waterfall construction.
 var waterfallBuildBusy = false;
@@ -119,9 +119,12 @@ function riverSaveLogSnapshot(){
         context.sharedStorage.set('OpenAI.RiverWaterfallBuilder.DiagnosticLog',snapshot);
         log('Diagnostic snapshot saved to plugin.store.json ('+snapshot.length+' characters).');
         // Save Log intentionally writes to JSON without opening a popup.
+        return {ok:true,entries:diagnosticEntries.length,characters:snapshot.length,
+            message:'Saved Water Wizard log ('+diagnosticEntries.length+' entries, '+snapshot.length+' chars).'};
     }catch(err){
         addDiagnostic('Could not save diagnostic snapshot: '+err,true);
         ui.showError(PLUGIN_NAME,'Could not save diagnostic log; see OpenRCT2 console.');
+        return {ok:false,error:'Could not save diagnostic snapshot: '+String(err)};
     }
 }
 function clamp(value, min, max) {
@@ -8267,61 +8270,6 @@ function riverRefineOverlapPhysicalV09030(bridges,plan){
         attempts:attempts,accepted:accepted};
     return plan;
 }
-function riverRefineOverlapExampleV09031(bridges,plan){
-    if(!plan||plan.error||!bridges||!bridges.length)return plan;
-    var tr=riverSeamTraceBaselineV0889, first=bridges[0], z=first.z;
-    if(!tr||!tr.start||z<=0||z%16!==0||bridges.length!==6)return plan;
-    function key(x,y){return x+','+y;}
-    var virtual={},i,p,k,s;
-    for(i=0;i<bridges.length;i++){p=bridges[i];virtual[key(p.x,p.y)]={b:z/8-2,m:0,w:z};}
-    var trims=plan.trims||[],shoulders=plan.shoulders||[];
-    for(i=0;i<shoulders.length;i++){p=shoulders[i];virtual[key(p.x,p.y)]={b:p.newBase,m:0,w:0};}
-    for(i=0;i<trims.length;i++){p=trims[i];virtual[key(p.x,p.y)]={b:p.newBase,m:p.newSlope,w:0};}
-    for(i=0;i<plan.changes.length;i++){
-        p=plan.changes[i];k=key(p.x,p.y);var prev=virtual[k];
-        virtual[k]={b:p.newBase,m:p.newSlope,w:prev?prev.w:p.oldWater};
-    }
-    function state(x,y){var item=virtual[key(x,y)];if(item)return item;
-        var sf=getSurface(x,y);return sf?{b:sf.baseHeight,m:sf.slope,w:sf.waterHeight}:null;}
-    function equal(a,b,m,w){return a&&a.b===b&&a.m===m&&a.w===w;}
-    var x0=first.x,y0=first.y, i;
-    var expectedBridges=[[0,0],[1,0],[0,1],[0,-1],[1,-1],[2,-1]],have={};
-    for(i=0;i<bridges.length;i++)have[key(bridges[i].x-x0,bridges[i].y-y0)]=true;
-    if(expectedBridges.some(function(q){return !have[key(q[0],q[1])];}))return plan;
-    var guard=[[-9,4,22,0,0],[-9,7,20,14,0],[-8,7,20,4,0],[-5,6,16,0,160],[-4,3,16,0,160],[-2,1,18,0,160],[1,1,18,0,160],[3,0,18,0,160],[4,1,16,4,160],[4,5,16,0,160],[5,7,18,1,160],[6,4,16,1,160],[7,4,14,0,0],[8,4,14,0,0],[-11,8,22,0,0],[-5,11,18,9,160],[-3,9,16,0,160],[-1,11,18,11,160],[4,10,22,0,0],[9,9,14,0,0],[0,-4,12,3,0],[3,-3,14,0,0],[1,3,16,6,160],[-3,2,16,3,160],[2,6,16,0,160],[-2,7,16,3,160],[-1,10,18,3,160],[-2,-2,16,3,160],[-8,4,20,12,0],[-7,7,18,12,160]];
-    for(i=0;i<guard.length;i++){
-        p=guard[i];if(!equal(state(x0+p[0],y0+p[1]),p[2],p[3],p[4]))return plan;
-    }
-    var stencil=[[-1,-2,18,3,160,18,2,160],[0,-2,20,0,0,18,6,160],[1,-2,20,0,0,18,6,160],[2,-2,20,0,0,18,6,160],[3,-2,18,12,160,18,4,160],[-1,-1,18,3,160,18,0,160],[-8,8,18,11,160,20,8,0],[-7,8,18,0,160,18,12,160],[0,8,18,0,160,18,1,160],[-8,9,18,7,160,20,4,0],[-7,9,18,0,160,18,12,160],[-1,9,18,0,160,18,1,160],[0,9,18,0,160,18,11,160],[1,9,18,14,160,20,1,0],[2,9,20,0,0,20,9,0],[3,9,20,1,0,20,9,0],[-7,10,18,0,160,18,13,160],[-6,10,18,0,160,18,8,160],[0,10,18,14,160,20,1,0],[1,10,20,0,0,20,11,0],[-7,11,18,7,160,20,0,0],[0,11,20,1,0,20,3,0]];
-    var edits=[],outside=0,waterAdded=0,waterRemoved=0;
-    for(i=0;i<stencil.length;i++){
-        p=stencil[i];var x=x0+p[0],y=y0+p[1];
-        s=state(x,y);if(!equal(s,p[2],p[3],p[4]))return plan;
-        var actual=getSurface(x,y),tile=map.getTile(x,y),key0=key(x,y),saved=tr.start[key0];
-        if(!actual||!tile||tile.numElements!==1||!tile.elements||
-           tile.elements[0].type!=='surface'||!riverIsOwnedSurface(actual)||
-           actual.baseHeight%2||p[5]%2||p[6]&16||
-           p[7]!==0&&p[7]!==z||
-           saved&&saved.w>0&&saved.w!==p[7]||
-           p[4]>0&&p[7]===0&&((saved&&saved.w>0)||tr.painted[key0]))return plan;
-        if(!tr.full[key0]&&(!saved||saved.w===0))outside++;
-        if(p[4]===0&&p[7]>0)waterAdded++;
-        if(p[4]>0&&p[7]===0)waterRemoved++;
-        edits.push({x:x,y:y,oldBase:actual.baseHeight,oldSlope:actual.slope,
-            oldWater:actual.waterHeight,expectedBase:p[2],expectedSlope:p[3],expectedWater:p[4],
-            newBase:p[5],newSlope:p[6],newWater:p[7]});
-    }
-    if(waterAdded!==3||waterRemoved!==5||outside>10)return plan;
-    plan.referenceEdits=edits;
-    plan.referenceOutside=outside;
-    plan.referenceWaterAdded=waterAdded;
-    plan.referenceWaterRemoved=waterRemoved;
-    log('OVERLAP REFERENCE v0.9031: matched corrected junction geometry; '+
-        edits.length+' coordinated profiles, '+waterAdded+' added water, '+waterRemoved+
-        ' restored dry edges; '+outside+' approved exterior tiles.');
-    return plan;
-}
-
 function riverApplyConnectedOverlapV09028(bridges,plan){
     if(!bridges||!bridges.length||!plan||!plan.changes)return {applied:0,error:'Missing connected junction plan'};
     var tr=riverSeamTraceBaselineV0889,undo=[],seen={},i,x,y,k,s,t,tile,entry;
@@ -8367,15 +8315,8 @@ function riverApplyConnectedOverlapV09028(bridges,plan){
                       first?bs.oldSlope:entry.oldSlope,first?0:entry.oldWater))
             return {applied:0,error:'Shared-vertex preflight changed at '+k};
     }
-    var refEdits=plan.referenceEdits||[];
-    for(i=0;i<refEdits.length;i++){
-        entry=refEdits[i];k=key(entry.x,entry.y);
-        if(!preflight(entry.x,entry.y,entry.oldBase,entry.oldSlope,entry.oldWater))
-            return {applied:0,error:'Reference-shoreline changed before approval at '+k};
-    }
     var fresh=riverPlanConnectedOverlapV09028(bridges,trims,shoulders);
     if(!fresh.error)fresh=riverRefineOverlapPhysicalV09030(bridges,fresh);
-    if(!fresh.error)fresh=riverRefineOverlapExampleV09031(bridges,fresh);
     if(fresh.error||fresh.changes.length!==plan.changes.length)
         return {applied:0,error:'Junction preview is stale: '+(fresh.error||'terrain count changed')};
     var compare={};
@@ -8386,16 +8327,6 @@ function riverApplyConnectedOverlapV09028(bridges,plan){
         entry=plan.changes[i];var matching=compare[key(entry.x,entry.y)];
         if(!matching||entry.newBase!==matching.newBase||entry.newSlope!==matching.newSlope)
             return {applied:0,error:'Junction profile changed during preview'};
-    }
-    var freshRef=fresh.referenceEdits||[];
-    if(freshRef.length!==refEdits.length)
-        return {applied:0,error:'Reference shoreline preview became stale'};
-    for(i=0;i<refEdits.length;i++){
-        var aRef=refEdits[i],bRef=freshRef[i];
-        if(aRef.x!==bRef.x||aRef.y!==bRef.y||
-           aRef.newBase!==bRef.newBase||aRef.newSlope!==bRef.newSlope||
-           aRef.newWater!==bRef.newWater)
-            return {applied:0,error:'Reference shoreline profile became stale'};
     }
     function independentFinalAudit(){
         var proposed={},affected={},dirs=[[1,0],[0,1]],cliffEdges=0;
@@ -8415,10 +8346,6 @@ function riverApplyConnectedOverlapV09028(bridges,plan){
             proposed[id]={b:a.newBase,m:a.newSlope,w:prior?prior.w:a.oldWater};
             touch(a.x,a.y);
         }
-        for(i=0;i<refEdits.length;i++){
-            a=refEdits[i];proposed[key(a.x,a.y)]={b:a.newBase,m:a.newSlope,w:a.newWater};
-            touch(a.x,a.y);
-        }
         function original(x,y){var surf=getSurface(x,y);
             return surf?{b:surf.baseHeight,m:surf.slope,w:surf.waterHeight}:null;}
         function state(x,y){return proposed[key(x,y)]||original(x,y);}
@@ -8431,7 +8358,7 @@ function riverApplyConnectedOverlapV09028(bridges,plan){
         for(var id in proposed)if(proposed.hasOwnProperty(id)){
             var t=proposed[id];if(t.b%2)stats.oddBase++;
             if(t.w>0){var hi=Math.max(corner(t,0),corner(t,1),corner(t,2),corner(t,3));
-                if(hi*8>t.w||(hi*8===t.w&&!refEdits.length))stats.waterlineTips++;}
+                if(hi*8>=t.w)stats.waterlineTips++;}
         }
         for(id in affected)if(affected.hasOwnProperty(id)){
             var q=affected[id];
@@ -8482,19 +8409,12 @@ function riverApplyConnectedOverlapV09028(bridges,plan){
             if(s.baseHeight!==t.newBase||s.slope!==t.newSlope||s.waterHeight!==t.oldWater)
                 throw Error('Shared vertex readback at '+t.x+','+t.y);
         }
-        for(i=0;i<refEdits.length;i++){
-            t=refEdits[i];save(t.x,t.y);s=getSurface(t.x,t.y);
-            s.waterHeight=t.newWater;s.baseHeight=t.newBase;s.slope=t.newSlope;
-            if(s.baseHeight!==t.newBase||s.slope!==t.newSlope||s.waterHeight!==t.newWater)
-                throw Error('Reference shoreline readback at '+t.x+','+t.y);
-        }
     }catch(error){
         for(i=undo.length-1;i>=0;i--){t=undo[i];s=getSurface(t.x,t.y);
             if(s){try{s.waterHeight=t.w;s.baseHeight=t.b;s.slope=t.m;}catch(ignore){}}
         }
         return {applied:0,error:'Rolled back complete junction: '+String(error)};
     }
-    if(refEdits.length)log('OVERLAP REFERENCE v0.9031 APPLY: '+refEdits.length+' learned shoreline profiles committed with transactional rollback and precommit audit.');
     log('OVERLAP MESH v0.9030: '+bridgeEdit.length+' approved water-bridge tiles, '+trims.length+' restored single-tile spurs, '+shoulders.length+' dry shoreline shoulders; '+
         plan.changes.length+' coordinated terrain changes, '+plan.outside+' dry bank changes outside original highlight; '+
         'shared-edge hard gaps '+plan.stats.oldHard+' -> '+plan.stats.newHard+
@@ -8512,7 +8432,6 @@ function riverReviewOverlapBridgeV09027(continueBuild){
     var shoulder=riverPlanOverlapDryShoulderV09029(bridge);
     var mesh=riverPlanConnectedOverlapV09028(bridge,trim,shoulder);
     if(!mesh.error)mesh=riverRefineOverlapPhysicalV09030(bridge,mesh);
-    if(!mesh.error)mesh=riverRefineOverlapExampleV09031(bridge,mesh);
     if(mesh.error){
         log('OVERLAP MESH v0.9030: unsafe proposal rejected; no new extension: '+mesh.error);
         continueBuild();return;
@@ -8526,9 +8445,6 @@ function riverReviewOverlapBridgeV09027(continueBuild){
     }
     for(i=0;i<trim.length;i++)highlight[trim[i].x+','+trim[i].y]={x:trim[i].x,y:trim[i].y};
     for(i=0;i<shoulder.length;i++)highlight[shoulder[i].x+','+shoulder[i].y]={x:shoulder[i].x,y:shoulder[i].y};
-    for(i=0;i<(mesh.referenceEdits||[]).length;i++){
-        var ref=mesh.referenceEdits[i];highlight[ref.x+','+ref.y]={x:ref.x,y:ref.y};
-    }
     var preview=Object.keys(highlight).map(function(k){return highlight[k];});
     var active=true,internal=false;
     riverWorkClose();
@@ -8559,8 +8475,8 @@ function riverReviewOverlapBridgeV09027(continueBuild){
             {type:'label',x:16,y:28,width:429,height:18,text:'Two river channels meet at the same water level.'},
             {type:'label',x:16,y:52,width:429,height:18,text:bridge.length+' dry gap/inner-bank cells need water to join the channels.'},
             {type:'label',x:16,y:74,width:429,height:18,text:mesh.changes.length+' surrounding bank/bed profiles will be aligned.'},
-            {type:'label',x:16,y:96,width:429,height:18,text:(beyond.length+mesh.outside+shoulderOutside+(mesh.referenceOutside||0))+' exterior edits (including learned shore) need permission.'},
-            {type:'label',x:16,y:120,width:429,height:18,text:'Preview: '+bridge.length+' initial water, '+(mesh.referenceEdits||[]).length+' corrected shoreline profiles.'},
+            {type:'label',x:16,y:96,width:429,height:18,text:(beyond.length+mesh.outside+shoulderOutside)+' exterior edits need permission.'},
+            {type:'label',x:16,y:120,width:429,height:18,text:'Preview: '+bridge.length+' bridge cells, '+mesh.changes.length+' aligned bank/bed profiles.'},
             {type:'label',x:16,y:141,width:429,height:18,text:trim.length+' unintended water spurs restored; existing water levels protected.'},
             {type:'button',x:15,y:181,width:211,height:32,text:'Connect and smooth',onClick:function(){finish(true);}},
             {type:'button',x:237,y:181,width:205,height:32,text:'Preserve existing land',onClick:function(){finish(false);}}
@@ -11050,106 +10966,41 @@ function clearPath() {
     refreshWindow();
 }
 
-var RIVER_SELECTION_STORAGE_KEY="OpenAI.RiverWaterfallBuilder.TestSelection.v1";
-var RIVER_NAMED_TESTS_KEY="OpenAI.RiverWaterfallBuilder.NamedTestData.v1";
+// Minimal invisible bridge for the standalone Water Wizard Tester companion plugin.
+var WATER_WIZARD_BRIDGE_REQ_KEY="WaterWizard.TestBridge.Request";
+var WATER_WIZARD_BRIDGE_RES_KEY="WaterWizard.TestBridge.Response";
 var riverActiveTestName="";
-var riverTestDataWindowClass="rwb-test-data-load";
-function getNamedRiverTestData(){
-    var data=context.sharedStorage.get(RIVER_NAMED_TESTS_KEY);
-    if(!data||!Array.isArray(data.names)||!data.cases)data={names:[],cases:{}};
-    var legacy=context.sharedStorage.get(RIVER_SELECTION_STORAGE_KEY);
-    if(legacy&&legacy.format===1&&!data.names.length){
-        var legacyName="Original Test Case";
-        data.names.push(legacyName);data.cases[legacyName]=legacy;
-        context.sharedStorage.set(RIVER_NAMED_TESTS_KEY,data);
-        log('NAMED TEST DATA: imported existing saved test case as "'+legacyName+'".');
-    }
-    return data;
-}
+var waterWizardLastBridgeReqId="";
 function captureRiverTestFixture(){
-        var points=[];
-        for(var i=0;i<riverPoints.length;i++)points.push([riverPoints[i].x,riverPoints[i].y]);
-        var fixture={format:1,mapWidth:map.size.x,mapHeight:map.size.y,
-            points:points,strokeStarts:riverStrokeStarts.slice(),
-            riverWidth:riverWidth,riverDepth:riverDepth,waterLevel:waterLevel,
-            landscapingWidth:landscapingWidth,
-            generateWater:generateWater,selectedBankType:selectedBankType,
-            landscapingOptions:JSON.parse(JSON.stringify(landscapingOptions)),
-            waterfallSettings:waterfallCaptureTestSettings()};
-        if(!fixture.waterfallSettings.length&&waterfallTestCaseActive)
-            fixture.waterfallSettings=JSON.parse(JSON.stringify(waterfallTestCaseProfile));
-        return fixture;
-}
-function saveNamedRiverTestData(name){
-    name=String(name||'').trim();
-    if(!name){statusText='Enter a name for the test data.';refreshWindow();return;}
-    try{
-        var fixture=captureRiverTestFixture(),data=getNamedRiverTestData();
-        if(!Object.prototype.hasOwnProperty.call(data.cases,name))data.names.push(name);
-        data.cases[name]=fixture;
-        context.sharedStorage.set(RIVER_NAMED_TESTS_KEY,data);
-        riverActiveTestName=name;
-        waterfallTestCaseProfile=JSON.parse(JSON.stringify(fixture.waterfallSettings));
-        waterfallTestCaseActive=fixture.waterfallSettings.length>0;
-        statusText='Saved "'+name+'": '+fixture.points.length+' points, '+fixture.waterfallSettings.length+' waterfall settings.';
-        log('NAMED TEST DATA SAVED: '+name+'; '+fixture.points.length+' points, '+fixture.waterfallSettings.length+' waterfall settings.');
-    }catch(err){statusText='Could not save test data: '+String(err);addDiagnostic(statusText,true);}
-    refreshWindow();
-}
-function saveRiverTestSelection(){
-    if(generationInProgress||waterfallWizardBusy){statusText='Wait until construction finishes before saving.';refreshWindow();return;}
-    if(dragActive||riverStrokeActiveStart>=0){statusText='Finish the current drag before saving.';refreshWindow();return;}
-    if(!riverPoints.length||!riverStrokeStarts.length){statusText='Draw a river selection before saving.';refreshWindow();return;}
-    var data=getNamedRiverTestData();
-    if(typeof ui.showTextInput==='function'){
-        ui.showTextInput({title:'Save Test Data',description:'Enter a name (existing names are overwritten):',
-            initialValue:riverActiveTestName||'New Test Case',maxLength:64,
-            callback:function(value){if(value!==null&&value!==undefined)saveNamedRiverTestData(value);}});
-    }else{
-        statusText='This OpenRCT2 build does not support the text entry dialog.';refreshWindow();
-    }
-}
-function showLoadRiverTestData(){
-    if(generationInProgress||waterfallWizardBusy){statusText='Wait until construction finishes before loading.';refreshWindow();return;}
-    var data=getNamedRiverTestData(),names=data.names.filter(function(n){return !!data.cases[n];});
-    if(!names.length){statusText='No saved test data found.';refreshWindow();return;}
-    var previous=ui.getWindow(riverTestDataWindowClass),x=previous?previous.x:null,y=previous?previous.y:null;
-    if(previous)previous.close();
-    var selected=Math.max(0,names.indexOf(riverActiveTestName));
-    var args={classification:riverTestDataWindowClass,title:'Load Test Data',width:360,height:140,colours:[7,7,7],widgets:[
-        {type:'groupbox',x:12,y:20,width:336,height:72,text:'Saved test data'},
-        {type:'label',x:24,y:43,width:95,height:18,text:'Test case:'},
-        {type:'dropdown',name:'savedTestCaseDropdown',x:115,y:40,width:220,height:24,items:names,selectedIndex:selected,onChange:function(i){selected=i;}},
-        {type:'button',x:32,y:101,width:135,height:24,text:'Load Selected',onClick:function(){
-            var w=ui.getWindow(riverTestDataWindowClass);
-            if(w){
-                var picker=w.findWidget('savedTestCaseDropdown');
-                if(picker&&typeof picker.selectedIndex==='number'&&
-                    picker.selectedIndex>=0&&picker.selectedIndex<names.length)
-                    selected=picker.selectedIndex;
-                w.close();
-            }
-            var chosenName=names[selected];
-            if(!chosenName||!data.cases[chosenName]){
-                statusText='No valid saved test case selected.';
-                addDiagnostic(statusText,true);refreshWindow();return;
-            }
-            log('NAMED TEST DATA LOAD REQUEST: "'+chosenName+'" (choice '+selected+'/'+names.length+').');
-            loadRiverTestSelection(data.cases[chosenName],chosenName);
-        }},
-        {type:'button',x:191,y:101,width:135,height:24,text:'Cancel',onClick:function(){var w=ui.getWindow(riverTestDataWindowClass);if(w)w.close();}}
-    ]};
-    if(x!==null&&y!==null){args.x=x;args.y=y;}
-    ui.openWindow(args);
+    if(generationInProgress||waterfallWizardBusy)return {ok:false,error:'Wait until construction finishes before saving.'};
+    if(dragActive||riverStrokeActiveStart>=0)return {ok:false,error:'Finish the current drag before saving.'};
+    if(!riverPoints.length||!riverStrokeStarts.length)return {ok:false,error:'Draw a river selection in Water Wizard before saving.'};
+    var points=[];
+    for(var i=0;i<riverPoints.length;i++)points.push([riverPoints[i].x,riverPoints[i].y]);
+    var fixture={format:1,mapWidth:map.size.x,mapHeight:map.size.y,
+        points:points,strokeStarts:riverStrokeStarts.slice(),
+        riverWidth:riverWidth,riverDepth:riverDepth,waterLevel:waterLevel,
+        landscapingWidth:landscapingWidth,
+        generateWater:generateWater,selectedBankType:selectedBankType,
+        landscapingOptions:JSON.parse(JSON.stringify(landscapingOptions)),
+        waterfallSettings:waterfallCaptureTestSettings()};
+    if(!fixture.waterfallSettings.length&&waterfallTestCaseActive)
+        fixture.waterfallSettings=JSON.parse(JSON.stringify(waterfallTestCaseProfile));
+    return {ok:true,fixture:fixture,activeTestName:riverActiveTestName};
 }
 function loadRiverTestSelection(fixture,loadedName){
-    if(generationInProgress){statusText="Wait until construction finishes before loading.";refreshWindow();return;}
+    if(generationInProgress||waterfallWizardBusy){
+        statusText="Wait until construction finishes before loading.";refreshWindow();
+        return {ok:false,error:statusText};
+    }
     try{
         if(!fixture || fixture.format!==1 || !Array.isArray(fixture.points) || !Array.isArray(fixture.strokeStarts)){
-            statusText="No compatible saved selection found.";refreshWindow();return;
+            statusText="No compatible saved selection found.";refreshWindow();
+            return {ok:false,error:statusText};
         }
         if(fixture.mapWidth!==map.size.x || fixture.mapHeight!==map.size.y){
-            statusText="Saved selection uses a different map size ("+fixture.mapWidth+"x"+fixture.mapHeight+").";refreshWindow();return;
+            statusText="Saved selection uses a different map size ("+fixture.mapWidth+"x"+fixture.mapHeight+").";refreshWindow();
+            return {ok:false,error:statusText};
         }
         var points=[],starts=fixture.strokeStarts;
         if(!fixture.points.length || fixture.points.length>MAX_PATH_POINTS || !starts.length || starts[0]!==0){
@@ -11189,6 +11040,8 @@ function loadRiverTestSelection(fixture,loadedName){
         }}
         riverHighlightCache=null;riverHighlightKeySet={};riverHighlightCachedStrokes=0;riverHighlightWidthSignature="";
         invalidateRiverAnalysis();
+        if(!ui.getWindow(WINDOW_CLASS)){activeTab="river";openMainWindow();}
+        else if(activeTab!=="river"){switchTab("river");}
         restoreOriginalTileSelection();
         captureOriginalTileSelection();
         refreshPathPreview();
@@ -11200,13 +11053,49 @@ function loadRiverTestSelection(fixture,loadedName){
             highlighted+" highlighted tiles, "+waterfallTestCaseProfile.length+" waterfall settings.";
         if(!highlighted)
             statusText+=' No owned tiles are highlighted on this map; inspect park ownership and the Diagnostic Log.';
-        else statusText+=' Click Build River to analyze and build.';
+        else statusText+=' Click Build River in Water Wizard to build.';
         log('NAMED TEST DATA LOADED: "'+(loadedName||'unnamed')+'"; '+points.length+
             ' points; '+starts.length+' strokes; '+highlighted+' highlighted tiles; '+
             ownedPathCount+'/'+points.length+' path points owned; '+waterfallTestCaseProfile.length+
             ' waterfall settings; no terrain changes.');
-    }catch(err){statusText="Could not load selection: "+String(err);addDiagnostic(statusText,true);}
-    refreshWindow();
+        refreshWindow();
+        return {ok:true,message:statusText,activeTestName:riverActiveTestName};
+    }catch(err){
+        statusText="Could not load selection: "+String(err);
+        addDiagnostic(statusText,true);refreshWindow();
+        return {ok:false,error:statusText};
+    }
+}
+function handleWaterWizardTestBridgeRequest(req){
+    if(!req||typeof req.action!=='string')return {ok:false,error:'Invalid bridge request.'};
+    if(req.action==='ping')return {ok:true,version:PLUGIN_VERSION,activeTestName:riverActiveTestName};
+    if(req.action==='captureFixture'){
+        var captured=captureRiverTestFixture();
+        if(captured.ok&&req.name){
+            riverActiveTestName=String(req.name);
+            waterfallTestCaseProfile=JSON.parse(JSON.stringify(captured.fixture.waterfallSettings||[]));
+            waterfallTestCaseActive=waterfallTestCaseProfile.length>0;
+        }
+        return captured;
+    }
+    if(req.action==='loadFixture')return loadRiverTestSelection(req.fixture,req.name);
+    if(req.action==='saveLog')return riverSaveLogSnapshot();
+    return {ok:false,error:'Unknown bridge action: '+req.action};
+}
+function pollWaterWizardTestBridge(){
+    if(typeof context==='undefined'||!context||!context.sharedStorage)return;
+    var req;
+    try{req=context.sharedStorage.get(WATER_WIZARD_BRIDGE_REQ_KEY);}catch(e){return;}
+    if(!req||!req.id||req.id===waterWizardLastBridgeReqId)return;
+    waterWizardLastBridgeReqId=req.id;
+    var res;
+    try{res=handleWaterWizardTestBridgeRequest(req);}
+    catch(err){res={ok:false,error:String(err)};}
+    res.id=req.id;
+    try{
+        context.sharedStorage.set(WATER_WIZARD_BRIDGE_RES_KEY,res);
+        context.sharedStorage.set(WATER_WIZARD_BRIDGE_REQ_KEY,null);
+    }catch(e){addDiagnostic('Test bridge response failed: '+String(e),true);}
 }
 
 function catmullRom(p0, p1, p2, p3, t) {
@@ -12830,11 +12719,11 @@ function openMainWindow() {
         y: position ? position.y : undefined,
         title: PLUGIN_NAME,
         width: 500,
-        height: activeTab === "info" ? 314 : 556,
+        height: activeTab === "info" ? 314 : 526,
         colours: [7, 7, 7],
         widgets: [
             { type: "groupbox", x: 10, y: 52, width: 480,
-                height: activeTab === "river" ? 457 : 201, text: "" },
+                height: activeTab === "river" ? 427 : 201, text: "" },
             { type: "button", x: 18, y: 28, width: 114, height: 24,
                 text: "River", isPressed: activeTab === "river", onClick: function () { switchTab("river"); } },
             { type: "button", x: 139, y: 28, width: 114, height: 24,
@@ -12898,13 +12787,7 @@ function openMainWindow() {
             { type:"button",x:360,y:403,width:114,height:20,text:"Clear All",onClick:clearPath },
             { type:"button",name:"generateButton",x:24,y:431,width:450,height:23,
                 text:"Build River",isDisabled:riverPoints.length<2,
-                onClick:riverBuildWithFeedback },
-
-            // Diagnostic/test controls sit at the bottom, immediately
-            // above Save Settings, outside the construction group.
-            { type:"button",x:24,y:483,width:142,height:21,text:"Save Test Data",onClick:saveRiverTestSelection },
-            { type:"button",x:179,y:483,width:142,height:21,text:"Load Test Data",onClick:showLoadRiverTestData },
-            { type:"button",x:334,y:483,width:140,height:21,text:"Save Log",onClick:riverSaveLogSnapshot }
+                onClick:riverBuildWithFeedback }
             ] : [
 
             { type: "groupbox", x: 16, y: 66, width: 358, height: 76, text: "Plugin Information" },
@@ -12912,11 +12795,12 @@ function openMainWindow() {
             { type: "label", x: 20, y: 108, width: 350, height: 22, text: "Version: " + PLUGIN_VERSION },
             { type: "groupbox", x: 16, y: 152, width: 358, height: 94, text: "Release Notes" },
             { type: "label", x: 20, y: 174, width: 350, height: 62,
-                text: "v" + PLUGIN_VERSION + ": Tier 2 diagnostics cleanup.\nSee CHANGELOG.md for full history:\nhttps://github.com/JeremyRadosh/Water-Wizard" }
+                text: "v" + PLUGIN_VERSION + ": Clean end-user UI & single-park stencil removed.\nTest/log tools moved to Water Wizard Tester.\nhttps://github.com/JeremyRadosh/Water-Wizard" }
         
             ]).concat([
-                {type:"button",name:"saveUserSettingsButton",x:123,
-                    y:activeTab==="river"?514:274,
+                {type:"button",name:"saveUserSettingsButton",
+                    x:activeTab==="river"?178:123,
+                    y:activeTab==="river"?484:274,
                     width:144,height:27,text:"Save Settings",onClick:saveUserSettings}
             ]),
 
@@ -12925,6 +12809,7 @@ function openMainWindow() {
 }
 
 function monitorWindowClose() {
+    pollWaterWizardTestBridge();
     if (!windowWasOpen) return;
     if (ui.getWindow(WINDOW_CLASS)) return;
 
@@ -12966,6 +12851,12 @@ registerPlugin({
     main: function () {
         if (typeof ui === "undefined") return;
         loadUserSettings();
+        if (typeof globalThis !== "undefined") {
+            globalThis.__waterWizardTestBridge = {
+                version: PLUGIN_VERSION,
+                handle: handleWaterWizardTestBridgeRequest
+            };
+        }
         ui.registerMenuItem(PLUGIN_NAME, function () {
             openMainWindow();
         });
