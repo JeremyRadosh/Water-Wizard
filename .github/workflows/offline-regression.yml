@@ -29,6 +29,8 @@ jobs:
           node --check tools/ww-tester/ww-tester.js
       - name: Clean end-user UI, stencil removal, and Water Wizard Tester bridge regression
         run: node tests/harness/ww_tester_bridge_tests.js
+      - name: OpenRCT2-native tabbed UI, waterfall colour picker, and auto-save regression
+        run: node tests/harness/native_ui_redesign_tests.js src/water-wizard.js
       - name: Hybrid deep-river lake-entry join regression
         run: node tests/harness/hybrid_mouth_join_regression_tests.js src/water-wizard.js
       - name: Fidwell waterfall wall colour and object resolution regression

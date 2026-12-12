@@ -31,12 +31,22 @@ function makeMockEnv(sharedStore) {
     const openedConfigs = [];
 
     function wrapWindow(config) {
-        const widgetMap = new Map();
-        const widgets = (config.widgets || []).map(w => {
-            const copy = Object.assign({}, w);
-            if (copy.name) widgetMap.set(copy.name, copy);
-            return copy;
-        });
+        const tabs = Array.isArray(config.tabs) ? config.tabs : null;
+        let activeIndex = typeof config.tabIndex === 'number' ? config.tabIndex : 0;
+        let widgetMap = new Map();
+        let activeWidgets = [];
+        function rebuildWidgets() {
+            widgetMap = new Map();
+            const combined = (config.widgets || []).concat(
+                tabs && tabs[activeIndex] && Array.isArray(tabs[activeIndex].widgets) ? tabs[activeIndex].widgets : []
+            );
+            activeWidgets = combined.map(w => {
+                const copy = Object.assign({}, w);
+                if (copy.name) widgetMap.set(copy.name, copy);
+                return copy;
+            });
+        }
+        rebuildWidgets();
         const win = {
             classification: config.classification,
             x: config.x || 100,
@@ -44,7 +54,13 @@ function makeMockEnv(sharedStore) {
             width: config.width,
             height: config.height,
             title: config.title,
-            widgets,
+            tabs,
+            get tabIndex() { return activeIndex; },
+            set tabIndex(v) {
+                activeIndex = v;
+                rebuildWidgets();
+            },
+            get widgets() { return activeWidgets; },
             findWidget(name) { return widgetMap.get(name) || null; },
             bringToFront() {},
             close() {
@@ -129,29 +145,35 @@ function bootPlugin(src, env, sandboxExtras) {
     return ctx;
 }
 
-// Test A: End-user Water Wizard UI check
+// Test A: End-user Water Wizard UI check (OpenRCT2-native tabbed layout)
 {
     const env = makeMockEnv({});
     const wwCtx = bootPlugin(wwSrc, env);
     env.menuItems['Water Wizard']();
     const riverWin = env.ui.getWindow('river-waterfall-builder');
     assert(riverWin, 'Water Wizard main window should open');
-    assert.equal(riverWin.height, 526, 'River tab height should tighten after removing test row');
+    assert.equal(riverWin.width, 340, 'Main window width should be compact 340px');
+    assert.equal(riverWin.height, 346, 'River tab height should be compact 346px');
+    assert(Array.isArray(riverWin.tabs) && riverWin.tabs.length === 2, 'Main window must use 2 native OpenRCT2 tabs');
     for (const removed of ['Save Test Data', 'Load Test Data', 'Save Log']) {
         assert.equal(riverWin.widgets.filter(w => w.text === removed).length, 0,
             'End-user UI must not contain: ' + removed);
     }
-    for (const kept of ['Select River Path', 'Undo Last', 'Clear All', 'Build River', 'Save Settings']) {
+    for (const kept of ['Select River Path', 'Undo', 'Clear', 'Build River', 'Auto-save settings', 'Save Now']) {
         assert.equal(riverWin.widgets.filter(w => w.text === kept).length, 1,
             'End-user UI must retain: ' + kept);
     }
     for (const w of riverWin.widgets) {
-        assert(w.y >= 0 && w.y + (w.height || 0) <= riverWin.height,
-            'Widget must fit inside River window: ' + (w.text || w.name || w.type));
+        assert(w.y >= 43 && w.y + (w.height || 0) <= riverWin.height,
+            'Widget must fit inside River tab panel: ' + (w.text || w.name || w.type));
     }
     vm.runInContext('switchTab("info");', wwCtx);
     const infoWin = env.ui.getWindow('river-waterfall-builder');
-    assert(infoWin && infoWin.height === 314, 'Info tab height preserved');
+    assert(infoWin === riverWin, 'Switching tabs must not close/reopen the window');
+    assert.equal(infoWin.tabIndex, 1, 'Info tab index must be 1');
+    assert.equal(infoWin.height, 293, 'Info tab height should resize cleanly to 293px');
+    assert.equal(infoWin.widgets.filter(w => w.text === 'Save Now').length, 0,
+        'Info tab must not render a Save button');
 }
 
 // Test B: Companion plugin + Water Wizard over BOTH direct globalThis and isolated sharedStorage modes
