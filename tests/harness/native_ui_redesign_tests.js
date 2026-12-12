@@ -153,7 +153,7 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(win.height, 346);
     assert.equal(win.tabs.length, 2);
     assert.equal(win.tabs[0].image, 'water');
-    assert.equal(win.tabs[1].image, 'question');
+    assert.deepEqual(JSON.parse(JSON.stringify(win.tabs[1].image)), { frameBase: 5367, frameCount: 8, frameDuration: 4 });
     assert.equal(win.tabIndex, 0);
 
     // Three flat 1-level groupboxes on River tab (no blank outer wrapper or blank totals box)
@@ -180,6 +180,7 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     const colourLabel = win.findWidget('waterfallColourLabel');
     const colourPicker = win.findWidget('waterfallColourPicker');
     assert(colourLabel && colourLabel.isVisible === true, 'Waterfall colour label must be visible for colorable parks');
+    assert.equal(colourLabel.text, 'Waterfall color:', 'Waterfall color label must match owner wording');
     assert(colourPicker && colourPicker.type === 'colourpicker' && colourPicker.isVisible === true);
     assert.equal(colourPicker.colour, 7, 'Default waterfall colour must be Light blue (7)');
 

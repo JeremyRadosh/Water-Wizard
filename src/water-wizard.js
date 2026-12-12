@@ -12872,11 +12872,11 @@ function buildRiverTabWidgets() {
                 maybeAutoSaveUserSettings();
                 refreshWindow();
             } },
-        { type:"label", name:"waterfallColourLabel", x:246, y:181, width:60, height:14,
-            text:"Waterfall:", isVisible:colorable },
+        { type:"label", name:"waterfallColourLabel", x:214, y:181, width:92, height:14,
+            text:"Waterfall color:", isVisible:colorable },
         { type:"colourpicker", name:"waterfallColourPicker", x:310, y:180, width:14, height:14,
             colour:WATERFALL_WALL_PRIMARY_COLOUR, isVisible:colorable,
-            tooltip:"Waterfall colour (used by colorable waterfall objects)",
+            tooltip:"Waterfall color (used by colorable waterfall objects)",
             onChange:function(colour){setWaterfallWallColour(colour);} },
 
         // Group 3: Build Waterway
@@ -12952,7 +12952,8 @@ function openMainWindow() {
         tabIndex: startTabIndex,
         tabs: [
             { image: "water", widgets: buildRiverTabWidgets() },
-            { image: "question", widgets: buildInfoTabWidgets() }
+            // Animated Information Kiosk "i" tab icon (SPR_TAB_KIOSKS_AND_FACILITIES_0), matching Scenery Manager.
+            { image: { frameBase: 5367, frameCount: 8, frameDuration: 4 }, widgets: buildInfoTabWidgets() }
         ],
         onTabChange: function () {
             handleMainWindowTabChange();

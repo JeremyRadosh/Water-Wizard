@@ -11,6 +11,6 @@ for (const symbol of ["function generateRiver(", "function waterfallResolveObjec
   assert(source.includes(symbol), "required integrated construction dependency missing: " + symbol);
 }
 assert(/image:\s*["']water["']/.test(source), "Native River icon tab must remain");
-assert(/image:\s*["']question["']/.test(source), "Native Info icon tab must remain");
+assert(/frameBase:\s*5367/.test(source), "Native Info icon tab (SPR_TAB_KIOSKS_AND_FACILITIES_0) must remain");
 assert(/function switchTab\(tab\)/.test(source), "Programmatic switchTab helper must remain");
 console.log("PASS: obsolete tab absent, native River/Info tabs retained, integrated waterfall dependencies retained");
