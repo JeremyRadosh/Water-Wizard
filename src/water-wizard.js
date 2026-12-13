@@ -12,7 +12,7 @@ var waterfallBuildBusy = false;
 var WINDOW_CLASS = "river-waterfall-builder";
 var TOOL_ID = "river-waterfall-builder-draw";
 var MAIN_WINDOW_WIDTH = 340;
-var MAIN_WINDOW_RIVER_HEIGHT = 384;
+var MAIN_WINDOW_RIVER_HEIGHT = 420;
 var MAIN_WINDOW_INFO_HEIGHT = 293;
 var VISUAL_PICKER_WINDOW_CLASS = "rwb-visual-object-picker";
 var activeTab = "river";
@@ -14493,8 +14493,8 @@ function buildRiverTabWidgets() {
     var fenceDisabled = landscapingWidth <= 0 || generationInProgress;
     var fencePreviewId = fenceState.active ? riverGetFencePreviewImageIdV09128(fenceState.active) : null;
     return [
-        // Group 1: River Dimensions (pure waterway geometry)
-        { type:"groupbox", x:8, y:49, width:324, height:64, text:"River Dimensions" },
+        // Group 1: River Dimensions (pure waterway geometry + combined footprint readouts)
+        { type:"groupbox", x:8, y:49, width:324, height:82, text:"River Dimensions" },
         ...nativeSpinnerWidgets("riverWidth", "Bed Width:", 16, 65, 74, 92, 70, riverWidth,
             "Flat riverbed width in tiles", function(v){
                 riverWidth=v;riverHighlightCache=null;invalidateRiverAnalysis();
@@ -14510,13 +14510,15 @@ function buildRiverTabWidgets() {
             "Water depth above the flat riverbed", function(v){
                 waterLevel=v;maybeAutoSaveUserSettings();refreshWindow();
             }),
-        { type:"label", name:"totalWidthLabel", x:178, y:87, width:146, height:14,
+        { type:"label", name:"totalWidthLabel", x:16, y:108, width:152, height:14,
             text:formatFootprintSummary() },
+        { type:"label", name:"landscapingTotalLabel", x:172, y:108, width:152, height:14,
+            text:formatEdgeSummary() },
 
-        // Group 2: Style & Waterfalls (unified River Style + matching options)
-        { type:"groupbox", x:8, y:119, width:324, height:126, text:"Style & Waterfalls" },
-        { type:"label", x:16, y:137, width:36, height:14, text:"Style:" },
-        { type:"dropdown", name:"landscapingTypeDropdown", x:54, y:135, width:156, height:15,
+        // Group 2: River Style (unified bank shape + shoreline landscaping)
+        { type:"groupbox", x:8, y:137, width:324, height:102, text:"River Style" },
+        { type:"label", x:16, y:155, width:36, height:14, text:"Style:" },
+        { type:"dropdown", name:"landscapingTypeDropdown", x:54, y:153, width:156, height:15,
             items:["Natural (Plain)","Forest","Rocky Shore","Riverwalk","Tropical Beach","Cliffs"],
             selectedIndex:getLandscapingDropdownIndex(),
             tooltip:"Riverbank shape and shoreline landscaping style",
@@ -14524,16 +14526,16 @@ function buildRiverTabWidgets() {
                 var options=["none","lushVegetation","rockyShore","pathwaysWalls","sandyShore","cliffs"];
                 if(i>=0&&i<options.length)setLandscapingOption(options[i],true);
             } },
-        ...nativeSpinnerWidgets("landscapingWidth", "Edge:", 218, 135, 34, 254, 70, landscapingWidth,
+        ...nativeSpinnerWidgets("landscapingWidth", "Edge:", 218, 153, 34, 254, 70, landscapingWidth,
             "Landscaping / walkway band width outside the riverbanks", function(v){
                 if(!isLandscapingStyleSelected())return;
                 landscapingWidth=v;riverHighlightCache=null;riverHighlightKeySet={};
                 riverHighlightCachedStrokes=0;riverHighlightWidthSignature="";
                 refreshPathPreview();maybeAutoSaveUserSettings();refreshWindow();
             }, !landscapingActive),
-        { type:"label", name:"landscapingDensityLabel", x:16, y:159, width:48, height:14,
+        { type:"label", name:"landscapingDensityLabel", x:16, y:175, width:48, height:14,
             text:"Density:", isVisible:!isPathwaysWalls, isDisabled:!densityActive },
-        { type:"dropdown", name:"landscapingDensityDropdown", x:68, y:157, width:142, height:15,
+        { type:"dropdown", name:"landscapingDensityDropdown", x:68, y:173, width:142, height:15,
             items:["Low","Medium","High"],
             selectedIndex:LANDSCAPING_DENSITIES.indexOf(landscapingDensity),
             isVisible:!isPathwaysWalls, isDisabled:!densityActive,
@@ -14541,9 +14543,9 @@ function buildRiverTabWidgets() {
             onChange:function(i){
                 if(i>=0&&i<LANDSCAPING_DENSITIES.length)setLandscapingDensity(LANDSCAPING_DENSITIES[i]);
             } },
-        { type:"label", name:"riverwalkStraightenLabel", x:16, y:159, width:98, height:14,
+        { type:"label", name:"riverwalkStraightenLabel", x:16, y:175, width:98, height:14,
             text:"Auto-straighten:", isVisible:isRiverwalkSelected, isDisabled:generationInProgress },
-        { type:"dropdown", name:"riverwalkStraightenDropdown", x:116, y:157, width:94, height:15,
+        { type:"dropdown", name:"riverwalkStraightenDropdown", x:116, y:173, width:94, height:15,
             items:["Strong","Medium","Low","Off"],
             selectedIndex:RIVERWALK_STRAIGHTEN_MODES.indexOf(riverwalkStraightenMode),
             isVisible:isRiverwalkSelected, isDisabled:generationInProgress,
@@ -14551,34 +14553,32 @@ function buildRiverTabWidgets() {
             onChange:function(i){
                 if(i>=0&&i<RIVERWALK_STRAIGHTEN_MODES.length)setRiverwalkStraightenMode(RIVERWALK_STRAIGHTEN_MODES[i]);
             } },
-        { type:"label", name:"landscapingTotalLabel", x:214, y:159, width:114, height:14,
-            text:formatEdgeSummary() },
-        { type:"label", name:"riverStyleHintLabel", x:16, y:191, width:308, height:14,
+        { type:"label", name:"riverStyleHintLabel", x:16, y:207, width:308, height:14,
             text:formatRiverStyleHint(), isVisible:!isRiverwalkSelected },
-        { type:"label", name:"canalWallStyleLabel", x:16, y:191, width:32, height:14,
+        { type:"label", name:"canalWallStyleLabel", x:16, y:207, width:32, height:14,
             text:"Wall:", isVisible:isPathwaysWalls, isDisabled:wallState.disabled||generationInProgress },
         Object.assign({
-            type:"button", name:"canalWallStyleButton", x:50, y:179, width:47, height:36,
+            type:"button", name:"canalWallStyleButton", x:50, y:195, width:47, height:36,
             border:true, isVisible:isPathwaysWalls, isDisabled:wallState.disabled||generationInProgress,
             tooltip:wallState.active?("Canal wall: "+wallState.active.name+" (click to change)"):"Click to choose canal wall style",
             onClick:function(){openCanalWallStylePickerV09126();}
         }, (wallState.active&&typeof wallState.active.baseImageId==="number")
             ? { image:wallState.active.baseImageId }
             : { text:wallState.active?wallState.active.name.slice(0,6):"Wall" }),
-        { type:"label", name:"riverwalkPathStyleLabel", x:116, y:191, width:34, height:14,
+        { type:"label", name:"riverwalkPathStyleLabel", x:116, y:207, width:34, height:14,
             text:"Path:", isVisible:isPathwaysWalls, isDisabled:pathDisabled },
         Object.assign({
-            type:"button", name:"riverwalkPathStyleButton", x:152, y:179, width:47, height:36,
+            type:"button", name:"riverwalkPathStyleButton", x:152, y:195, width:47, height:36,
             border:true, isVisible:isPathwaysWalls, isDisabled:pathDisabled,
             tooltip:pathState.active?("Path style: "+pathState.active.name+(landscapingWidth<=0?" (set Edge > 0 to enable)":" (click to change)")):"Click to choose path style",
             onClick:function(){openPathStylePickerV09126();}
         }, (pathState.active&&typeof pathState.active.baseImageId==="number")
             ? { image:pathState.active.baseImageId }
             : { text:pathState.active?pathState.active.name.slice(0,6):"Path" }),
-        { type:"label", name:"riverwalkFenceStyleLabel", x:216, y:191, width:42, height:14,
+        { type:"label", name:"riverwalkFenceStyleLabel", x:216, y:207, width:42, height:14,
             text:"Fence:", isVisible:isPathwaysWalls, isDisabled:fenceDisabled },
         Object.assign({
-            type:"button", name:"riverwalkFenceStyleButton", x:260, y:179, width:47, height:36,
+            type:"button", name:"riverwalkFenceStyleButton", x:260, y:195, width:47, height:36,
             border:true, isVisible:isPathwaysWalls, isDisabled:fenceDisabled,
             tooltip:(fenceState.active&&!fenceState.active.isNone)
                 ? ("Fence style: "+fenceState.active.name+(landscapingWidth<=0?" (set Edge > 0 to enable)":" (click to change)"))
@@ -14587,7 +14587,10 @@ function buildRiverTabWidgets() {
         }, (typeof fencePreviewId==="number")
             ? { image:fencePreviewId }
             : { text:fenceState.active?fenceState.active.name.slice(0,6):"None" }),
-        { type:"checkbox", name:"waterfallChurnOption", x:16, y:223, width:158, height:15,
+
+        // Group 3: Waterfall Settings (dedicated section for waterfall options)
+        { type:"groupbox", x:8, y:245, width:324, height:40, text:"Waterfall Settings" },
+        { type:"checkbox", name:"waterfallChurnOption", x:16, y:262, width:158, height:15,
             text:"Waterfall churn", isChecked:waterfallChurnEnabled,
             tooltip:"Add animated whitewater churn at waterfall drops",
             onChange:function(checked){
@@ -14596,40 +14599,40 @@ function buildRiverTabWidgets() {
                 maybeAutoSaveUserSettings();
                 refreshWindow();
             } },
-        { type:"label", name:"waterfallColourLabel", x:214, y:224, width:92, height:14,
+        { type:"label", name:"waterfallColourLabel", x:214, y:263, width:92, height:14,
             text:"Waterfall color:", isVisible:colorable },
-        { type:"colourpicker", name:"waterfallColourPicker", x:310, y:223, width:14, height:14,
+        { type:"colourpicker", name:"waterfallColourPicker", x:310, y:262, width:14, height:14,
             colour:WATERFALL_WALL_PRIMARY_COLOUR, isVisible:colorable,
             tooltip:"Waterfall color (used by colorable waterfall objects)",
             onChange:function(colour){setWaterfallWallColour(colour);} },
 
-        // Group 3: Build Waterway
-        { type:"groupbox", x:8, y:251, width:324, height:96, text:"Build Waterway" },
-        { type:"button", name:"selectPathButton", x:16, y:267, width:184, height:22,
+        // Group 4: Build Waterway
+        { type:"groupbox", x:8, y:291, width:324, height:94, text:"Build Waterway" },
+        { type:"button", name:"selectPathButton", x:16, y:307, width:184, height:22,
             text:"Select River Path", isPressed:isDrawing, isDisabled:generationInProgress,
             tooltip:"Toggle map drawing tool to drag a river path",
             onClick:toggleDrawingTool },
-        { type:"button", name:"undoButton", x:206, y:267, width:56, height:22,
+        { type:"button", name:"undoButton", x:206, y:307, width:56, height:22,
             text:"Undo", isDisabled:riverPoints.length===0||generationInProgress,
             tooltip:"Remove the last drawn stroke",
             onClick:undoPoint },
-        { type:"button", name:"clearButton", x:268, y:267, width:56, height:22,
+        { type:"button", name:"clearButton", x:268, y:307, width:56, height:22,
             text:"Clear", isDisabled:riverPoints.length===0||generationInProgress,
             tooltip:"Clear the entire selected river path",
             onClick:clearPath },
-        { type:"button", name:"generateButton", x:16, y:295, width:308, height:24,
+        { type:"button", name:"generateButton", x:16, y:335, width:308, height:24,
             text:"Build River", isDisabled:riverPoints.length<2||generationInProgress,
             tooltip:"Build the river terrain, water, banks, and waterfalls",
             onClick:riverBuildWithFeedback },
-        { type:"label", name:"statusLabel", x:16, y:325, width:308, height:14,
+        { type:"label", name:"statusLabel", x:16, y:364, width:308, height:14,
             text:statusText },
 
         // Bottom settings persistence row (River tab only)
-        { type:"checkbox", name:"autoSaveSettingsCheckbox", x:10, y:357, width:200, height:15,
+        { type:"checkbox", name:"autoSaveSettingsCheckbox", x:10, y:394, width:200, height:15,
             text:"Auto-save settings", isChecked:autoSaveSettings,
             tooltip:"Automatically remember your options whenever you change them",
             onChange:function(checked){setAutoSaveSettings(checked);} },
-        { type:"button", name:"saveUserSettingsButton", x:246, y:354, width:86, height:20,
+        { type:"button", name:"saveUserSettingsButton", x:246, y:391, width:86, height:20,
             text:"Save Now",
             isDisabled:autoSaveSettings||generationInProgress||waterfallBuildBusy||waterfallWizardBusy,
             tooltip:"Save current options as your default settings",

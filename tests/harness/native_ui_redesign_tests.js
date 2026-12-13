@@ -237,7 +237,7 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     const win = h.ui.getWindow('river-waterfall-builder');
     assert(win, 'Main window must open');
     assert.equal(win.width, 340);
-    assert.equal(win.height, 384);
+    assert.equal(win.height, 420);
     assert.equal(win.findWidget('riverBankTypeDropdown'), null, 'Redundant Bank dropdown must be removed in unified Style UI');
     assert.deepEqual(Array.from(win.findWidget('landscapingTypeDropdown').items),
         ['Natural (Plain)', 'Forest', 'Rocky Shore', 'Riverwalk', 'Tropical Beach', 'Cliffs']);
@@ -248,7 +248,9 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
 
     // Three flat 1-level groupboxes on River tab (no blank outer wrapper or blank totals box)
     const groups = win.widgets.filter(w => w.type === 'groupbox');
-    assert.deepEqual(groups.map(g => g.text), ['River Dimensions', 'Style & Waterfalls', 'Build Waterway']);
+    assert.deepEqual(groups.map(g => g.text), ['River Dimensions', 'River Style', 'Waterfall Settings', 'Build Waterway']);
+    assert.equal(win.findWidget('totalWidthLabel').y, win.findWidget('landscapingTotalLabel').y,
+        'Footprint and With edge summaries must sit together on the same row in River Dimensions');
     for (let i = 1; i < groups.length; i++) {
         assert(groups[i].y > groups[i - 1].y + groups[i - 1].height, 'Groupboxes must be stacked cleanly without nesting');
     }
