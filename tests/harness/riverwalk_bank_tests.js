@@ -276,4 +276,63 @@ function buildSandbox(W, H, initCell, edgeObjects) {
     assert.equal(h.cells[19 * 60 + 35].slope, 0);
 }
 
-console.log('PASS: Riverwalk Step 1 vertical walls, path straightening, retaining-wall edges, auto-select Pathways & Walls, and stepped waterfall verified');
+// 6. L-turned Riverwalk at bottom of hillside slope (topological/irregular waterfall):
+//    Waterfall must sit at top of slope (0 upstream approach cells) with ZERO exposed water edges.
+{
+    const W = 60, H = 50;
+    const h = buildSandbox(W, H, (x, y) => {
+        if (y <= 20) return { b: 20, s: 0 };
+        if (y === 21) return { b: 18, s: 9 };
+        if (y === 22) return { b: 16, s: 9 };
+        if (y === 23) return { b: 14, s: 9 };
+        return { b: 14, s: 0 };
+    });
+    const pts = [];
+    for (let y = 8; y <= 26; y++) pts.push({ x: 25, y });
+    for (let x = 26; x <= 45; x++) pts.push({ x, y: 26 });
+    h.ctx.riverPoints = pts;
+    h.ctx.riverStrokeStarts = [0];
+    h.ctx.riverWidth = 4;
+    h.ctx.riverDepth = 3;
+    h.ctx.waterLevel = 2;
+    h.ctx.landscapingWidth = 2;
+    h.ctx.generateWater = true;
+    h.ctx.selectBankType('riverwalk');
+    h.ctx.riverBuildWithFeedback();
+
+    assert.equal(h.ctx.riverWaterfallCandidates.length, 1, 'L-turned Riverwalk must detect 1 waterfall candidate');
+    const wfWin = h.getWfWin();
+    assert(wfWin, 'Waterfall Wizard must open');
+    const buildBtn = wfWin.widgets.find(w => w.type === 'button' && w.text === 'Build');
+    assert(buildBtn && !buildBtn.isDisabled, 'Build button must be enabled');
+    buildBtn.onClick();
+    h.ctx.waterfallWizardFinish();
+
+    // All waterfall wall pieces must be placed at the top row of the slope (y=21), NOT pushed downhill
+    assert(h.wallsPlaced.length >= 8, 'Expected stacked waterfall walls across 4-tile-wide face');
+    for (const wp of h.wallsPlaced) {
+        assert.equal(wp.y / 32, 21, `Waterfall wall must sit at top of slope (y=21), not downhill at y=${wp.y / 32}`);
+    }
+    // Zero exposed water edges along the entire slope and flanking walls
+    for (let y = 20; y <= 24; y++) {
+        for (let x = 23; x <= 28; x++) {
+            const c = h.cells[y * W + x];
+            if (c.waterHeight > 0) {
+                for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+                    const n = h.cells[(y + dy) * W + (x + dx)];
+                    if (n.waterHeight === 0) {
+                        assert(n.baseHeight * 8 >= c.waterHeight,
+                            `Exposed water edge at ${x},${y} (water=${c.waterHeight}) next to dry flank ${x + dx},${y + dy} (low=${n.baseHeight * 8})`);
+                    }
+                }
+            }
+        }
+    }
+    // All 6 hillside flank tiles must receive Brick retaining-wall edges
+    for (const y of [21, 22, 23]) {
+        assert.equal(h.cells[y * W + 23].edgeStyle, 2, `West hillside flank 23,${y} must get retaining-wall edge`);
+        assert.equal(h.cells[y * W + 28].edgeStyle, 2, `East hillside flank 28,${y} must get retaining-wall edge`);
+    }
+}
+
+console.log('PASS: Riverwalk Step 1 vertical walls, path straightening, retaining-wall edges, auto-select Pathways & Walls, and stepped/L-turn waterfalls verified');

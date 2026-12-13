@@ -3814,7 +3814,7 @@ function waterfallPlanTopologicalCandidate(candidate){
             routeInfo:{pathLength:shortest,turns:'lower-lake-anchored',directions:4,
                 layers:shortest,first:upper[0],last:lower[0]}};
     }
-    function topologyBankExposureV09042(zone,wetByZone){
+    function topologyBankExposureV09042(zone,wetByZone,useFacingLowCorner){
         var risk=0,edgesFound=0,max=0;
         for(var ei=0;ei<channelCells.length;ei++){
             var pt=channelCells[ei],id=key(pt.x,pt.y),z=wetByZone[zone[id]];
@@ -3823,31 +3823,41 @@ function waterfallPlanTopologicalCandidate(candidate){
                 if(zone[nid]!==undefined)continue;
                 var sf=getSurface(nx,ny);
                 if(!sf)continue;
-                var peak=sf.baseHeight*TERRAIN_BASE_STEP_Z+
-                    ((sf.slope&15)?TERRAIN_BASE_STEP_Z:0)+
-                    ((sf.slope&16)?TERRAIN_BASE_STEP_Z:0);
-                var gap=z-Math.max(sf.waterHeight||0,peak);
+                var edgeZ;
+                if(useFacingLowCorner){
+                    var pair=RWB_EDGE_PAIRS_4[dir];
+                    edgeZ=Math.min(
+                        rwbWJCorner(sf.baseHeight,sf.slope,pair[0][1]),
+                        rwbWJCorner(sf.baseHeight,sf.slope,pair[1][1])
+                    )*TERRAIN_BASE_STEP_Z;
+                }else{
+                    edgeZ=sf.baseHeight*TERRAIN_BASE_STEP_Z+
+                        ((sf.slope&15)?TERRAIN_BASE_STEP_Z:0)+
+                        ((sf.slope&16)?TERRAIN_BASE_STEP_Z:0);
+                }
+                var gap=z-Math.max(sf.waterHeight||0,edgeZ);
                 if(gap>0){risk+=gap*gap;edgesFound++;max=Math.max(max,gap);}
             }
         }
         return {risk:risk,count:edgesFound,max:max};
     }
-    function buildBalancedSingleV09042(){
+    function buildBalancedSingleV09042(allowZeroApproach){
         var allCandidates=[],fromBase=worldZToBaseHeight(upperWet-waterLevel*WATER_SURFACE_STEP_Z);
         var toBase=worldZToBaseHeight(lowerWet-waterLevel*WATER_SURFACE_STEP_Z);
         var farthest=0;
         channelCells.forEach(function(pt){farthest=Math.max(farthest,dU[key(pt.x,pt.y)]);});
-        for(var cutoff=1;cutoff<=farthest;cutoff++){
+        var minCutoff=allowZeroApproach?0:1;
+        for(var cutoff=minCutoff;cutoff<=farthest;cutoff++){
             var zone={},approach=[],lowerCells=[],face=[],runout=[],lowTouch=false,valid=true;
             for(var i=0;i<channelCells.length;i++){
-                var pt=channelCells[i],id=key(pt.x,pt.y),upperSide=dU[id]<=cutoff&&!lowerTouch[id];
+                var pt=channelCells[i],id=key(pt.x,pt.y),upperSide=cutoff>0&&dU[id]<=cutoff&&!lowerTouch[id];
                 var sf=getSurface(pt.x,pt.y),target=upperSide?fromBase:toBase;
-                if(upperTouch[id]&&!upperSide||lowerTouch[id]&&upperSide||!sf||Math.abs(sf.baseHeight-target)>40||
+                if((cutoff>0&&upperTouch[id]&&!upperSide)||lowerTouch[id]&&upperSide||!sf||Math.abs(sf.baseHeight-target)>40||
                    (upperSide&&target>sf.baseHeight+2)){valid=false;break;}
                 zone[id]=upperSide?0:1;
                 if(upperSide)approach.push(pt);else lowerCells.push(pt);
             }
-            if(!valid||!approach.length||!lowerCells.length)continue;
+            if(!valid||(!allowZeroApproach&&!approach.length)||!lowerCells.length)continue;
             var q=[],lowFed={},head=0;
             lowerCells.forEach(function(pt){if(lowerTouch[key(pt.x,pt.y)]){
                 var id=key(pt.x,pt.y);if(!lowFed[id]){lowFed[id]=true;q.push(pt);}
@@ -3875,16 +3885,17 @@ function waterfallPlanTopologicalCandidate(candidate){
                 if(sf&&sf.waterHeight===lowerWet){valid=false;break;}
             }
             if(!valid)continue;
-            var score=topologyBankExposureV09042(zone,[upperWet,lowerWet]);
+            var score=topologyBankExposureV09042(zone,[upperWet,lowerWet],!!allowZeroApproach);
             allCandidates.push({zone:zone,approach:approach,face:face,runout:runout,
                 exposure:score,walls:walls,cutoff:cutoff});
         }
         if(!allCandidates.length)return null;
         allCandidates.sort(function(a,b){return a.exposure.risk-b.exposure.risk ||
             a.exposure.count-b.exposure.count || a.walls-b.walls || a.cutoff-b.cutoff;});
-        var best=allCandidates[0],rows=[{index:0,type:'approach',stageIndex:0,tiles:best.approach,waterZ:upperWet},
-            {index:1,type:'drop',stageIndex:0,tiles:best.face,fromZ:upperWet,toZ:lowerWet}];
-        if(best.runout.length)rows.push({index:2,type:'runout',stageIndex:0,tiles:best.runout,waterZ:lowerWet});
+        var best=allCandidates[0],rows=[];
+        if(best.approach.length)rows.push({index:rows.length,type:'approach',stageIndex:0,tiles:best.approach,waterZ:upperWet});
+        rows.push({index:rows.length,type:'drop',stageIndex:0,tiles:best.face,fromZ:upperWet,toZ:lowerWet});
+        if(best.runout.length)rows.push({index:rows.length,type:'runout',stageIndex:0,tiles:best.runout,waterZ:lowerWet});
         var stages=[{type:'drop',index:1,tiles:best.face,width:best.face.length,
             fromZ:upperWet,toZ:lowerWet,heightLevels:heightLevels}];
         return {routed:true,topology:true,shoreAnchored:true,requireLowerLakeFace:false,
@@ -3901,6 +3912,10 @@ function waterfallPlanTopologicalCandidate(candidate){
     }
     var largeHybridTopoV09042=rwbTC05PartialSessionV09036&&channelCells.length>100&&height>=192;
     if(steps===1){
+        if(typeof selectedBankType!=='undefined'&&selectedBankType==='riverwalk'&&!c.waterJoinShoreline){
+            var rwBalanced=buildBalancedSingleV09042(true);
+            if(rwBalanced)return rwBalanced;
+        }
         if(largeHybridTopoV09042&&!c.waterJoinShoreline){
             var balanced=buildBalancedSingleV09042();
             if(balanced)return balanced;
