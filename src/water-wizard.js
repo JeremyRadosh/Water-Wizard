@@ -1,4 +1,4 @@
-// Water Wizard — experimental v0.9126 (Visual canal wall style swatch button and grid picker when Pathways and Walls is active).
+// Water Wizard — experimental v0.9126 (Visual canal Wall & Path style swatch buttons and grid picker for Pathways and Walls).
 
 var PLUGIN_NAME = "Water Wizard";
 var PLUGIN_VERSION = "0.9126";
@@ -79,6 +79,7 @@ var LANDSCAPING_DENSITIES = ["low", "medium", "high"];
 var LANDSCAPING_DENSITY_TILES_PER_TREE = { low: 15, medium: 10, high: 5 };
 var landscapingDensity = "medium";
 var selectedCanalWallEdgeId = "";
+var selectedRiverwalkPathSurfaceId = "";
 var waterLevel = 1; // Number of water increments above the flat riverbed.
 var generateWater = true;
 var selectedBankType = "gentle_slope";
@@ -105,6 +106,7 @@ function buildUserSettingsPayload(){
         selectedBankType:selectedBankType,landscapingWidth:landscapingWidth,
         landscapingDensity:landscapingDensity,
         canalWallEdgeId:selectedCanalWallEdgeId,
+        riverwalkPathSurfaceId:selectedRiverwalkPathSurfaceId,
         landscapingOptions:JSON.parse(JSON.stringify(landscapingOptions)),
         waterfallChurnEnabled:!!waterfallChurnEnabled,
         waterfallColour:WATERFALL_WALL_PRIMARY_COLOUR,
@@ -176,6 +178,8 @@ function loadUserSettings(){
             landscapingDensity=p.landscapingDensity;
         if(typeof p.canalWallEdgeId==="string")
             selectedCanalWallEdgeId=p.canalWallEdgeId;
+        if(typeof p.riverwalkPathSurfaceId==="string")
+            selectedRiverwalkPathSurfaceId=p.riverwalkPathSurfaceId;
         if(BANK_TYPES.indexOf(p.selectedBankType)>=0)selectedBankType=p.selectedBankType;
         if(p.landscapingOptions&&typeof p.landscapingOptions==="object"){
             for(var k in landscapingOptions)if(Object.prototype.hasOwnProperty.call(landscapingOptions,k)&&
@@ -10823,22 +10827,37 @@ function refreshWindow() {
     if(wallBtn){
         wallBtn.isVisible=isPathwaysWalls;
         wallBtn.isDisabled=wallState.disabled||generationInProgress;
+        // In OpenRCT2, ButtonWidget text and image share a union: NEVER set .text
+        // after .image, or OpenRCT2 switches the button back to text mode and wipes the icon.
         if(activeWall&&typeof activeWall.baseImageId==="number"){
             wallBtn.image=activeWall.baseImageId;
-            wallBtn.text="";
         }else{
-            wallBtn.image=undefined;
             wallBtn.text=activeWall?activeWall.name.slice(0,6):"Wall";
         }
         wallBtn.tooltip=activeWall
             ? ("Canal wall: "+activeWall.name+" (click to change)")
             : "Click to choose canal wall style";
     }
-    var wallNameLabel=win.findWidget("canalWallStyleNameLabel");
-    if(wallNameLabel){
-        wallNameLabel.isVisible=isPathwaysWalls;
-        wallNameLabel.isDisabled=wallState.disabled||generationInProgress;
-        wallNameLabel.text=activeWall?activeWall.name:"(No wall styles loaded)";
+    var pathState=riverGetPathSurfacePickerStateV09126();
+    var activePath=pathState.active;
+    var pathDisabled=pathState.disabled||landscapingWidth<=0||generationInProgress;
+    var pathLabel=win.findWidget("riverwalkPathStyleLabel");
+    if(pathLabel){
+        pathLabel.isVisible=isPathwaysWalls;
+        pathLabel.isDisabled=pathDisabled;
+    }
+    var pathBtn=win.findWidget("riverwalkPathStyleButton");
+    if(pathBtn){
+        pathBtn.isVisible=isPathwaysWalls;
+        pathBtn.isDisabled=pathDisabled;
+        if(activePath&&typeof activePath.baseImageId==="number"){
+            pathBtn.image=activePath.baseImageId;
+        }else{
+            pathBtn.text=activePath?activePath.name.slice(0,6):"Path";
+        }
+        pathBtn.tooltip=activePath
+            ? ("Path style: "+activePath.name+(landscapingWidth<=0?" (set Edge > 0 to enable)":" (click to change)"))
+            : "Click to choose path style";
     }
     if(!isPathwaysWalls)closeVisualObjectPickerV09126();
 
@@ -11040,6 +11059,16 @@ function setCanalWallEdgeByIndex(dropdownIndex) {
     refreshWindow();
 }
 
+function setRiverwalkPathSurfaceByIndex(dropdownIndex) {
+    var surfaces = riverGetAvailablePathSurfacesV09126();
+    if (!surfaces.length || dropdownIndex < 0 || dropdownIndex >= surfaces.length) return;
+    var chosen = surfaces[dropdownIndex];
+    selectedRiverwalkPathSurfaceId = chosen.identifier;
+    log('Path style set to "' + chosen.name + '" (' + chosen.identifier + ').');
+    maybeAutoSaveUserSettings();
+    refreshWindow();
+}
+
 function closeVisualObjectPickerV09126() {
     try {
         var existing = ui.getWindow(VISUAL_PICKER_WINDOW_CLASS);
@@ -11142,6 +11171,27 @@ function openCanalWallStylePickerV09126() {
         cellHeight: 36,
         onSelect: function (item, idx) {
             setCanalWallEdgeByIndex(idx);
+        }
+    });
+}
+
+function openPathStylePickerV09126() {
+    var existing = ui.getWindow(VISUAL_PICKER_WINDOW_CLASS);
+    if (existing && existing.title === "Path Style") {
+        closeVisualObjectPickerV09126();
+        return null;
+    }
+    var state = riverGetPathSurfacePickerStateV09126();
+    if (state.disabled || landscapingWidth <= 0 || !state.surfaces.length) return null;
+    return openVisualObjectPickerV09126({
+        title: "Path Style",
+        items: state.surfaces,
+        selectedIndex: state.selectedIndex,
+        maxCols: 5,
+        cellWidth: 47,
+        cellHeight: 36,
+        onSelect: function (item, idx) {
+            setRiverwalkPathSurfaceByIndex(idx);
         }
     });
 }
@@ -13342,6 +13392,81 @@ function riverGetCanalWallDropdownStateV09126() {
     return { items: items, selectedIndex: selectedIdx, edges: edges, active: edges[selectedIdx], disabled: false };
 }
 
+function riverGetPathSurfacePickerStateV09126() {
+    var surfaces = riverGetAvailablePathSurfacesV09126();
+    if (!surfaces.length) {
+        return { items: ['(No paths loaded)'], selectedIndex: 0, surfaces: [], active: null, disabled: true };
+    }
+    var active = riverResolvePathSurfaceV09126();
+    var selectedIdx = 0;
+    if (active) {
+        for (var i = 0; i < surfaces.length; i++) {
+            if (surfaces[i].index === active.index && surfaces[i].identifier === active.identifier) {
+                selectedIdx = i;
+                break;
+            }
+        }
+    }
+    var items = [];
+    for (var j = 0; j < surfaces.length; j++) items.push(surfaces[j].name);
+    return { items: items, selectedIndex: selectedIdx, surfaces: surfaces, active: surfaces[selectedIdx], disabled: false };
+}
+
+function riverGetAvailablePathSurfacesV09126() {
+    if (typeof objectManager === 'undefined' || !objectManager ||
+        typeof objectManager.getAllObjects !== 'function') return [];
+    var all;
+    try { all = objectManager.getAllObjects('footpath_surface') || []; }
+    catch (e) { return []; }
+    var list = [];
+    for (var i = 0; i < all.length; i++) {
+        var o = all[i];
+        if (!o) continue;
+        // FootpathSurfaceObject flag bit 0 (1) marks queue-line paths; exclude queues and invisible paths.
+        if (typeof o.flags === 'number' && (o.flags & 1) !== 0) continue;
+        var id = String(o.identifier || '');
+        var idLower = id.toLowerCase();
+        var rawName = String(o.name || '').trim();
+        var nameLower = rawName.toLowerCase();
+        if (/queue|invisible/.test(idLower) || /\b(queue|invisible)\b/.test(nameLower)) continue;
+        var displayName = rawName;
+        if (!displayName) {
+            var tail = id.split('.').pop() || ('Path ' + i);
+            displayName = tail.replace(/_/g, ' ').replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+        }
+        list.push({
+            index: typeof o.index === 'number' ? o.index : i,
+            identifier: id,
+            name: displayName,
+            baseImageId: typeof o.baseImageId === 'number' ? o.baseImageId : null
+        });
+    }
+    return list;
+}
+
+function riverResolvePathSurfaceV09126() {
+    var available = riverGetAvailablePathSurfacesV09126();
+    if (!available.length) return null;
+    if (selectedRiverwalkPathSurfaceId) {
+        var target = String(selectedRiverwalkPathSurfaceId).toLowerCase();
+        for (var i = 0; i < available.length; i++) {
+            if (available[i].identifier.toLowerCase() === target) return available[i];
+        }
+    }
+    var tier1 = null, tier2 = null;
+    for (var j = 0; j < available.length; j++) {
+        var s = available[j];
+        var idL = s.identifier.toLowerCase(), nmL = s.name.toLowerCase();
+        if (/tiles_grey|tiles_brown|crazy_paving|cobble|brick|stone|paving|paver|slate/.test(idL) ||
+            /\b(tile|tiles|paving|cobble|brick|stone|slate)\b/.test(nmL)) {
+            if (!tier1) tier1 = s;
+        } else if (/tarmac|road/.test(idL) || /\b(tarmac|road)\b/.test(nmL)) {
+            if (!tier2) tier2 = s;
+        }
+    }
+    return tier1 || tier2 || available[0];
+}
+
 function riverPaintRiverwalkEdgesV09125(bedTiles) {
     if (!bedTiles || !bedTiles.length) return { painted: 0, edge: null };
     var edgeObj = riverResolveCanalWallEdgeV09126();
@@ -13721,6 +13846,8 @@ function buildRiverTabWidgets() {
     var isPathwaysWalls = !!landscapingOptions.pathwaysWalls;
     var densityActive = landscapingActive && landscapingWidth > 0 && !isPathwaysWalls;
     var wallState = riverGetCanalWallDropdownStateV09126();
+    var pathState = riverGetPathSurfacePickerStateV09126();
+    var pathDisabled = pathState.disabled || landscapingWidth <= 0 || generationInProgress;
     return [
         // Group 1: River Dimensions (flat single-level layout)
         { type:"groupbox", x:8, y:49, width:324, height:84, text:"River Dimensions" },
@@ -13778,19 +13905,26 @@ function buildRiverTabWidgets() {
             onChange:function(i){
                 if(i>=0&&i<LANDSCAPING_DENSITIES.length)setLandscapingDensity(LANDSCAPING_DENSITIES[i]);
             } },
-        { type:"label", name:"canalWallStyleLabel", x:16, y:187, width:62, height:14,
-            text:"Wall style:", isVisible:isPathwaysWalls, isDisabled:wallState.disabled||generationInProgress },
+        { type:"label", name:"canalWallStyleLabel", x:16, y:187, width:32, height:14,
+            text:"Wall:", isVisible:isPathwaysWalls, isDisabled:wallState.disabled||generationInProgress },
         Object.assign({
-            type:"button", name:"canalWallStyleButton", x:82, y:175, width:47, height:36,
+            type:"button", name:"canalWallStyleButton", x:50, y:175, width:47, height:36,
             border:true, isVisible:isPathwaysWalls, isDisabled:wallState.disabled||generationInProgress,
             tooltip:wallState.active?("Canal wall: "+wallState.active.name+" (click to change)"):"Click to choose canal wall style",
             onClick:function(){openCanalWallStylePickerV09126();}
         }, (wallState.active&&typeof wallState.active.baseImageId==="number")
             ? { image:wallState.active.baseImageId }
             : { text:wallState.active?wallState.active.name.slice(0,6):"Wall" }),
-        { type:"label", name:"canalWallStyleNameLabel", x:137, y:187, width:187, height:14,
-            text:wallState.active?wallState.active.name:"(No wall styles loaded)",
-            isVisible:isPathwaysWalls, isDisabled:wallState.disabled||generationInProgress },
+        { type:"label", name:"riverwalkPathStyleLabel", x:111, y:187, width:34, height:14,
+            text:"Path:", isVisible:isPathwaysWalls, isDisabled:pathDisabled },
+        Object.assign({
+            type:"button", name:"riverwalkPathStyleButton", x:147, y:175, width:47, height:36,
+            border:true, isVisible:isPathwaysWalls, isDisabled:pathDisabled,
+            tooltip:pathState.active?("Path style: "+pathState.active.name+(landscapingWidth<=0?" (set Edge > 0 to enable)":" (click to change)")):"Click to choose path style",
+            onClick:function(){openPathStylePickerV09126();}
+        }, (pathState.active&&typeof pathState.active.baseImageId==="number")
+            ? { image:pathState.active.baseImageId }
+            : { text:pathState.active?pathState.active.name.slice(0,6):"Path" }),
         { type:"checkbox", name:"waterfallChurnOption", x:16, y:219, width:158, height:15,
             text:"Waterfall churn", isChecked:waterfallChurnEnabled,
             tooltip:"Add animated whitewater churn at waterfall drops",
