@@ -237,7 +237,7 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     const win = h.ui.getWindow('river-waterfall-builder');
     assert(win, 'Main window must open');
     assert.equal(win.width, 340);
-    assert.equal(win.height, 386);
+    assert.equal(win.height, 406);
     assert.equal(win.tabs.length, 2);
     assert.equal(win.tabs[0].image, 'water');
     assert.deepEqual(JSON.parse(JSON.stringify(win.tabs[1].image)), { frameBase: 5367, frameCount: 8, frameDuration: 4 });
@@ -414,9 +414,19 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(win.findWidget('riverwalkPathStyleButton').isVisible, false);
     assert.equal(win.findWidget('riverwalkFenceStyleLabel').isVisible, false);
     assert.equal(win.findWidget('riverwalkFenceStyleButton').isVisible, false);
+    assert.equal(win.findWidget('riverwalkStraightenLabel').isVisible, false, 'Auto-straighten must hide when Bank != Riverwalk');
+    assert.equal(win.findWidget('riverwalkStraightenDropdown').isVisible, false, 'Auto-straighten dropdown must hide when Bank != Riverwalk');
 
-    // Switch Bank to Riverwalk -> auto-selects Pathways and Walls -> Density hides, Wall, Path & Fence swatches show
+    // Switch Bank to Riverwalk -> auto-selects Pathways and Walls -> Auto-straighten appears, Density hides, Wall/Path/Fence show
     win.findWidget('riverBankTypeDropdown').onChange(1); // Riverwalk
+    assert.equal(win.findWidget('riverwalkStraightenLabel').isVisible, true, 'Auto-straighten label must appear for Riverwalk');
+    const straightenDd = win.findWidget('riverwalkStraightenDropdown');
+    assert.equal(straightenDd.isVisible, true, 'Auto-straighten dropdown must appear for Riverwalk');
+    assert.deepEqual(Array.from(straightenDd.items), ['Strong', 'Medium', 'Low', 'Off']);
+    assert.equal(straightenDd.selectedIndex, 1, 'Default Auto-straighten must be Medium (index 1)');
+    straightenDd.onChange(2); // Low
+    assert.equal(win.findWidget('riverwalkStraightenDropdown').selectedIndex, 2);
+    assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].riverwalkStraightenMode, 'low');
     assert.equal(win.findWidget('landscapingTypeDropdown').selectedIndex, 3, 'Riverwalk must auto-select Pathways and Walls');
     assert.equal(win.findWidget('landscapingDensityLabel').isVisible, false, 'Density label must hide for Pathways and Walls');
     assert.equal(win.findWidget('landscapingDensityDropdown').isVisible, false, 'Density dropdown must hide for Pathways and Walls');
@@ -539,6 +549,8 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(winReload.findWidget('canalWallStyleButton').image, 40004, 'Persisted Stone (Grey) wall sprite must reload');
     assert.equal(winReload.findWidget('riverwalkPathStyleButton').image, 50003, 'Persisted Dirt path sprite must reload');
     assert.equal(winReload.findWidget('riverwalkFenceStyleButton').tooltip, 'Fence style: Wooden Post Fence (click to change)');
+    assert.equal(winReload.findWidget('riverwalkStraightenDropdown').isVisible, true);
+    assert.equal(winReload.findWidget('riverwalkStraightenDropdown').selectedIndex, 2, 'Persisted Auto-straighten Low must reload');
     assert.equal(winReload.findWidget('landscapingDensityDropdown').isVisible, false);
 
     // Switching Fence back to "None" cleanly restores the "None" preview image and clears persisted fence ID
@@ -559,6 +571,11 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(winReload.findWidget('riverwalkFenceStyleButton').isVisible, false);
     assert.equal(winReload.findWidget('landscapingDensityLabel').isVisible, true);
     assert.equal(winReload.findWidget('landscapingDensityDropdown').isVisible, true);
+
+    // Switching Bank away from Riverwalk hides Auto-straighten again
+    winReload.findWidget('riverBankTypeDropdown').onChange(0); // Gentle Slope
+    assert.equal(winReload.findWidget('riverwalkStraightenLabel').isVisible, false);
+    assert.equal(winReload.findWidget('riverwalkStraightenDropdown').isVisible, false);
 
     // Map change frees cached imageManager preview allocations
     assert(hReload.allocatedImages.size > 0);
