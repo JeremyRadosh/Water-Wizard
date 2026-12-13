@@ -4993,45 +4993,102 @@ function waterfallApplyNaturalizeV09136(candidate, plan, setting) {
             }
             if (eligibleTwo.length) {
                 var pickIdx = eligibleTwo[Math.floor(nextRand() * eligibleTwo.length)];
-                var nonZero = validDeltas[pickIdx].filter(function (v) { return v !== 0; });
-                chosen[pickIdx] = nonZero[Math.floor(nextRand() * nonZero.length)];
+                var twoOpts = validDeltas[pickIdx].filter(function (v) {
+                    return v !== 0 && (maxShift === 1 ? Math.abs(v) === 1 : true);
+                });
+                // Prefer subtle 1-tile shifts even on High (70% +/-1, 30% +/-2 when both exist).
+                var twoOnes = twoOpts.filter(function (v) { return Math.abs(v) === 1; });
+                var twoTwos = twoOpts.filter(function (v) { return Math.abs(v) === 2; });
+                if (twoOnes.length && twoTwos.length) {
+                    var pool2 = nextRand() < 0.7 ? twoOnes : twoTwos;
+                    chosen[pickIdx] = pool2[Math.floor(nextRand() * pool2.length)];
+                } else if (twoOpts.length) {
+                    chosen[pickIdx] = twoOpts[Math.floor(nextRand() * twoOpts.length)];
+                }
             }
         } else if (W >= 3) {
-            var maxStepJump = maxShift;
+            // Place sparse, organic features on top of the straight baseline (0) instead of
+            // offsetting every column independently, so both Low and High stay restrained.
+            var interiorCount = W - 2;
+            var featureBudget = maxShift === 1
+                ? Math.max(1, Math.floor(interiorCount / 4))
+                : Math.max(1, Math.floor(interiorCount / 3));
+            var maxMoved = maxShift === 1
+                ? Math.max(1, Math.floor(interiorCount * 0.25))
+                : Math.max(1, Math.floor(interiorCount * 0.40));
+            var movedCount = 0;
+            var placedFeatures = 0;
+
+            // Collect interior indices in shuffled order so features distribute organically.
+            var candidates = [];
             for (ci = 1; ci < W - 1; ci++) {
-                var prevD = chosen[ci - 1];
-                var opts = validDeltas[ci].filter(function (v) {
-                    if (Math.abs(v - prevD) > maxStepJump) return false;
-                    if (ci === W - 2 && Math.abs(v) > maxStepJump) return false;
-                    return true;
-                });
-                if (!opts.length) opts = validDeltas[ci];
-                chosen[ci] = opts[Math.floor(nextRand() * opts.length)];
+                if (validDeltas[ci].length > 1) candidates.push(ci);
             }
-            var movedHere = 0, hasTwo = false;
-            for (ci = 1; ci < W - 1; ci++) {
-                if (chosen[ci] !== 0) movedHere++;
-                if (Math.abs(chosen[ci]) >= 2) hasTwo = true;
+            for (ci = candidates.length - 1; ci > 0; ci--) {
+                var sw = Math.floor(nextRand() * (ci + 1));
+                var tmp = candidates[ci]; candidates[ci] = candidates[sw]; candidates[sw] = tmp;
             }
-            // Ensure visible naturalization when room exists rather than randomly rolling all zeros.
-            if (movedHere === 0) {
-                var movable = [];
-                for (ci = 1; ci < W - 1; ci++) if (validDeltas[ci].length > 1) movable.push(ci);
-                if (movable.length) {
-                    var mci = movable[Math.floor(nextRand() * movable.length)];
-                    var nz = validDeltas[mci].filter(function (v) { return v !== 0; });
-                    chosen[mci] = nz[Math.floor(nextRand() * nz.length)];
+
+            // Primary pass: place up to featureBudget well-spaced features (separated by baseline 0).
+            for (var fi = 0; fi < candidates.length && placedFeatures < featureBudget && movedCount < maxMoved; fi++) {
+                var idx = candidates[fi];
+                if (chosen[idx] !== 0) continue;
+                // Keep features separated by at least 1 unshifted tile so they don't merge into sawtooth noise.
+                if ((idx > 1 && chosen[idx - 1] !== 0) || (idx < W - 2 && chosen[idx + 1] !== 0)) continue;
+                var avail = validDeltas[idx].filter(function (v) { return v !== 0; });
+                if (!avail.length) continue;
+
+                var pickVal;
+                if (maxShift >= 2 && placedFeatures === 0) {
+                    // First High feature prefers +/-2 when room allows, else +/-1.
+                    var availTwos = avail.filter(function (v) { return Math.abs(v) === 2; });
+                    var srcPool = availTwos.length ? availTwos : avail;
+                    pickVal = srcPool[Math.floor(nextRand() * srcPool.length)];
+                } else {
+                    // Low features and secondary High features prefer subtle +/-1.
+                    var availOnes = avail.filter(function (v) { return Math.abs(v) === 1; });
+                    var srcPool2 = availOnes.length ? availOnes : avail;
+                    pickVal = srcPool2[Math.floor(nextRand() * srcPool2.length)];
+                }
+                chosen[idx] = pickVal;
+                movedCount++;
+                placedFeatures++;
+
+                // On High +/-2 peaks (or wide Low features), optionally add ONE gentle +/-1 shoulder
+                // on one side to form a natural tapered ledge/cove rather than a skinny needle.
+                var stepDir = pickVal > 0 ? 1 : -1;
+                var wantShoulder = (Math.abs(pickVal) === 2 && interiorCount >= 3 && movedCount < maxMoved) ||
+                    (maxShift === 1 && interiorCount >= 5 && movedCount < maxMoved && nextRand() < 0.35);
+                if (wantShoulder) {
+                    var shoulderSides = nextRand() < 0.5 ? [idx - 1, idx + 1] : [idx + 1, idx - 1];
+                    for (var sh = 0; sh < shoulderSides.length; sh++) {
+                        var sIdx = shoulderSides[sh];
+                        if (sIdx < 1 || sIdx >= W - 1 || chosen[sIdx] !== 0) continue;
+                        var farIdx = sIdx + (sIdx < idx ? -1 : 1);
+                        if (farIdx >= 1 && farIdx < W - 1 && chosen[farIdx] !== 0 &&
+                            ((chosen[farIdx] > 0) !== (stepDir > 0))) continue;
+                        if (validDeltas[sIdx].indexOf(stepDir) >= 0) {
+                            chosen[sIdx] = stepDir;
+                            movedCount++;
+                            break;
+                        }
+                    }
                 }
             }
-            if (maxShift >= 2 && !hasTwo) {
-                var twoEligible = [];
-                for (ci = 1; ci < W - 1; ci++) {
-                    if (validDeltas[ci].indexOf(2) >= 0 || validDeltas[ci].indexOf(-2) >= 0) twoEligible.push(ci);
-                }
-                if (twoEligible.length) {
-                    var tci = twoEligible[Math.floor(nextRand() * twoEligible.length)];
-                    var twos = validDeltas[tci].filter(function (v) { return Math.abs(v) === 2; });
-                    chosen[tci] = twos[Math.floor(nextRand() * twos.length)];
+
+            // On High, if our first candidate couldn't take +/-2, see if another eligible column can.
+            if (maxShift >= 2) {
+                var hasTwo = false;
+                for (ci = 1; ci < W - 1; ci++) if (Math.abs(chosen[ci]) === 2) hasTwo = true;
+                if (!hasTwo) {
+                    for (ci = 0; ci < candidates.length; ci++) {
+                        var tIdx = candidates[ci];
+                        var twos = validDeltas[tIdx].filter(function (v) { return Math.abs(v) === 2; });
+                        if (twos.length) {
+                            chosen[tIdx] = twos[Math.floor(nextRand() * twos.length)];
+                            break;
+                        }
+                    }
                 }
             }
         }

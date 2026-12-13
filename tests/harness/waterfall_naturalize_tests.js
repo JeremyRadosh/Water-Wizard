@@ -200,7 +200,7 @@ function buildRiverWithHill(W, H, hillFn, opts) {
         if (diff > 0) lowMoved++;
         assert(diff <= 1, `Low must never shift a column by more than 1 tile (y=${y}, diff=${diff})`);
     }
-    assert(lowMoved >= 1, 'Low must move at least one interior column when room exists');
+    assert(lowMoved >= 1 && lowMoved <= 2, `Low on 5-wide waterfall must stay restrained (1-2 moved tiles, got ${lowMoved})`);
     assert(planLow.dropTiles.some(t => t.edges.includes(1) || t.edges.includes(3)),
         'Naturalized drop must include perpendicular 90-degree side-drop wall edges');
 
@@ -224,13 +224,15 @@ function buildRiverWithHill(W, H, hillFn, opts) {
     }
     assert.equal(highByY.get(minY), baseDropX, 'High: north outer end must stay anchored');
     assert.equal(highByY.get(maxY), baseDropX, 'High: south outer end must stay anchored');
-    let highMaxAbs = 0;
+    let highMaxAbs = 0, highMoved = 0;
     for (const [, x] of highByY.entries()) {
         const diff = Math.abs(x - baseDropX);
         if (diff > highMaxAbs) highMaxAbs = diff;
+        if (diff > 0) highMoved++;
         assert(diff <= 2, `High must never shift a column by more than 2 tiles (diff=${diff})`);
     }
     assert.equal(highMaxAbs, 2, 'High should use a 2-tile offset when hillside room allows');
+    assert(highMoved >= 1 && highMoved <= 2, `High on 5-wide waterfall must stay restrained (1-2 moved tiles, got ${highMoved})`);
     hHigh.getWfWin().widgets.find(w => w.type === 'button' && w.text === 'Build').onClick();
     assert.equal(JSON.parse(JSON.stringify(hHigh.ctx.waterfallWizardSelections))[0].state, 'built', 'High naturalized waterfall must build cleanly');
 }
