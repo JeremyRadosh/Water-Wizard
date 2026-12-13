@@ -183,18 +183,26 @@ function buildSandbox(W, H, initCell, edgeObjects) {
     assert.equal(h.ctx.getCalculatedTotalWidth(), 8);
 }
 
-// 2. Auto-straighten levels: Strong, Medium, Low, and Off produce distinct progressive behavior
+// 2. Auto-straighten levels: Strong, Medium, Low, and Off produce a clean geometric progression
 {
     const h = buildSandbox(50, 40, () => ({ b: 14 }));
     const wobblyH = [];
     for (let x = 10; x <= 30; x++) wobblyH.push({ x, y: 20 + (x % 5 === 0 ? 1 : 0) });
-    for (const mode of ['strong', 'medium']) {
+    for (const mode of ['strong', 'medium', 'low']) {
         const straightH = JSON.parse(JSON.stringify(h.ctx.riverStraightenRiverwalkStrokeV09125(wobblyH, mode)));
         assert.equal(straightH.length, 2, `${mode}: wobbly 1-tile horizontal drag must straighten to a single 2-vertex segment`);
         assert.equal(straightH[0].y, straightH[1].y, `${mode}: straightened horizontal segment must share exact Y`);
     }
-    const lowWobblyH = JSON.parse(JSON.stringify(h.ctx.riverStraightenRiverwalkStrokeV09125(wobblyH, 'low')));
-    assert(lowWobblyH.length > 2, 'Low mode must preserve 1-tile intentional jogs instead of flattening them');
+
+    // 2-tile bend on a short 8-tile run: Strong & Medium snap straight, Low preserves the 2-tile jog
+    const jog2 = [];
+    for (let x = 10; x <= 18; x++) jog2.push({ x, y: x >= 15 ? 22 : 20 });
+    const strongJog = JSON.parse(JSON.stringify(h.ctx.riverStraightenRiverwalkStrokeV09125(jog2, 'strong')));
+    const medJog = JSON.parse(JSON.stringify(h.ctx.riverStraightenRiverwalkStrokeV09125(jog2, 'medium')));
+    const lowJog = JSON.parse(JSON.stringify(h.ctx.riverStraightenRiverwalkStrokeV09125(jog2, 'low')));
+    assert.equal(strongJog.length, 2, 'Strong must snap 2-tile drift straight on 8-tile run');
+    assert.equal(medJog.length, 2, 'Medium must snap 2-tile drift straight on 8-tile run');
+    assert(lowJog.length > 2, 'Low must preserve a 2-tile jog instead of snapping it flat');
 
     const wobblyV = [];
     for (let y = 8; y <= 28; y++) wobblyV.push({ x: 20 + (y % 4 === 0 ? -1 : 0), y });
@@ -202,8 +210,8 @@ function buildSandbox(W, H, initCell, edgeObjects) {
     assert.equal(straightV.length, 2, 'Strong: wobbly vertical drag must straighten to a single 2-vertex vertical segment');
     assert.equal(straightV[0].x, straightV[1].x, 'Strong: straightened vertical segment must share exact X');
 
-    // Diagonal drag (12x12): Strong -> single 90-deg elbow (3 verts), Medium -> medium staircase,
-    // Low -> tight staircase, Off -> raw unstraightened freehand tiles.
+    // Diagonal drag (12x12): Strong -> 1 elbow (3 verts, dev ~8.5), Medium -> 2 steps (5 verts, dev ~4.2),
+    // Low -> 4 steps (9 verts, dev ~2.1), Off -> raw unstraightened freehand tiles.
     const diag = [];
     for (let i = 0; i <= 12; i++) diag.push({ x: 10 + i, y: 10 + i });
     const strongDiag = JSON.parse(JSON.stringify(h.ctx.riverStraightenRiverwalkStrokeV09125(diag, 'strong')));
@@ -212,14 +220,16 @@ function buildSandbox(W, H, initCell, edgeObjects) {
     const offDiag = JSON.parse(JSON.stringify(h.ctx.riverStraightenRiverwalkStrokeV09125(diag, 'off')));
 
     assert.equal(strongDiag.length, 3, 'Strong: diagonal drag must snap to a crisp 90-degree 3-vertex elbow');
-    assert(medDiag.length > strongDiag.length && medDiag.length < lowDiag.length,
-        `Medium (${medDiag.length} verts) must subdivide more than Strong (${strongDiag.length}) and less than Low (${lowDiag.length})`);
+    assert.equal(medDiag.length, 5, 'Medium: 12x12 diagonal must sit halfway between Strong and Low (2 steps = 5 verts)');
+    assert.equal(lowDiag.length, 9, 'Low: 12x12 diagonal must match former Medium step granularity (4 steps = 9 verts)');
     assert.equal(offDiag.length, diag.length, 'Off: must return raw deduplicated stroke without straightening');
 
     const maxDiagDeviation = (verts) => Math.max(...verts.map(p => Math.abs((p.x - 10) - (p.y - 10)) / Math.SQRT2));
     assert(maxDiagDeviation(strongDiag) > 8, 'Strong elbow should deviate ~8.5 tiles on 12x12 diagonal');
-    assert(maxDiagDeviation(medDiag) <= 2.6, `Medium staircase must hug diagonal within 2.6 tiles (got ${maxDiagDeviation(medDiag).toFixed(2)})`);
-    assert(maxDiagDeviation(lowDiag) <= 1.5, `Low staircase must hug diagonal within 1.5 tiles (got ${maxDiagDeviation(lowDiag).toFixed(2)})`);
+    assert(maxDiagDeviation(medDiag) > 3.5 && maxDiagDeviation(medDiag) <= 5.0,
+        `Medium must halve Strong deviation (~4.2 tiles, got ${maxDiagDeviation(medDiag).toFixed(2)})`);
+    assert(maxDiagDeviation(lowDiag) <= 2.6,
+        `Low must hug diagonal within ~2.5 tiles (got ${maxDiagDeviation(lowDiag).toFixed(2)})`);
 
     for (const poly of [strongDiag, medDiag, lowDiag]) {
         for (let i = 0; i < poly.length - 1; i++) {

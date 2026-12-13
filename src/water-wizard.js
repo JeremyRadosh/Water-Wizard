@@ -11840,14 +11840,14 @@ function riverStraightenRiverwalkStrokeV09125(points, modeOverride) {
     }
     if (dedup.length < 2 || mode === 'off') return dedup;
 
-    // Mode parameters:
+    // Mode parameters (geometric progression from bold formal canals to light jitter cleanup):
     // - strong: formal straight canals & single 90-degree rectilinear elbows (original v0.9125 behavior).
-    // - medium: smooths 1-tile hand jitter while preserving gentle curves via medium staircase steps.
-    // - low:    tightly hugs the user's drawn stroke (~1 tile tolerance) with minimal jitter cleanup.
-    var eps = mode === 'strong' ? 1.6 : (mode === 'medium' ? 1.05 : 0.45);
-    var snapMaxOffset = mode === 'strong' ? 2 : (mode === 'medium' ? 1 : 0);
-    var snapMinRatio = mode === 'strong' ? 3 : 5;
-    var maxElbowDev = mode === 'strong' ? Infinity : (mode === 'medium' ? 2.5 : 1.1);
+    // - medium: balanced halfway step — long straight legs (~6-7 tiles on diagonals, max deviation ~5 tiles).
+    // - low:    light straightening — cleans 1-tile jitter, hugs curves with shorter steps (max deviation ~2.5 tiles).
+    var eps = mode === 'strong' ? 1.6 : (mode === 'medium' ? 1.35 : 1.05);
+    var snapMaxOffset = mode === 'strong' ? 2 : (mode === 'medium' ? 2 : 1);
+    var snapMinRatio = mode === 'strong' ? 3 : (mode === 'medium' ? 4 : 5);
+    var maxElbowDev = mode === 'strong' ? Infinity : (mode === 'medium' ? 5.0 : 2.5);
 
     var keep = {};
     keep[0] = true;
