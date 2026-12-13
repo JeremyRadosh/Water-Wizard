@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9124 (Fix hybrid exit-from-water join failing on curved or short exit stretches).
+// Water Wizard — experimental v0.9136 (Waterfall Settings Naturalize option: Off / Low / High).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9124";
+var PLUGIN_VERSION = "0.9136";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // OpenRCT2 colour index for recolorable waterfall walls (7 = Light blue).
 var WATERFALL_WALL_DEFAULT_COLOUR = 7;
@@ -12,8 +12,9 @@ var waterfallBuildBusy = false;
 var WINDOW_CLASS = "river-waterfall-builder";
 var TOOL_ID = "river-waterfall-builder-draw";
 var MAIN_WINDOW_WIDTH = 340;
-var MAIN_WINDOW_RIVER_HEIGHT = 366;
+var MAIN_WINDOW_RIVER_HEIGHT = 442;
 var MAIN_WINDOW_INFO_HEIGHT = 293;
+var VISUAL_PICKER_WINDOW_CLASS = "rwb-visual-object-picker";
 var activeTab = "river";
 var lastWindowPosition = null;
 var TILE_SIZE = 32;
@@ -66,6 +67,7 @@ var riverHighlightKeySet = {};
 var riverHighlightCachedStrokes = 0;
 var riverHighlightWidthSignature = "";
 var riverPreviewDismissedAfterBuild = false;
+var riverLastBuiltFixtureV09134 = null;
 var riverAnalysisReady = false;
 var riverAnalysisFlat = false;
 var riverAnalysisSignature = "";
@@ -77,10 +79,23 @@ var LANDSCAPING_WIDTHS = [0,1,2,3,4,5,6,7,8,9,10,12,16,20];
 var LANDSCAPING_DENSITIES = ["low", "medium", "high"];
 var LANDSCAPING_DENSITY_TILES_PER_TREE = { low: 15, medium: 10, high: 5 };
 var landscapingDensity = "medium";
+var selectedCanalWallEdgeId = "";
+var selectedRiverwalkPathSurfaceId = "";
+var selectedRiverwalkFenceId = "";
+var RIVERWALK_FENCE_DEFAULT_PRIMARY = 24;   // Dark Brown
+var RIVERWALK_FENCE_DEFAULT_SECONDARY = 2;  // White
+var RIVERWALK_FENCE_DEFAULT_TERTIARY = 0;   // Black
+var riverwalkFencePrimaryColour = RIVERWALK_FENCE_DEFAULT_PRIMARY;
+var riverwalkFenceSecondaryColour = RIVERWALK_FENCE_DEFAULT_SECONDARY;
+var riverwalkFenceTertiaryColour = RIVERWALK_FENCE_DEFAULT_TERTIARY;
 var waterLevel = 1; // Number of water increments above the flat riverbed.
 var generateWater = true;
 var selectedBankType = "gentle_slope";
 var BANK_TYPES = ["gentle_slope", "riverwalk", "cliffs", "beach"];
+var RIVERWALK_STRAIGHTEN_MODES = ["strong", "medium", "low", "off"];
+var riverwalkStraightenMode = "medium";
+var WATERFALL_NATURALIZE_MODES = ["off", "low", "high"];
+var waterfallNaturalizeMode = "off";
 var landscapingOptions = {
     lushVegetation: false,
     rockyShore: false,
@@ -101,9 +116,17 @@ function buildUserSettingsPayload(){
     return {format:1,riverWidth:riverWidth,riverDepth:riverDepth,
         waterLevel:waterLevel,generateWater:true,
         selectedBankType:selectedBankType,landscapingWidth:landscapingWidth,
+        riverwalkStraightenMode:riverwalkStraightenMode,
         landscapingDensity:landscapingDensity,
+        canalWallEdgeId:selectedCanalWallEdgeId,
+        riverwalkPathSurfaceId:selectedRiverwalkPathSurfaceId,
+        riverwalkFenceId:selectedRiverwalkFenceId,
+        riverwalkFencePrimaryColour:riverwalkFencePrimaryColour,
+        riverwalkFenceSecondaryColour:riverwalkFenceSecondaryColour,
+        riverwalkFenceTertiaryColour:riverwalkFenceTertiaryColour,
         landscapingOptions:JSON.parse(JSON.stringify(landscapingOptions)),
         waterfallChurnEnabled:!!waterfallChurnEnabled,
+        waterfallNaturalizeMode:waterfallNaturalizeMode,
         waterfallColour:WATERFALL_WALL_PRIMARY_COLOUR,
         autoSaveSettings:!!autoSaveSettings};
 }
@@ -158,6 +181,16 @@ function setWaterfallWallColour(colour){
     maybeAutoSaveUserSettings();
     refreshWindow();
 }
+function setRiverwalkFenceColour(slot, colour){
+    if(!isValidWaterfallColour(colour))return;
+    if(slot===1)riverwalkFencePrimaryColour=colour;
+    else if(slot===2)riverwalkFenceSecondaryColour=colour;
+    else if(slot===3)riverwalkFenceTertiaryColour=colour;
+    else return;
+    log("Fence colour slot "+slot+" set to palette index "+colour+".");
+    maybeAutoSaveUserSettings();
+    refreshWindow();
+}
 function loadUserSettings(){
     try{
         var p=context.sharedStorage.get(USER_SETTINGS_KEY);
@@ -171,7 +204,21 @@ function loadUserSettings(){
             landscapingWidth=p.landscapingWidth;
         if(LANDSCAPING_DENSITIES.indexOf(p.landscapingDensity)>=0)
             landscapingDensity=p.landscapingDensity;
+        if(typeof p.canalWallEdgeId==="string")
+            selectedCanalWallEdgeId=p.canalWallEdgeId;
+        if(typeof p.riverwalkPathSurfaceId==="string")
+            selectedRiverwalkPathSurfaceId=p.riverwalkPathSurfaceId;
+        if(typeof p.riverwalkFenceId==="string")
+            selectedRiverwalkFenceId=p.riverwalkFenceId;
+        if(isValidWaterfallColour(p.riverwalkFencePrimaryColour))
+            riverwalkFencePrimaryColour=p.riverwalkFencePrimaryColour;
+        if(isValidWaterfallColour(p.riverwalkFenceSecondaryColour))
+            riverwalkFenceSecondaryColour=p.riverwalkFenceSecondaryColour;
+        if(isValidWaterfallColour(p.riverwalkFenceTertiaryColour))
+            riverwalkFenceTertiaryColour=p.riverwalkFenceTertiaryColour;
         if(BANK_TYPES.indexOf(p.selectedBankType)>=0)selectedBankType=p.selectedBankType;
+        if(RIVERWALK_STRAIGHTEN_MODES.indexOf(p.riverwalkStraightenMode)>=0)
+            riverwalkStraightenMode=p.riverwalkStraightenMode;
         if(p.landscapingOptions&&typeof p.landscapingOptions==="object"){
             for(var k in landscapingOptions)if(Object.prototype.hasOwnProperty.call(landscapingOptions,k)&&
                 typeof p.landscapingOptions[k]==="boolean")landscapingOptions[k]=p.landscapingOptions[k];
@@ -186,7 +233,21 @@ function loadUserSettings(){
             for(k in landscapingOptions)if(Object.prototype.hasOwnProperty.call(landscapingOptions,k))
                 landscapingOptions[k]=(k===persistedChoice);
         }
+        // Keep unified Style (bank shape + landscaping) consistent for older saved preferences.
+        if(selectedBankType==="riverwalk"||landscapingOptions.pathwaysWalls){
+            selectedBankType="riverwalk";
+            for(var rk in landscapingOptions)if(Object.prototype.hasOwnProperty.call(landscapingOptions,rk))
+                landscapingOptions[rk]=(rk==="pathwaysWalls");
+        }else if(selectedBankType==="cliffs"||landscapingOptions.cliffs){
+            selectedBankType="cliffs";
+            for(var ck in landscapingOptions)if(Object.prototype.hasOwnProperty.call(landscapingOptions,ck))
+                landscapingOptions[ck]=(ck==="cliffs");
+        }else{
+            selectedBankType="gentle_slope";
+        }
         if(typeof p.waterfallChurnEnabled==="boolean")waterfallChurnEnabled=p.waterfallChurnEnabled;
+        if(WATERFALL_NATURALIZE_MODES.indexOf(p.waterfallNaturalizeMode)>=0)
+            waterfallNaturalizeMode=p.waterfallNaturalizeMode;
         if(isValidWaterfallColour(p.waterfallColour)){
             WATERFALL_WALL_PRIMARY_COLOUR=p.waterfallColour;
             WATERFALL_WALL_SECONDARY_COLOUR=p.waterfallColour;
@@ -274,6 +335,9 @@ function distance(a, b) {
 }
 
 function getCalculatedTotalWidth() {
+    if (typeof selectedBankType !== "undefined" && selectedBankType === "riverwalk") {
+        return riverWidth;
+    }
     return riverWidth + (riverDepth * 2);
 }
 // Preview/decorative width ONLY; structural construction remains unchanged.
@@ -294,7 +358,8 @@ function getWaterLevelItems() {
 }
 
 function riverPathSignature() {
-    return riverWidth + "/" + riverDepth + "/" + riverPoints.map(function(p){return p.x+","+p.y;}).join(";");
+    var bank = typeof selectedBankType !== "undefined" ? selectedBankType : "gentle_slope";
+    return riverWidth + "/" + riverDepth + "/" + bank + "/" + riverPoints.map(function(p){return p.x+","+p.y;}).join(";");
 }
 function invalidateRiverAnalysis() {
     riverAnalysisReady = false;
@@ -425,6 +490,7 @@ function riverShowBuildFailureV09090(message){
 function riverBuildWithFeedback(){
     if(riverWorkActive||generationInProgress||terrainBuildQueue||riverSpillWizardBusy)return;
     if(typeof riverResetPendingTropicalEdgeV09123==='function')riverResetPendingTropicalEdgeV09123();
+    if(typeof riverResetPendingPathwaysV09127==='function')riverResetPendingPathwaysV09127();
     if(riverPoints.length<2){statusText="Select a river path before building.";refreshWindow();return;}
     riverWorkShow("Analyzing terrain");
     context.setTimeout(function(){
@@ -491,16 +557,28 @@ function analyzeRiverTerrain(){
         if(key!==lastKey){path.push(p);lastKey=key;}
     }
     var samples=[],cross={},complex=0;
-    for(i=0;i<path.length;i++){
-        var pt=path[i],v=riverSurfaceSample(pt.x,pt.y);
-        if(!v)continue;
-        samples.push(v);if(v.complex)complex++;
-        var prev=path[Math.max(0,i-1)],next=path[Math.min(path.length-1,i+1)];
-        var dx=next.x-prev.x,dy=next.y-prev.y,len=Math.sqrt(dx*dx+dy*dy)||1;
-        var nx=-dy/len,ny=dx/len;
-        for(var w=-(riverWidth-1)/2;w<=(riverWidth-1)/2+0.001;w+=1){
-            var xx=Math.round(pt.x+nx*w),yy=Math.round(pt.y+ny*w),k=xx+","+yy;
-            if(!cross[k]){var cv=riverSurfaceSample(xx,yy);if(cv)cross[k]=cv;}
+    var isRiverwalk = typeof selectedBankType !== "undefined" && selectedBankType === "riverwalk";
+    if (isRiverwalk) {
+        var rwBed = getPaintedRiverbedTiles();
+        for (i = 0; i < rwBed.length; i++) {
+            var rwp = rwBed[i], rwk = rwp.x + "," + rwp.y, rwv = riverSurfaceSample(rwp.x, rwp.y);
+            if (!rwv) continue;
+            samples.push(rwv);
+            if (rwv.complex) complex++;
+            cross[rwk] = rwv;
+        }
+    } else {
+        for(i=0;i<path.length;i++){
+            var pt=path[i],v=riverSurfaceSample(pt.x,pt.y);
+            if(!v)continue;
+            samples.push(v);if(v.complex)complex++;
+            var prev=path[Math.max(0,i-1)],next=path[Math.min(path.length-1,i+1)];
+            var dx=next.x-prev.x,dy=next.y-prev.y,len=Math.sqrt(dx*dx+dy*dy)||1;
+            var nx=-dy/len,ny=dx/len;
+            for(var w=-(riverWidth-1)/2;w<=(riverWidth-1)/2+0.001;w+=1){
+                var xx=Math.round(pt.x+nx*w),yy=Math.round(pt.y+ny*w),k=xx+","+yy;
+                if(!cross[k]){var cv=riverSurfaceSample(xx,yy);if(cv)cross[k]=cv;}
+            }
         }
     }
     if(!samples.length){statusText="No valid terrain samples found.";invalidateRiverAnalysis();refreshWindow();return;}
@@ -513,7 +591,7 @@ function analyzeRiverTerrain(){
     for(i=1;i<samples.length;i++)if(samples[i].base!==samples[i-1].base)changes++;
     riverAnalysisSignature=riverPathSignature();riverAnalysisReady=true;
     riverAnalysisFlat=(lo===hi&&crossLow===crossHigh&&complex===0&&
-        crossList.every(function(p){return p.slope===0&&p.base===lo;}));
+        crossList.every(function(p){return p.slope===0&&p.base===lo&&(!isRiverwalk||p.water===0);}));
     statusText="Analyzed "+samples.length+" path tiles, "+changes+" elevation changes.";
     log("RIVER ANALYSIS: "+samples.length+" centerline samples, "+crossList.length+
         " cross-section tiles; Z="+lo+".."+hi+"; changes="+changes);
@@ -3798,7 +3876,7 @@ function waterfallPlanTopologicalCandidate(candidate){
             routeInfo:{pathLength:shortest,turns:'lower-lake-anchored',directions:4,
                 layers:shortest,first:upper[0],last:lower[0]}};
     }
-    function topologyBankExposureV09042(zone,wetByZone){
+    function topologyBankExposureV09042(zone,wetByZone,useFacingLowCorner){
         var risk=0,edgesFound=0,max=0;
         for(var ei=0;ei<channelCells.length;ei++){
             var pt=channelCells[ei],id=key(pt.x,pt.y),z=wetByZone[zone[id]];
@@ -3807,31 +3885,41 @@ function waterfallPlanTopologicalCandidate(candidate){
                 if(zone[nid]!==undefined)continue;
                 var sf=getSurface(nx,ny);
                 if(!sf)continue;
-                var peak=sf.baseHeight*TERRAIN_BASE_STEP_Z+
-                    ((sf.slope&15)?TERRAIN_BASE_STEP_Z:0)+
-                    ((sf.slope&16)?TERRAIN_BASE_STEP_Z:0);
-                var gap=z-Math.max(sf.waterHeight||0,peak);
+                var edgeZ;
+                if(useFacingLowCorner){
+                    var pair=RWB_EDGE_PAIRS_4[dir];
+                    edgeZ=Math.min(
+                        rwbWJCorner(sf.baseHeight,sf.slope,pair[0][1]),
+                        rwbWJCorner(sf.baseHeight,sf.slope,pair[1][1])
+                    )*TERRAIN_BASE_STEP_Z;
+                }else{
+                    edgeZ=sf.baseHeight*TERRAIN_BASE_STEP_Z+
+                        ((sf.slope&15)?TERRAIN_BASE_STEP_Z:0)+
+                        ((sf.slope&16)?TERRAIN_BASE_STEP_Z:0);
+                }
+                var gap=z-Math.max(sf.waterHeight||0,edgeZ);
                 if(gap>0){risk+=gap*gap;edgesFound++;max=Math.max(max,gap);}
             }
         }
         return {risk:risk,count:edgesFound,max:max};
     }
-    function buildBalancedSingleV09042(){
+    function buildBalancedSingleV09042(allowZeroApproach){
         var allCandidates=[],fromBase=worldZToBaseHeight(upperWet-waterLevel*WATER_SURFACE_STEP_Z);
         var toBase=worldZToBaseHeight(lowerWet-waterLevel*WATER_SURFACE_STEP_Z);
         var farthest=0;
         channelCells.forEach(function(pt){farthest=Math.max(farthest,dU[key(pt.x,pt.y)]);});
-        for(var cutoff=1;cutoff<=farthest;cutoff++){
+        var minCutoff=allowZeroApproach?0:1;
+        for(var cutoff=minCutoff;cutoff<=farthest;cutoff++){
             var zone={},approach=[],lowerCells=[],face=[],runout=[],lowTouch=false,valid=true;
             for(var i=0;i<channelCells.length;i++){
-                var pt=channelCells[i],id=key(pt.x,pt.y),upperSide=dU[id]<=cutoff&&!lowerTouch[id];
+                var pt=channelCells[i],id=key(pt.x,pt.y),upperSide=cutoff>0&&dU[id]<=cutoff&&!lowerTouch[id];
                 var sf=getSurface(pt.x,pt.y),target=upperSide?fromBase:toBase;
-                if(upperTouch[id]&&!upperSide||lowerTouch[id]&&upperSide||!sf||Math.abs(sf.baseHeight-target)>40||
+                if((cutoff>0&&upperTouch[id]&&!upperSide)||lowerTouch[id]&&upperSide||!sf||Math.abs(sf.baseHeight-target)>40||
                    (upperSide&&target>sf.baseHeight+2)){valid=false;break;}
                 zone[id]=upperSide?0:1;
                 if(upperSide)approach.push(pt);else lowerCells.push(pt);
             }
-            if(!valid||!approach.length||!lowerCells.length)continue;
+            if(!valid||(!allowZeroApproach&&!approach.length)||!lowerCells.length)continue;
             var q=[],lowFed={},head=0;
             lowerCells.forEach(function(pt){if(lowerTouch[key(pt.x,pt.y)]){
                 var id=key(pt.x,pt.y);if(!lowFed[id]){lowFed[id]=true;q.push(pt);}
@@ -3859,16 +3947,17 @@ function waterfallPlanTopologicalCandidate(candidate){
                 if(sf&&sf.waterHeight===lowerWet){valid=false;break;}
             }
             if(!valid)continue;
-            var score=topologyBankExposureV09042(zone,[upperWet,lowerWet]);
+            var score=topologyBankExposureV09042(zone,[upperWet,lowerWet],!!allowZeroApproach);
             allCandidates.push({zone:zone,approach:approach,face:face,runout:runout,
                 exposure:score,walls:walls,cutoff:cutoff});
         }
         if(!allCandidates.length)return null;
         allCandidates.sort(function(a,b){return a.exposure.risk-b.exposure.risk ||
             a.exposure.count-b.exposure.count || a.walls-b.walls || a.cutoff-b.cutoff;});
-        var best=allCandidates[0],rows=[{index:0,type:'approach',stageIndex:0,tiles:best.approach,waterZ:upperWet},
-            {index:1,type:'drop',stageIndex:0,tiles:best.face,fromZ:upperWet,toZ:lowerWet}];
-        if(best.runout.length)rows.push({index:2,type:'runout',stageIndex:0,tiles:best.runout,waterZ:lowerWet});
+        var best=allCandidates[0],rows=[];
+        if(best.approach.length)rows.push({index:rows.length,type:'approach',stageIndex:0,tiles:best.approach,waterZ:upperWet});
+        rows.push({index:rows.length,type:'drop',stageIndex:0,tiles:best.face,fromZ:upperWet,toZ:lowerWet});
+        if(best.runout.length)rows.push({index:rows.length,type:'runout',stageIndex:0,tiles:best.runout,waterZ:lowerWet});
         var stages=[{type:'drop',index:1,tiles:best.face,width:best.face.length,
             fromZ:upperWet,toZ:lowerWet,heightLevels:heightLevels}];
         return {routed:true,topology:true,shoreAnchored:true,requireLowerLakeFace:false,
@@ -3885,6 +3974,10 @@ function waterfallPlanTopologicalCandidate(candidate){
     }
     var largeHybridTopoV09042=rwbTC05PartialSessionV09036&&channelCells.length>100&&height>=192;
     if(steps===1){
+        if(typeof selectedBankType!=='undefined'&&selectedBankType==='riverwalk'&&!c.waterJoinShoreline){
+            var rwBalanced=buildBalancedSingleV09042(true);
+            if(rwBalanced)return rwBalanced;
+        }
         if(largeHybridTopoV09042&&!c.waterJoinShoreline){
             var balanced=buildBalancedSingleV09042();
             if(balanced)return balanced;
@@ -4724,8 +4817,429 @@ function waterfallWizardOrder(){
     waterfallWizardIndex=0;waterfallWizardSelections=[];
     waterfallWizardBatchActive=false;waterfallWizardBatchQueue=[];
     waterfallWizardDone=false;waterfallWizardRefreshClosing=false;waterfallWizardLastPosition=null;
-    for(var i=0;i<riverWaterfallCandidates.length;i++)waterfallWizardSelections.push({steps:0,poolExtra:0,state:'pending'});
+    for(var i=0;i<riverWaterfallCandidates.length;i++){
+        var natSeed = Math.floor(Math.random() * 2147483646) + 1;
+        waterfallWizardSelections.push({steps:0,poolExtra:0,state:'pending',naturalizeSeed:natSeed});
+    }
     waterfallRestoreTestSettings();
+}
+
+// Naturalizes straight waterfall drop lips by randomly indenting or protruding interior tiles
+// (up to 1 tile on "low", up to 2 tiles on "high") independently per step while anchoring far ends.
+// For 2-tile-wide waterfalls, 1 tile may adjust only if it does not protrude past the adjacent
+// ground slope (zero exposed water edges). Never blocks a build: gracefully scales back or
+// falls back to the straight plan if space or flanking ground is too tight.
+function waterfallApplyNaturalizeV09136(candidate, plan, setting) {
+    if (waterfallNaturalizeMode !== 'low' && waterfallNaturalizeMode !== 'high') return plan;
+    if (!plan || !plan.valid || plan.directWet || plan.shoreAnchored || plan.routed) return plan;
+    if (!plan.rows || !plan.rows.length || !plan.stages || !plan.stages.length) return plan;
+    var g = candidate && candidate.geometry;
+    if (!g || !g.upperMouth || !g.lowerMouth) return plan;
+    var axis = g.axis;
+    var upperLong = g.upperMouth.long, lowerLong = g.lowerMouth.long;
+    var sign = lowerLong >= upperLong ? 1 : -1;
+    var innerRows = Math.abs(lowerLong - upperLong) - 1;
+    if (innerRows < 2) return plan;
+
+    var maxShift = waterfallNaturalizeMode === 'high' ? 2 : 1;
+    var steps = plan.steps;
+    var waterOffset = (waterLevel - riverDepth) * 16;
+    var dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    var edges = [2, 0, 1, 3];
+    // Shared physical corners on the neighbor tile facing back toward (x, y) for each dirs[d]:
+    // d=0 (+1,0): west edge [0,1]; d=1 (-1,0): east edge [3,2];
+    // d=2 (0,+1): north edge [0,3]; d=3 (0,-1): south edge [1,2].
+    var neighborSharedCorners = [[0, 1], [3, 2], [0, 3], [1, 2]];
+
+    function key(x, y) { return x + ',' + y; }
+    function toXY(r, c) {
+        return axis === 'x' ? { x: upperLong + sign * r, y: c } : { x: c, y: upperLong + sign * r };
+    }
+    function toRC(pt) {
+        return axis === 'x'
+            ? { r: (pt.x - upperLong) * sign, c: pt.y }
+            : { r: (pt.y - upperLong) * sign, c: pt.x };
+    }
+
+    var dropStages = [];
+    var i, j, s, d;
+    for (i = 0; i < plan.stages.length; i++) {
+        if (plan.stages[i].type === 'drop') dropStages.push(plan.stages[i]);
+    }
+    if (dropStages.length !== steps) return plan;
+
+    var stageWaterZ = [dropStages[0].fromZ];
+    for (s = 0; s < steps; s++) stageWaterZ.push(dropStages[s].toZ);
+
+    var tileSet = {}, grid = {}, origZone = {};
+    var dropRow = new Array(steps + 1);
+    var dropCols = new Array(steps + 1);
+    for (s = 1; s <= steps; s++) dropCols[s] = [];
+
+    for (i = 0; i < plan.rows.length; i++) {
+        var row = plan.rows[i];
+        var stageIdx = row.type === 'approach' ? 0
+            : (row.type === 'runout' ? steps : (row.stageIndex + 1));
+        for (j = 0; j < row.tiles.length; j++) {
+            var pt = row.tiles[j];
+            var rc = toRC(pt);
+            if (rc.r < 1 || rc.r > innerRows) return plan;
+            var id = key(pt.x, pt.y);
+            tileSet[id] = { x: pt.x, y: pt.y, r: rc.r, c: rc.c, origStage: stageIdx };
+            grid[rc.r + ',' + rc.c] = tileSet[id];
+            origZone[id] = stageIdx;
+            if (row.type === 'drop') {
+                var ds = row.stageIndex + 1;
+                if (dropRow[ds] === undefined) dropRow[ds] = rc.r;
+                if (dropCols[ds].indexOf(rc.c) < 0) dropCols[ds].push(rc.c);
+            }
+        }
+    }
+    for (s = 1; s <= steps; s++) {
+        if (dropRow[s] === undefined || !dropCols[s].length) return plan;
+        dropCols[s].sort(function (a, b) { return a - b; });
+    }
+
+    function tileFlankContained(x, y, newWaterZ) {
+        for (var fd = 0; fd < 4; fd++) {
+            var nx = x + dirs[fd][0], ny = y + dirs[fd][1];
+            if (tileSet[key(nx, ny)]) continue;
+            var ns = getSurface(nx, ny);
+            if (!ns) return false;
+            if (ns.waterHeight > 0) {
+                if (ns.waterHeight < newWaterZ) return false;
+                continue;
+            }
+            var corners = neighborSharedCorners[fd];
+            var hA = rwbWJCorner(ns.baseHeight, ns.slope, corners[0]) * TERRAIN_BASE_STEP_Z;
+            var hB = rwbWJCorner(ns.baseHeight, ns.slope, corners[1]) * TERRAIN_BASE_STEP_Z;
+            if (Math.min(hA, hB) < newWaterZ) return false;
+        }
+        return true;
+    }
+
+    // Deterministic per-candidate PRNG so preview, build, and pre-build recheck agree identically.
+    var baseSeed = (setting && typeof setting.naturalizeSeed === 'number' && setting.naturalizeSeed > 0)
+        ? setting.naturalizeSeed
+        : ((((upperLong * 73856093) ^ (lowerLong * 19349663) ^ ((g.upperMouth.left || 0) * 83492791) ^ (candidate.upper.z * 2654435761)) >>> 0) || 1337);
+    if (setting && !setting.naturalizeSeed) setting.naturalizeSeed = baseSeed;
+    var rngState = (baseSeed ^ (steps * 1013904223) ^ (maxShift * 1664525)) >>> 0;
+    if (rngState === 0) rngState = 1337;
+    function nextRand() {
+        rngState = (rngState ^ (rngState << 13)) >>> 0;
+        rngState = (rngState ^ (rngState >>> 17)) >>> 0;
+        rngState = (rngState ^ (rngState << 5)) >>> 0;
+        return (rngState >>> 0) / 4294967296;
+    }
+    // Warm up xorshift state so small/consecutive seeds have uniform high bits.
+    rngState = ((rngState ^ (rngState >>> 16)) * 2246822507) >>> 0;
+    if (rngState === 0) rngState = 1337;
+    nextRand(); nextRand(); nextRand(); nextRand();
+
+    var chosenPos = new Array(steps + 1);
+    var totalMoved = 0;
+    var prevPosByCol = null;
+
+    for (s = 1; s <= steps; s++) {
+        var cols = dropCols[s], W = cols.length, r0 = dropRow[s];
+        var nextDropR = s < steps ? dropRow[s + 1] : (innerRows + 2);
+        var validDeltas = new Array(W);
+        var ci, col, delta;
+
+        for (ci = 0; ci < W; ci++) {
+            col = cols[ci];
+            var list = [0];
+            var allowMove = W >= 3 ? (ci > 0 && ci < W - 1) : (W === 2);
+            if (allowMove) {
+                for (delta = -maxShift; delta <= maxShift; delta++) {
+                    if (delta === 0) continue;
+                    var pos = r0 + delta;
+                    if (pos < 1 || pos > innerRows) continue;
+                    if (s < steps && pos > nextDropR - 2) continue;
+                    if (prevPosByCol) {
+                        var minPrev = -1;
+                        if (prevPosByCol[col] !== undefined) minPrev = Math.max(minPrev, prevPosByCol[col] + 2);
+                        if (prevPosByCol[col - 1] !== undefined) minPrev = Math.max(minPrev, prevPosByCol[col - 1] + 1);
+                        if (prevPosByCol[col + 1] !== undefined) minPrev = Math.max(minPrev, prevPosByCol[col + 1] + 1);
+                        if (minPrev >= 0 && pos < minPrev) continue;
+                    }
+                    if (!grid[pos + ',' + col]) continue;
+                    var ok = true;
+                    if (delta > 0) {
+                        // Protruding forward raises tiles r0 .. pos-1 to upper water stageZ[s - 1].
+                        for (var rp = r0; rp < pos; rp++) {
+                            var gt = grid[rp + ',' + col];
+                            if (!gt || !tileFlankContained(gt.x, gt.y, stageWaterZ[s - 1])) { ok = false; break; }
+                        }
+                    } else {
+                        // Indenting backward drops tiles pos .. r0-1 to lower water stageZ[s].
+                        for (var ri = pos; ri < r0; ri++) {
+                            if (!grid[ri + ',' + col]) { ok = false; break; }
+                        }
+                        if (ok && pos === 1 && s === 1) {
+                            var upXY = toXY(0, col), upSurf = getSurface(upXY.x, upXY.y);
+                            if (!upSurf || upSurf.waterHeight !== stageWaterZ[0]) ok = false;
+                        }
+                    }
+                    if (ok) list.push(delta);
+                }
+            }
+            validDeltas[ci] = list;
+        }
+
+        var chosen = new Array(W);
+        for (ci = 0; ci < W; ci++) chosen[ci] = 0;
+
+        if (W === 2) {
+            var eligibleTwo = [];
+            for (ci = 0; ci < 2; ci++) {
+                if (validDeltas[ci].length > 1) eligibleTwo.push(ci);
+            }
+            if (eligibleTwo.length) {
+                var pickIdx = eligibleTwo[Math.floor(nextRand() * eligibleTwo.length)];
+                var twoOpts = validDeltas[pickIdx].filter(function (v) {
+                    return v !== 0 && (maxShift === 1 ? Math.abs(v) === 1 : true);
+                });
+                // Prefer subtle 1-tile shifts even on High (70% +/-1, 30% +/-2 when both exist).
+                var twoOnes = twoOpts.filter(function (v) { return Math.abs(v) === 1; });
+                var twoTwos = twoOpts.filter(function (v) { return Math.abs(v) === 2; });
+                if (twoOnes.length && twoTwos.length) {
+                    var pool2 = nextRand() < 0.7 ? twoOnes : twoTwos;
+                    chosen[pickIdx] = pool2[Math.floor(nextRand() * pool2.length)];
+                } else if (twoOpts.length) {
+                    chosen[pickIdx] = twoOpts[Math.floor(nextRand() * twoOpts.length)];
+                }
+            }
+        } else if (W >= 3) {
+            // Place sparse, contiguous groups of 1, 2, or 3 tiles at the same depth so offsets
+            // read as natural rock ledges/coves instead of choppy single-tile teeth.
+            var interiorCount = W - 2;
+            var groupBudget = maxShift === 1
+                ? Math.max(1, Math.floor(interiorCount / 5))
+                : Math.max(1, Math.floor(interiorCount / 4));
+            var minSingleGroup = interiorCount >= 5 ? 3 : (interiorCount >= 3 ? 2 : 1);
+            var maxMoved = maxShift === 1
+                ? Math.max(minSingleGroup, Math.min(interiorCount, Math.floor(interiorCount * 0.45)))
+                : Math.max(minSingleGroup, Math.min(interiorCount, Math.floor(interiorCount * 0.55)));
+            if (interiorCount >= 4 && maxMoved >= interiorCount) maxMoved = interiorCount - 1;
+            var movedCount = 0;
+            var placedGroups = 0;
+
+            function pickDesiredGroupSize(remainingBudget) {
+                var maxSz = Math.min(3, interiorCount, remainingBudget);
+                if (interiorCount >= 4 && maxSz >= interiorCount) maxSz = Math.min(maxSz, interiorCount - 1);
+                if (maxSz <= 1) return 1;
+                var roll = nextRand();
+                if (maxSz === 2) return roll < 0.40 ? 1 : 2;
+                // maxSz === 3: groups of 1 (20%), 2 (45%), or 3 (35%)
+                return roll < 0.20 ? 1 : (roll < 0.65 ? 2 : 3);
+            }
+
+            function findContiguousStarts(size, deltaVal) {
+                var starts = [];
+                for (var st = 1; st <= W - 1 - size; st++) {
+                    // Require at least 1 baseline (0) separator tile from any already-placed group.
+                    if (st > 1 && chosen[st - 1] !== 0) continue;
+                    if (st + size < W - 1 && chosen[st + size] !== 0) continue;
+                    var spanOk = true;
+                    for (var k = 0; k < size; k++) {
+                        if (chosen[st + k] !== 0 || validDeltas[st + k].indexOf(deltaVal) < 0) {
+                            spanOk = false;
+                            break;
+                        }
+                    }
+                    if (spanOk) starts.push(st);
+                }
+                return starts;
+            }
+
+            function tryPlaceGroup(desiredSize, preferredMagnitudes) {
+                for (var mi = 0; mi < preferredMagnitudes.length; mi++) {
+                    var mag = preferredMagnitudes[mi];
+                    var signs = nextRand() < 0.5 ? [mag, -mag] : [-mag, mag];
+                    for (var sz = desiredSize; sz >= 1; sz--) {
+                        for (var si = 0; si < signs.length; si++) {
+                            var dv = signs[si];
+                            var starts = findContiguousStarts(sz, dv);
+                            if (starts.length) {
+                                var pickStart = starts[Math.floor(nextRand() * starts.length)];
+                                for (var k = 0; k < sz; k++) chosen[pickStart + k] = dv;
+                                movedCount += sz;
+                                placedGroups++;
+                                return true;
+                            }
+                        }
+                    }
+                }
+                return false;
+            }
+
+            for (var gi = 0; gi < groupBudget && movedCount < maxMoved; gi++) {
+                var desiredSz = pickDesiredGroupSize(maxMoved - movedCount);
+                var prefMags;
+                if (maxShift >= 2 && placedGroups === 0) {
+                    prefMags = [2, 1];
+                } else if (maxShift >= 2) {
+                    prefMags = nextRand() < 0.35 ? [2, 1] : [1, 2];
+                } else {
+                    prefMags = [1];
+                }
+                if (!tryPlaceGroup(desiredSz, prefMags)) break;
+            }
+        }
+
+        var posMap = {};
+        for (ci = 0; ci < W; ci++) {
+            if (chosen[ci] !== 0) totalMoved++;
+            posMap[cols[ci]] = r0 + chosen[ci];
+        }
+        chosenPos[s] = chosen;
+        prevPosByCol = posMap;
+    }
+
+    if (totalMoved === 0) return plan;
+
+    // Build updated zone assignment from the chosen per-step drop offsets.
+    var zone = {};
+    var tileKeys = Object.keys(origZone);
+    for (i = 0; i < tileKeys.length; i++) zone[tileKeys[i]] = origZone[tileKeys[i]];
+
+    for (s = 1; s <= steps; s++) {
+        var sCols = dropCols[s], sR0 = dropRow[s], sDeltas = chosenPos[s];
+        for (var sc = 0; sc < sCols.length; sc++) {
+            var dVal = sDeltas[sc];
+            if (dVal > 0) {
+                for (var rUp = sR0; rUp < sR0 + dVal; rUp++) {
+                    var gtUp = grid[rUp + ',' + sCols[sc]];
+                    if (gtUp) zone[key(gtUp.x, gtUp.y)] = s - 1;
+                }
+            } else if (dVal < 0) {
+                for (var rDn = sR0 + dVal; rDn < sR0; rDn++) {
+                    var gtDn = grid[rDn + ',' + sCols[sc]];
+                    if (gtDn) zone[key(gtDn.x, gtDn.y)] = s;
+                }
+            }
+        }
+    }
+
+    // Re-verify bank containment on every tile whose water level rose above its straight-plan elevation.
+    for (i = 0; i < tileKeys.length; i++) {
+        var tk = tileKeys[i];
+        var tRec = tileSet[tk];
+        if (stageWaterZ[zone[tk]] > stageWaterZ[tRec.origStage]) {
+            if (!tileFlankContained(tRec.x, tRec.y, stageWaterZ[zone[tk]])) return plan;
+        }
+    }
+
+    // Reconstruct rows, stages, and exact multi-edge drop faces from the naturalized zone map.
+    var byStage = new Array(steps + 1);
+    var byStageFaces = new Array(steps + 1);
+    var byStageRest = new Array(steps + 1);
+    for (s = 0; s <= steps; s++) { byStage[s] = []; byStageFaces[s] = []; byStageRest[s] = []; }
+    for (i = 0; i < tileKeys.length; i++) {
+        var rec = tileSet[tileKeys[i]];
+        byStage[zone[tileKeys[i]]].push({ x: rec.x, y: rec.y });
+    }
+
+    var totalEdges = 0;
+    for (s = 1; s <= steps; s++) {
+        for (j = 0; j < byStage[s].length; j++) {
+            var cell = byStage[s][j], hit = [];
+            for (d = 0; d < 4; d++) {
+                var nx = cell.x + dirs[d][0], ny = cell.y + dirs[d][1], nid = key(nx, ny);
+                if (zone[nid] !== undefined) {
+                    var srcStage = zone[nid];
+                    if (srcStage === s - 1) hit.push(edges[d]);
+                    else if (srcStage < s - 1) return plan; // Stage jump -> safe fallback to straight
+                } else if (s === 1) {
+                    var sf = getSurface(nx, ny);
+                    if (sf && sf.waterHeight === stageWaterZ[0]) hit.push(edges[d]);
+                }
+            }
+            if (hit.length) {
+                byStageFaces[s].push({ x: cell.x, y: cell.y, edges: hit, edge: hit[0] });
+                totalEdges += hit.length;
+            } else {
+                byStageRest[s].push({ x: cell.x, y: cell.y });
+            }
+        }
+        if (!byStageFaces[s].length) return plan;
+        if (s < steps && !byStageRest[s].length) return plan;
+    }
+
+    // Ensure bottom stage still touches lower river water cleanly.
+    var lowerTouchCount = 0;
+    for (j = 0; j < byStage[steps].length; j++) {
+        var bpt = byStage[steps][j];
+        for (d = 0; d < 4; d++) {
+            var lsf = getSurface(bpt.x + dirs[d][0], bpt.y + dirs[d][1]);
+            if (lsf && lsf.waterHeight === stageWaterZ[steps]) { lowerTouchCount++; break; }
+        }
+    }
+    if (!lowerTouchCount) return plan;
+
+    var rows = [], stages = [], dropTiles = [], poolTiles = [], approachTiles = [], allTiles = [];
+    if (byStage[0].length) {
+        rows.push({ index: 0, type: 'approach', stageIndex: 0, tiles: byStage[0], waterZ: stageWaterZ[0] });
+        for (j = 0; j < byStage[0].length; j++) {
+            approachTiles.push(byStage[0][j]);
+            allTiles.push(byStage[0][j]);
+        }
+    }
+    for (s = 1; s <= steps; s++) {
+        var fromZ = stageWaterZ[s - 1], toZ = stageWaterZ[s];
+        var face = byStageFaces[s], rest = byStageRest[s];
+        rows.push({ index: s, type: 'drop', stageIndex: s - 1, tiles: face, fromZ: fromZ, toZ: toZ });
+        stages.push({
+            type: 'drop', index: s, tiles: face, width: face.length,
+            fromZ: fromZ, toZ: toZ, heightLevels: (fromZ - toZ) / TERRAIN_BASE_STEP_Z
+        });
+        for (j = 0; j < face.length; j++) { dropTiles.push(face[j]); allTiles.push(face[j]); }
+        if (rest.length) {
+            var kind = s === steps ? 'runout' : 'pool';
+            rows.push({ index: s, type: kind, stageIndex: s - 1, tiles: rest, waterZ: toZ });
+            if (kind === 'pool') {
+                for (j = 0; j < rest.length; j++) poolTiles.push(rest[j]);
+                stages.push({ type: 'pool', index: s, tiles: rest, rows: 1, waterZ: toZ });
+            } else {
+                for (j = 0; j < rest.length; j++) approachTiles.push(rest[j]);
+            }
+            for (j = 0; j < rest.length; j++) allTiles.push(rest[j]);
+        }
+    }
+
+    var topologyWater = [];
+    for (s = 0; s <= steps; s++) topologyWater.push(stageWaterZ[s] - waterOffset);
+
+    var natPlan = {
+        routed: true,
+        topology: true,
+        naturalized: true,
+        naturalizeMode: waterfallNaturalizeMode,
+        naturalizeMovedCols: totalMoved,
+        naturalizeSummary: 'WATERFALL NATURALIZE (' + waterfallNaturalizeMode + '): adjusted ' +
+            totalMoved + ' column(s) across ' + steps + ' drop step(s); falling edges=' + totalEdges + '.',
+        steps: steps,
+        maxSteps: plan.maxSteps,
+        dropTiles: dropTiles,
+        poolTiles: poolTiles,
+        approachTiles: approachTiles,
+        allTiles: allTiles,
+        rows: rows,
+        stages: stages,
+        heightLevels: plan.heightLevels,
+        span: plan.span,
+        overlapWidth: plan.overlapWidth,
+        topologyZone: zone,
+        topologyWater: topologyWater,
+        topologyEdges: totalEdges,
+        valid: true,
+        warnings: plan.warnings.slice()
+    };
+
+    waterfallValidateTopologyFaces(candidate, natPlan);
+    if (!natPlan.valid) return plan;
+    return natPlan;
 }
 function waterfallWizardPlan(){
     if(waterfallWizardIndex>=riverWaterfallCandidates.length)return null;
@@ -4847,6 +5361,9 @@ function waterfallWizardPlan(){
                 ' falling edge(s). Skipped to protect adjacent peninsula land.');
         }
     }
+    if(p.valid&&!p.directWet&&!p.routed&&waterfallNaturalizeMode!=='off'){
+        p=waterfallApplyNaturalizeV09136(c,p,setting);
+    }
     if(p.valid){
         if(p.directWet)waterfallValidateWetEdgeFaces(c,p);
         else if(p.topology)waterfallValidateTopologyFaces(c,p);
@@ -4952,6 +5469,7 @@ function waterfallWizardLog(plan){
     log('WATERFALL WIZARD '+(waterfallWizardIndex+1)+': upper Z='+c.upper.z+' lower Z='+c.lower.z+
         '; drops='+p.steps+'; pool count='+(p.steps-1)+'; pool width extra='+waterfallWizardSelections[waterfallWizardIndex].poolExtra+
         '; footprint='+p.allTiles.length+' cells; valid='+p.valid);
+    if(p.naturalizeSummary)log(p.naturalizeSummary);
     if(p.routed){
         var ri=p.routeInfo||{},first=ri.first||{},last=ri.last||{};
         log('WATERFALL ROUTED GEOMETRY: '+ri.pathLength+' centreline tiles; turns='+ri.turns+
@@ -5136,8 +5654,15 @@ function waterfallPreviewOpen(){
         }
         // Done is a silent return to the main Water Wizard page, not an
         // extra work-progress or confirmation dialog.
+        if(typeof selectedBankType!=='undefined'&&selectedBankType==='riverwalk'&&
+            typeof riverPaintRiverwalkEdgesV09125==='function'&&builtCount>0){
+            riverPaintRiverwalkEdgesV09125(getPaintedRiverbedTiles());
+        }
         if(typeof riverFlushTropicalPalmsV09123==='function')
             riverFlushTropicalPalmsV09123('post-waterfall');
+        if(typeof riverFlushRiverwalkPathwaysV09127==='function')
+            riverFlushRiverwalkPathwaysV09127('post-waterfall');
+        riverClearCompletedSelectionV09134();
         riverWorkClose();
         statusText='';
         refreshWindow();
@@ -9638,6 +10163,28 @@ function rwbHybridPartitionV09038(allowed){
         m=mouths[i];m.allowed={};m.bed=[];
         for(k in indexOf)if(indexOf[k]>=m.lo&&indexOf[k]<=m.hi)m.allowed[k]=true;
         for(var b=0;b<bed.length;b++){var p=bed[b],ix=closest(p.x,p.y);if(ix>=m.lo&&ix<=m.hi)m.bed.push({x:p.x,y:p.y});}
+        // Stage 1 generateRiver expands 8-neighbor Chebyshev bank rings up to riverDepth
+        // around every bed tile, whereas the circular highlight brush can clip diagonal outer
+        // corners on a bend. Ensure m.allowed covers the matching Chebyshev bank halo within
+        // [m.lo..m.hi] on owned, non-steep, non-higher-elevation tiles so Stage 2 can taper
+        // smoothly to surrounding ground without tripping impossible no-raise corners.
+        var expectedBankBase=m.waterZ/8+(riverDepth-waterLevel)*2;
+        for(var b2=0;b2<m.bed.length;b2++){
+            var bp=m.bed[b2];
+            for(var bdy=-riverDepth;bdy<=riverDepth;bdy++){
+                for(var bdx=-riverDepth;bdx<=riverDepth;bdx++){
+                    var bx=bp.x+bdx,by=bp.y+bdy,bk=bx+','+by;
+                    if(m.allowed[bk]||!isInsideMap(bx,by))continue;
+                    var cix=closest(bx,by);
+                    if(cix<m.lo||cix>m.hi)continue;
+                    var bs=getSurface(bx,by);
+                    if(!bs||!riverIsOwnedSurface(bs)||(bs.slope&16)!==0)continue;
+                    if(bs.waterHeight!==0&&bs.waterHeight!==m.waterZ)continue;
+                    if(bs.baseHeight>expectedBankBase)continue;
+                    m.allowed[bk]=true;
+                }
+            }
+        }
     }
     return {analysis:a,mask:mask,mouths:mouths,route:pts.slice(),selectedBed:bed,
         description:mouths.map(function(m){return m.name+' ['+m.lo+'..'+m.hi+']'}).join('; ')};
@@ -10343,7 +10890,7 @@ function riverBuildFromWorkflow(precomputedBumps){
             ' selected terrain/water surfaces unchanged; already built. No terrain, water or scenery edits.');
         rwbHybridDiscardV09077('verified completed route replay');
         dismissCompletedRiverPreview();
-        invalidateRiverAnalysis();
+        riverClearCompletedSelectionV09134();
         statusText='River and waterfalls already built; no changes needed.';
         refreshWindow();
         riverWorkClose();
@@ -10352,7 +10899,8 @@ function riverBuildFromWorkflow(precomputedBumps){
     }
     rwbHybridBuildSerialV09077++;
     rwbHybridDiscardV09077('new river construction '+rwbHybridBuildSerialV09077);
-    if(riverAnalysisReady&&riverAnalysisSignature===riverPathSignature()&&generateWater){
+    var isRiverwalkBuild = typeof selectedBankType !== "undefined" && selectedBankType === "riverwalk";
+    if(!isRiverwalkBuild&&riverAnalysisReady&&riverAnalysisSignature===riverPathSignature()&&generateWater){
         waterfallAuthorizedFootprint=null;
         waterfallWaterCorridor=null;
         var waterJoinAllowed=waterfallGetAuthorizedFootprint();
@@ -10421,8 +10969,14 @@ function riverBuildFromWorkflow(precomputedBumps){
                             ' waterfall candidate(s) prepared.';
                         refreshWindow();
                         if(riverWaterfallCandidates.length)waterfallPreviewOpen();
-                        else if(typeof riverFlushTropicalPalmsV09123==='function')
-                            riverFlushTropicalPalmsV09123('water join');
+                        else {
+                            if(typeof riverFlushTropicalPalmsV09123==='function')
+                                riverFlushTropicalPalmsV09123('water join');
+                            if(typeof riverFlushRiverwalkPathwaysV09127==='function')
+                                riverFlushRiverwalkPathwaysV09127('water join');
+                            riverClearCompletedSelectionV09134();
+                            refreshWindow();
+                        }
                     }catch(wjFallError){
                         statusText='River water join complete; waterfall preview needs review: '+String(wjFallError);
                         addDiagnostic(statusText,true);refreshWindow();
@@ -10554,12 +11108,12 @@ function riverBuildFromWorkflow(precomputedBumps){
     log('FLAT SECTION PREFLIGHT: '+plan.sections.length+' eligible; '+plan.skipped.length+' skipped. '+plan.skipped.join(' | '));
     var lakeSectionsForBuild=riverLakeSections();
     var tj=null;
-    if(!changedBumps.length&&!plan.skipped.length&&!Object.keys(choices||{}).length){
+    if(!isRiverwalkBuild&&!changedBumps.length&&!plan.skipped.length&&!Object.keys(choices||{}).length){
         riverWorkUpdate('Connecting waterways','Planning continuous terrace banks');
         try{tj=rwbTerraceJoinPlanV09032(plan.sections,lakeSectionsForBuild,waterfallGetAuthorizedFootprint(),getPaintedRiverbedTiles());}
         catch(terraceErr){log('TERRACE JOIN v0.9032: planner refused: '+String(terraceErr));}
     }
-    if((!tj||tj.error)&&!changedBumps.length&&!plan.skipped.length&&!Object.keys(choices||{}).length){
+    if(!isRiverwalkBuild&&(!tj||tj.error)&&!changedBumps.length&&!plan.skipped.length&&!Object.keys(choices||{}).length){
         var aj=rwbAdaptiveGradientJoinPlanV09071(plan.sections,lakeSectionsForBuild,
             waterfallGetAuthorizedFootprint(),getPaintedRiverbedTiles());
         if(aj&&aj.mode==='terrace_join')tj=aj;
@@ -10612,8 +11166,14 @@ function riverBuildFromWorkflow(precomputedBumps){
                 statusText='River terrace join complete; '+riverWaterfallCandidates.length+' waterfall candidate(s) prepared.';
                 refreshWindow();
                 if(riverWaterfallCandidates.length)waterfallPreviewOpen();
-                else if(typeof riverFlushTropicalPalmsV09123==='function')
-                    riverFlushTropicalPalmsV09123('terrace join');
+                else {
+                    if(typeof riverFlushTropicalPalmsV09123==='function')
+                        riverFlushTropicalPalmsV09123('terrace join');
+                    if(typeof riverFlushRiverwalkPathwaysV09127==='function')
+                        riverFlushRiverwalkPathwaysV09127('terrace join');
+                    riverClearCompletedSelectionV09134();
+                    refreshWindow();
+                }
             }catch(terraceWfError){statusText='River terrace join completed; waterfall preview needs review: '+String(terraceWfError);addDiagnostic(statusText,true);refreshWindow();}
             riverWorkClose();
         },30);
@@ -10636,7 +11196,9 @@ function riverBuildFromWorkflow(precomputedBumps){
             }
             riverPoints=terrainBuildOriginalPath;
             terrainBuildQueue=null;terrainBuildOriginalPath=null;riverPaintedBedExclusions=null;riverEnclosedBumpBedSupplement=[];
-            if(rwbHybridSessionV09038){
+            if(isRiverwalkBuild){
+                log('RIVERWALK: vertical canal sections complete; skipping sloped lake-mouth passes.');
+            }else if(rwbHybridSessionV09038){
                 log('HYBRID ROUTE: bypassing legacy lake-mouth passes so protected mouths stay intact for hybrid water-join.');
             }else{
             var jointMeshAcceptedV09008=false;
@@ -10743,27 +11305,141 @@ function formatEdgeSummary(){
     if(!isLandscapingStyleSelected())return "Edge: off";
     return landscapingWidth>0?("With edge: "+getCalculatedTotalLandscapingWidth()+" tiles"):"No edge halo";
 }
+function formatRiverStyleHint(){
+    if(landscapingOptions.lushVegetation)return "Gentle banks with dirt, grass clumps & rock outcrops.";
+    if(landscapingOptions.rockyShore)return "Gentle banks with rocky shore styling (planned).";
+    if(landscapingOptions.sandyShore)return "Gentle banks with sand & clustered palm trees.";
+    if(landscapingOptions.cliffs)return "Steep cliff riverbank styling (planned).";
+    return "Gentle sloped grassy banks with no added scenery.";
+}
 function refreshWindow() {
     var win = ui.getWindow(WINDOW_CLASS);
     if (!win) return;
 
-    var bankPicker=win.findWidget("riverBankTypeDropdown");
-    if(bankPicker)bankPicker.selectedIndex=BANK_TYPES.indexOf(selectedBankType);
     var landscapingPicker=win.findWidget("landscapingTypeDropdown");
     if(landscapingPicker)landscapingPicker.selectedIndex=getLandscapingDropdownIndex();
     var landscapingActive=isLandscapingStyleSelected();
-    var densityActive=landscapingActive&&landscapingWidth>0;
+    var isRiverwalkSelected=selectedBankType==="riverwalk"||!!landscapingOptions.pathwaysWalls;
+    var isPathwaysWalls=isRiverwalkSelected;
+    var densityActive=landscapingActive&&landscapingWidth>0&&!isPathwaysWalls;
     var edgeLabel=win.findWidget("landscapingWidthLabel");
     if(edgeLabel)edgeLabel.isDisabled=!landscapingActive;
     var edgeSpinner=win.findWidget("landscapingWidthSpinner");
     if(edgeSpinner)edgeSpinner.isDisabled=!landscapingActive;
+    var straightenLabel=win.findWidget("riverwalkStraightenLabel");
+    if(straightenLabel){
+        straightenLabel.isVisible=isRiverwalkSelected;
+        straightenLabel.isDisabled=generationInProgress;
+    }
+    var straightenPicker=win.findWidget("riverwalkStraightenDropdown");
+    if(straightenPicker){
+        straightenPicker.isVisible=isRiverwalkSelected;
+        straightenPicker.selectedIndex=RIVERWALK_STRAIGHTEN_MODES.indexOf(riverwalkStraightenMode);
+        straightenPicker.isDisabled=generationInProgress;
+    }
+    var styleHintLabel=win.findWidget("riverStyleHintLabel");
+    if(styleHintLabel){
+        styleHintLabel.isVisible=!isRiverwalkSelected;
+        styleHintLabel.text=formatRiverStyleHint();
+    }
     var densityLabel=win.findWidget("landscapingDensityLabel");
-    if(densityLabel)densityLabel.isDisabled=!densityActive;
+    if(densityLabel){
+        densityLabel.isVisible=!isPathwaysWalls;
+        densityLabel.isDisabled=!densityActive;
+    }
     var densityPicker=win.findWidget("landscapingDensityDropdown");
     if(densityPicker){
+        densityPicker.isVisible=!isPathwaysWalls;
         densityPicker.selectedIndex=LANDSCAPING_DENSITIES.indexOf(landscapingDensity);
         densityPicker.isDisabled=!densityActive;
     }
+    var wallState=riverGetCanalWallDropdownStateV09126();
+    var activeWall=wallState.active;
+    var wallLabel=win.findWidget("canalWallStyleLabel");
+    if(wallLabel){
+        wallLabel.isVisible=isPathwaysWalls;
+        wallLabel.isDisabled=wallState.disabled||generationInProgress;
+    }
+    var wallBtn=win.findWidget("canalWallStyleButton");
+    if(wallBtn){
+        wallBtn.isVisible=isPathwaysWalls;
+        wallBtn.isDisabled=wallState.disabled||generationInProgress;
+        // In OpenRCT2, ButtonWidget text and image share a union: NEVER set .text
+        // after .image, or OpenRCT2 switches the button back to text mode and wipes the icon.
+        if(activeWall&&typeof activeWall.baseImageId==="number"){
+            wallBtn.image=activeWall.baseImageId;
+        }else{
+            wallBtn.text=activeWall?activeWall.name.slice(0,6):"Wall";
+        }
+        wallBtn.tooltip=activeWall
+            ? ("Canal wall: "+activeWall.name+" (click to change)")
+            : "Click to choose canal wall style";
+    }
+    var pathState=riverGetPathSurfacePickerStateV09126();
+    var activePath=pathState.active;
+    var pathDisabled=pathState.disabled||landscapingWidth<=0||generationInProgress;
+    var pathLabel=win.findWidget("riverwalkPathStyleLabel");
+    if(pathLabel){
+        pathLabel.isVisible=isPathwaysWalls;
+        pathLabel.isDisabled=pathDisabled;
+    }
+    var pathBtn=win.findWidget("riverwalkPathStyleButton");
+    if(pathBtn){
+        pathBtn.isVisible=isPathwaysWalls;
+        pathBtn.isDisabled=pathDisabled;
+        if(activePath&&typeof activePath.baseImageId==="number"){
+            pathBtn.image=activePath.baseImageId;
+        }else{
+            pathBtn.text=activePath?activePath.name.slice(0,6):"Path";
+        }
+        pathBtn.tooltip=activePath
+            ? ("Path style: "+activePath.name+(landscapingWidth<=0?" (set Edge > 0 to enable)":" (click to change)"))
+            : "Click to choose path style";
+    }
+    var fenceState=riverGetFencePickerStateV09128();
+    var activeFence=fenceState.active;
+    var fenceDisabled=landscapingWidth<=0||generationInProgress;
+    var fencePreviewId=activeFence?riverGetFencePreviewImageIdV09128(activeFence):null;
+    var fenceLabel=win.findWidget("riverwalkFenceStyleLabel");
+    if(fenceLabel){
+        fenceLabel.isVisible=isPathwaysWalls;
+        fenceLabel.isDisabled=fenceDisabled;
+    }
+    var fenceBtn=win.findWidget("riverwalkFenceStyleButton");
+    if(fenceBtn){
+        fenceBtn.isVisible=isPathwaysWalls;
+        fenceBtn.isDisabled=fenceDisabled;
+        if(typeof fencePreviewId==="number"){
+            fenceBtn.image=fencePreviewId;
+        }else{
+            fenceBtn.text=activeFence?activeFence.name.slice(0,6):"None";
+        }
+        fenceBtn.tooltip=activeFence&&!activeFence.isNone
+            ? ("Fence style: "+activeFence.name+(landscapingWidth<=0?" (set Edge > 0 to enable)":" (click to change)"))
+            : ("Fence style: None"+(landscapingWidth<=0?" (set Edge > 0 to enable)":" (click to choose canal fence)"));
+    }
+    var fenceSlots=(isPathwaysWalls&&activeFence&&!activeFence.isNone)
+        ? riverDetectFenceColourSlotsV09132(activeFence)
+        : { primary:false, secondary:false, tertiary:false };
+    var fenceP1=win.findWidget("riverwalkFencePrimaryColourPicker");
+    if(fenceP1){
+        fenceP1.isVisible=fenceSlots.primary;
+        fenceP1.isDisabled=fenceDisabled;
+        fenceP1.colour=riverwalkFencePrimaryColour;
+    }
+    var fenceP2=win.findWidget("riverwalkFenceSecondaryColourPicker");
+    if(fenceP2){
+        fenceP2.isVisible=fenceSlots.secondary;
+        fenceP2.isDisabled=fenceDisabled;
+        fenceP2.colour=riverwalkFenceSecondaryColour;
+    }
+    var fenceP3=win.findWidget("riverwalkFenceTertiaryColourPicker");
+    if(fenceP3){
+        fenceP3.isVisible=fenceSlots.tertiary;
+        fenceP3.isDisabled=fenceDisabled;
+        fenceP3.colour=riverwalkFenceTertiaryColour;
+    }
+    if(!isPathwaysWalls)closeVisualObjectPickerV09126();
 
     var selectButton = win.findWidget("selectPathButton");
     if(selectButton){
@@ -10789,6 +11465,11 @@ function refreshWindow() {
 
     var churnCheckbox = win.findWidget("waterfallChurnOption");
     if(churnCheckbox)churnCheckbox.isChecked=waterfallChurnEnabled;
+    var naturalizeDropdown = win.findWidget("waterfallNaturalizeDropdown");
+    if(naturalizeDropdown){
+        naturalizeDropdown.selectedIndex=Math.max(0,WATERFALL_NATURALIZE_MODES.indexOf(waterfallNaturalizeMode));
+        naturalizeDropdown.isDisabled=generationInProgress||waterfallBuildBusy||waterfallWizardBusy;
+    }
     var colorable=isWaterfallColorable();
     var colourLabel = win.findWidget("waterfallColourLabel");
     if(colourLabel)colourLabel.isVisible=colorable;
@@ -10835,7 +11516,9 @@ function captureOriginalTileSelection() {
 
 // Cache completed strokes individually. Drawing never destroys previous bank previews.
 function ensureRiverHighlightCache() {
-    var signature=riverWidth+"/"+riverDepth+"/"+landscapingWidth;
+    var bankSig = typeof selectedBankType !== "undefined" ? selectedBankType : "gentle_slope";
+    var styleSig = typeof isLandscapingStyleSelected === "function" ? (isLandscapingStyleSelected() ? "1" : "0") : "1";
+    var signature=riverWidth+"/"+riverDepth+"/"+landscapingWidth+"/"+bankSig+"/"+styleSig;
     if(riverHighlightWidthSignature!==signature || !riverHighlightCache || riverHighlightCachedStrokes>riverStrokeStarts.length){
         riverHighlightCache=[];riverHighlightKeySet={};riverHighlightCachedStrokes=0;
         riverHighlightWidthSignature=signature;
@@ -10909,16 +11592,95 @@ function dismissCompletedRiverPreview() {
         catch (err) { log('Could not clear completed river preview: ' + err); }
     }
 }
+function riverClearCompletedSelectionV09134() {
+    if (riverPoints.length && riverStrokeStarts.length && typeof map !== 'undefined' && map && map.size) {
+        var snapPts = [];
+        for (var i = 0; i < riverPoints.length; i++) {
+            snapPts.push([riverPoints[i].x, riverPoints[i].y]);
+        }
+        riverLastBuiltFixtureV09134 = {
+            format: 1,
+            mapWidth: map.size.x,
+            mapHeight: map.size.y,
+            points: snapPts,
+            strokeStarts: riverStrokeStarts.slice(),
+            riverWidth: riverWidth,
+            riverDepth: riverDepth,
+            waterLevel: waterLevel,
+            landscapingWidth: landscapingWidth,
+            generateWater: generateWater,
+            selectedBankType: selectedBankType,
+            landscapingOptions: JSON.parse(JSON.stringify(landscapingOptions))
+        };
+    }
+    cancelDrawingTool();
+    riverPoints = [];
+    riverStrokeStarts = [];
+    riverStrokeActiveStart = -1;
+    riverHighlightCache = null;
+    riverHighlightKeySet = {};
+    riverHighlightCachedStrokes = 0;
+    riverHighlightWidthSignature = "";
+    riverPreviewDismissedAfterBuild = false;
+    invalidateRiverAnalysis();
+}
 function refreshPathPreview() {
+    if (!riverPoints.length) return;
     riverPreviewDismissedAfterBuild = false;
     applyPathHighlight();
 }
 
 function selectBankType(bankType) {
     if (BANK_TYPES.indexOf(bankType) === -1) return;
-    selectedBankType = bankType;
+    if (bankType === "riverwalk") {
+        setLandscapingOption("pathwaysWalls", true);
+        return;
+    }
+    if (bankType === "cliffs") {
+        setLandscapingOption("cliffs", true);
+        return;
+    }
+    selectedBankType = "gentle_slope";
+    if (landscapingOptions.pathwaysWalls || landscapingOptions.cliffs) {
+        for (var k in landscapingOptions) {
+            if (Object.prototype.hasOwnProperty.call(landscapingOptions, k)) {
+                landscapingOptions[k] = false;
+            }
+        }
+    }
+    riverHighlightCache = null;
+    riverHighlightKeySet = {};
+    riverHighlightCachedStrokes = 0;
+    riverHighlightWidthSignature = "";
+    invalidateRiverAnalysis();
+    if (riverPoints.length > 0 && !riverPreviewDismissedAfterBuild) refreshPathPreview();
     maybeAutoSaveUserSettings();
     refreshWindow();
+}
+
+function setRiverwalkStraightenMode(mode) {
+    if (RIVERWALK_STRAIGHTEN_MODES.indexOf(mode) < 0) return;
+    riverwalkStraightenMode = mode;
+    riverHighlightCache = null;
+    riverHighlightKeySet = {};
+    riverHighlightCachedStrokes = 0;
+    riverHighlightWidthSignature = "";
+    invalidateRiverAnalysis();
+    if (riverPoints.length > 0 && !riverPreviewDismissedAfterBuild) refreshPathPreview();
+    log("Riverwalk auto-straighten set to " + mode + ".");
+    maybeAutoSaveUserSettings();
+    refreshWindow();
+}
+
+function setWaterfallNaturalizeMode(mode) {
+    if (WATERFALL_NATURALIZE_MODES.indexOf(mode) < 0) return;
+    waterfallNaturalizeMode = mode;
+    log("Waterfall naturalize set to " + mode + ".");
+    maybeAutoSaveUserSettings();
+    refreshWindow();
+    if (ui.getWindow(waterfallPreviewWindowClass) && !waterfallWizardBusy && !waterfallBuildBusy) {
+        waterfallPreviewOpen();
+    }
 }
 
 function getLandscapingDropdownIndex() {
@@ -10938,18 +11700,252 @@ function setLandscapingDensity(density) {
     refreshWindow();
 }
 
+function setCanalWallEdgeByIndex(dropdownIndex) {
+    var edges = riverGetAvailableCanalWallEdgesV09126();
+    if (!edges.length || dropdownIndex < 0 || dropdownIndex >= edges.length) return;
+    var chosen = edges[dropdownIndex];
+    selectedCanalWallEdgeId = chosen.identifier;
+    log('Canal wall style set to "' + chosen.name + '" (' + chosen.identifier + ').');
+    maybeAutoSaveUserSettings();
+    refreshWindow();
+}
+
+function setRiverwalkPathSurfaceByIndex(dropdownIndex) {
+    var surfaces = riverGetAvailablePathSurfacesV09126();
+    if (!surfaces.length || dropdownIndex < 0 || dropdownIndex >= surfaces.length) return;
+    var chosen = surfaces[dropdownIndex];
+    selectedRiverwalkPathSurfaceId = chosen.identifier;
+    log('Path style set to "' + chosen.name + '" (' + chosen.identifier + ').');
+    maybeAutoSaveUserSettings();
+    refreshWindow();
+}
+
+function setRiverwalkFenceByIndex(dropdownIndex) {
+    var fences = riverGetAvailableFencesV09128();
+    if (!fences.length || dropdownIndex < 0 || dropdownIndex >= fences.length) return;
+    var chosen = fences[dropdownIndex];
+    selectedRiverwalkFenceId = chosen.isNone ? "" : chosen.identifier;
+    log('Fence style set to "' + chosen.name + '"' + (chosen.identifier ? (' (' + chosen.identifier + ')') : '') + '.');
+    maybeAutoSaveUserSettings();
+    refreshWindow();
+}
+
+function closeVisualObjectPickerV09126() {
+    try {
+        var existing = ui.getWindow(VISUAL_PICKER_WINDOW_CLASS);
+        if (existing) existing.close();
+    } catch (err) { /* ignore close errors */ }
+}
+
+// Reusable visual swatch-grid picker for canal walls, pathways, and fences (with optional pagination).
+function openVisualObjectPickerV09126(config) {
+    if (!config || !config.items || !config.items.length) return null;
+    closeVisualObjectPickerV09126();
+    var items = config.items;
+    var maxCols = config.maxCols || 5;
+    var maxRows = config.maxRows || 6;
+    var pageSize = maxCols * maxRows;
+    var totalPages = Math.max(1, Math.ceil(items.length / pageSize));
+    var selectedIdx = typeof config.selectedIndex === "number" ? config.selectedIndex : 0;
+    var page = typeof config.page === "number"
+        ? Math.max(0, Math.min(totalPages - 1, config.page))
+        : Math.max(0, Math.min(totalPages - 1, Math.floor(Math.max(0, selectedIdx) / pageSize)));
+    var startIdx = page * pageSize;
+    var pageItems = items.slice(startIdx, startIdx + pageSize);
+    var cols = totalPages > 1 ? maxCols : Math.min(maxCols, Math.max(1, pageItems.length));
+    var rows = totalPages > 1 ? Math.min(maxRows, Math.ceil(pageItems.length / cols)) : Math.ceil(pageItems.length / cols);
+    var cellW = config.cellWidth || 47;
+    var cellH = config.cellHeight || 36;
+    var gap = 2;
+    var pad = 8;
+    var topY = 20;
+    var gridW = cols * cellW + (cols - 1) * gap;
+    var gridH = rows * cellH + (rows - 1) * gap;
+    var winW = Math.max(180, gridW + pad * 2);
+    var pagerY = topY + gridH + 5;
+    var footerY = totalPages > 1 ? (pagerY + 20) : (topY + gridH + 6);
+    var winH = footerY + 18;
+    var widgets = [];
+    var selectedItem = (selectedIdx >= 0 && selectedIdx < items.length) ? items[selectedIdx] : null;
+    var selectedName = selectedItem ? selectedItem.name : "";
+    for (var i = 0; i < pageItems.length; i++) {
+        (function (item, localIdx, globalIdx) {
+            var col = localIdx % cols;
+            var row = Math.floor(localIdx / cols);
+            var isSelected = globalIdx === selectedIdx;
+            var btn = {
+                type: "button",
+                name: "visualPickerItem_" + globalIdx,
+                x: pad + col * (cellW + gap),
+                y: topY + row * (cellH + gap),
+                width: cellW,
+                height: cellH,
+                border: true,
+                isPressed: isSelected,
+                tooltip: item.name,
+                onClick: function () {
+                    if (typeof config.onSelect === "function") config.onSelect(item, globalIdx);
+                    closeVisualObjectPickerV09126();
+                }
+            };
+            var imgId = typeof config.resolvePreviewImage === "function"
+                ? config.resolvePreviewImage(item)
+                : item.baseImageId;
+            if (typeof imgId === "number") btn.image = imgId;
+            else btn.text = String(item.name || "").slice(0, 6);
+            widgets.push(btn);
+        })(pageItems[i], i, startIdx + i);
+    }
+    if (totalPages > 1) {
+        widgets.push({
+            type: "button",
+            name: "visualPickerPrevPage",
+            x: pad,
+            y: pagerY,
+            width: 52,
+            height: 16,
+            text: "< Prev",
+            isDisabled: page <= 0,
+            onClick: function () {
+                if (page > 0) openVisualObjectPickerV09126(Object.assign({}, config, { page: page - 1 }));
+            }
+        });
+        widgets.push({
+            type: "label",
+            name: "visualPickerPageLabel",
+            x: pad + 56,
+            y: pagerY + 2,
+            width: winW - pad * 2 - 112,
+            height: 14,
+            textAlign: "centred",
+            text: "Page " + (page + 1) + " / " + totalPages
+        });
+        widgets.push({
+            type: "button",
+            name: "visualPickerNextPage",
+            x: winW - pad - 52,
+            y: pagerY,
+            width: 52,
+            height: 16,
+            text: "Next >",
+            isDisabled: page >= totalPages - 1,
+            onClick: function () {
+                if (page < totalPages - 1) openVisualObjectPickerV09126(Object.assign({}, config, { page: page + 1 }));
+            }
+        });
+    }
+    widgets.push({
+        type: "label",
+        name: "visualPickerFooterLabel",
+        x: pad,
+        y: footerY,
+        width: winW - pad * 2,
+        height: 14,
+        text: selectedName ? ("Current: " + selectedName) : "Click a swatch to select"
+    });
+    var desc = {
+        classification: VISUAL_PICKER_WINDOW_CLASS,
+        title: config.title || "Select Style",
+        width: winW,
+        height: winH,
+        colours: [7, 7, 7],
+        widgets: widgets
+    };
+    var mainWin = ui.getWindow(WINDOW_CLASS);
+    if (mainWin && typeof mainWin.x === "number" && typeof mainWin.y === "number") {
+        var targetX = mainWin.x + mainWin.width + 6;
+        var targetY = mainWin.y + 120;
+        if (typeof ui.width === "number" && targetX + winW > ui.width - 8) {
+            targetX = Math.max(8, mainWin.x - winW - 6);
+        }
+        if (typeof ui.height === "number" && targetY + winH > ui.height - 8) {
+            targetY = Math.max(30, ui.height - winH - 8);
+        }
+        desc.x = targetX;
+        desc.y = targetY;
+    }
+    return ui.openWindow(desc);
+}
+
+function openCanalWallStylePickerV09126() {
+    var existing = ui.getWindow(VISUAL_PICKER_WINDOW_CLASS);
+    if (existing && existing.title === "Canal Wall Style") {
+        closeVisualObjectPickerV09126();
+        return null;
+    }
+    var state = riverGetCanalWallDropdownStateV09126();
+    if (state.disabled || !state.edges.length) return null;
+    return openVisualObjectPickerV09126({
+        title: "Canal Wall Style",
+        items: state.edges,
+        selectedIndex: state.selectedIndex,
+        maxCols: 5,
+        cellWidth: 47,
+        cellHeight: 36,
+        onSelect: function (item, idx) {
+            setCanalWallEdgeByIndex(idx);
+        }
+    });
+}
+
+function openPathStylePickerV09126() {
+    var existing = ui.getWindow(VISUAL_PICKER_WINDOW_CLASS);
+    if (existing && existing.title === "Path Style") {
+        closeVisualObjectPickerV09126();
+        return null;
+    }
+    var state = riverGetPathSurfacePickerStateV09126();
+    if (state.disabled || landscapingWidth <= 0 || !state.surfaces.length) return null;
+    return openVisualObjectPickerV09126({
+        title: "Path Style",
+        items: state.surfaces,
+        selectedIndex: state.selectedIndex,
+        maxCols: 5,
+        cellWidth: 47,
+        cellHeight: 36,
+        onSelect: function (item, idx) {
+            setRiverwalkPathSurfaceByIndex(idx);
+        }
+    });
+}
+
+function openFenceStylePickerV09128() {
+    var existing = ui.getWindow(VISUAL_PICKER_WINDOW_CLASS);
+    if (existing && existing.title === "Fence Style") {
+        closeVisualObjectPickerV09126();
+        return null;
+    }
+    var state = riverGetFencePickerStateV09128();
+    if (landscapingWidth <= 0 || !state.fences.length) return null;
+    return openVisualObjectPickerV09126({
+        title: "Fence Style",
+        items: state.fences,
+        selectedIndex: state.selectedIndex,
+        maxCols: 6,
+        maxRows: 5,
+        cellWidth: 47,
+        cellHeight: 36,
+        resolvePreviewImage: function (item) {
+            return riverGetFencePreviewImageIdV09128(item);
+        },
+        onSelect: function (item, idx) {
+            setRiverwalkFenceByIndex(idx);
+        }
+    });
+}
+
 function setLandscapingOption(optionName, isChecked) {
-    // OpenRCT2 scripting exposes native checkboxes, not radio widgets.
-    // Keep their familiar appearance but enforce radio-button semantics:
-    // exactly one selection, including explicit "None" to disable painting.
+    // Unified River Style selection: each style determines both bank shape and landscaping.
     var selected=optionName==="none"?"":optionName;
     if(selected&&!Object.prototype.hasOwnProperty.call(landscapingOptions,selected))return;
-    if(!isChecked){refreshWindow();return;} // Cannot uncheck a radio choice.
+    if(!isChecked){refreshWindow();return;}
     for(var k in landscapingOptions)if(Object.prototype.hasOwnProperty.call(landscapingOptions,k))
         landscapingOptions[k]=(k===selected);
+    selectedBankType=(selected==="pathwaysWalls")?"riverwalk":(selected==="cliffs"?"cliffs":"gentle_slope");
     riverHighlightCache=null;riverHighlightKeySet={};
     riverHighlightCachedStrokes=0;riverHighlightWidthSignature="";
-    if(riverPoints.length>0)refreshPathPreview();
+    invalidateRiverAnalysis();
+    if(riverPoints.length>0&&!riverPreviewDismissedAfterBuild)refreshPathPreview();
     maybeAutoSaveUserSettings();
     refreshWindow();
 }
@@ -11029,9 +12025,11 @@ function startDrawingTool() {
     if (generationInProgress) return;
     if (ui.tool && ui.tool.id === TOOL_ID) cancelDrawingTool();
     captureOriginalTileSelection();
+    riverLastBuiltFixtureV09134 = null;
     riverPoints = [];
     riverStrokeStarts = [];
     riverHighlightCache=null;riverHighlightCachedStrokes=0;
+    riverPreviewDismissedAfterBuild = false;
     invalidateRiverAnalysis();
     isDrawing = true;
     dragActive = false;
@@ -11135,7 +12133,7 @@ function handleMainWindowTabChange(win) {
     if (activeTab === "info") {
         if (ui.tool && ui.tool.id === TOOL_ID) cancelDrawingTool();
         restoreOriginalTileSelection();
-    } else if (riverPoints.length > 0) {
+    } else if (riverPoints.length > 0 && !riverPreviewDismissedAfterBuild) {
         applyPathHighlight();
     }
     if (targetWin) {
@@ -11174,9 +12172,11 @@ function clearPath() {
     riverActiveTestName="";
     waterfallTestCaseProfile=[];
     waterfallTestCaseActive=false;
+    riverLastBuiltFixtureV09134 = null;
     riverPoints = [];
     riverStrokeStarts = [];
-    riverHighlightCache=null;riverHighlightCachedStrokes=0;
+    riverHighlightCache=null;riverHighlightKeySet={};riverHighlightCachedStrokes=0;riverHighlightWidthSignature="";
+    riverPreviewDismissedAfterBuild = false;
     invalidateRiverAnalysis();
     restoreOriginalTileSelection();
     statusText = "Path cleared.";
@@ -11191,16 +12191,24 @@ var waterWizardLastBridgeReqId="";
 function captureRiverTestFixture(){
     if(generationInProgress||waterfallWizardBusy)return {ok:false,error:'Wait until construction finishes before saving.'};
     if(dragActive||riverStrokeActiveStart>=0)return {ok:false,error:'Finish the current drag before saving.'};
-    if(!riverPoints.length||!riverStrokeStarts.length)return {ok:false,error:'Draw a river selection in Water Wizard before saving.'};
-    var points=[];
-    for(var i=0;i<riverPoints.length;i++)points.push([riverPoints[i].x,riverPoints[i].y]);
-    var fixture={format:1,mapWidth:map.size.x,mapHeight:map.size.y,
-        points:points,strokeStarts:riverStrokeStarts.slice(),
-        riverWidth:riverWidth,riverDepth:riverDepth,waterLevel:waterLevel,
-        landscapingWidth:landscapingWidth,
-        generateWater:generateWater,selectedBankType:selectedBankType,
-        landscapingOptions:JSON.parse(JSON.stringify(landscapingOptions)),
-        waterfallSettings:waterfallCaptureTestSettings()};
+    var fixture;
+    if(riverPoints.length&&riverStrokeStarts.length){
+        var points=[];
+        for(var i=0;i<riverPoints.length;i++)points.push([riverPoints[i].x,riverPoints[i].y]);
+        fixture={format:1,mapWidth:map.size.x,mapHeight:map.size.y,
+            points:points,strokeStarts:riverStrokeStarts.slice(),
+            riverWidth:riverWidth,riverDepth:riverDepth,waterLevel:waterLevel,
+            landscapingWidth:landscapingWidth,
+            generateWater:generateWater,selectedBankType:selectedBankType,
+            landscapingOptions:JSON.parse(JSON.stringify(landscapingOptions)),
+            waterfallSettings:waterfallCaptureTestSettings()};
+    }else if(riverLastBuiltFixtureV09134&&riverLastBuiltFixtureV09134.mapWidth===map.size.x&&
+        riverLastBuiltFixtureV09134.mapHeight===map.size.y){
+        fixture=JSON.parse(JSON.stringify(riverLastBuiltFixtureV09134));
+        fixture.waterfallSettings=waterfallCaptureTestSettings();
+    }else{
+        return {ok:false,error:'Draw a river selection in Water Wizard before saving.'};
+    }
     if(!fixture.waterfallSettings.length&&waterfallTestCaseActive)
         fixture.waterfallSettings=JSON.parse(JSON.stringify(waterfallTestCaseProfile));
     return {ok:true,fixture:fixture,activeTestName:riverActiveTestName};
@@ -11243,6 +12251,7 @@ function loadRiverTestSelection(fixture,loadedName){
         }):[];
         waterfallTestCaseActive=waterfallTestCaseProfile.length>0;
         riverActiveTestName=loadedName||"";
+        riverLastBuiltFixtureV09134=null;
         cancelDrawingTool();
         riverPoints=points;
         riverStrokeStarts=starts.slice();
@@ -11414,8 +12423,168 @@ function rwbRasterSegmentV09033(g){
         }
     }
 }
+function riverStraightenRiverwalkStrokeV09125(points, modeOverride) {
+    if (!points || points.length < 2) return points ? points.slice() : [];
+    var mode = modeOverride !== undefined ? modeOverride : riverwalkStraightenMode;
+    if (RIVERWALK_STRAIGHTEN_MODES.indexOf(mode) < 0) mode = 'medium';
+    var dedup = [{ x: points[0].x, y: points[0].y }];
+    for (var i = 1; i < points.length; i++) {
+        var prev = dedup[dedup.length - 1];
+        if (points[i].x !== prev.x || points[i].y !== prev.y) {
+            dedup.push({ x: points[i].x, y: points[i].y });
+        }
+    }
+    if (dedup.length < 2 || mode === 'off') return dedup;
+
+    // Mode parameters (geometric progression from bold formal canals to light jitter cleanup):
+    // - strong: formal straight canals & single 90-degree rectilinear elbows (original v0.9125 behavior).
+    // - medium: balanced halfway step — long straight legs (~6-7 tiles on diagonals, max deviation ~5 tiles).
+    // - low:    light straightening — cleans 1-tile jitter, hugs curves with shorter steps (max deviation ~2.5 tiles).
+    var eps = mode === 'strong' ? 1.6 : (mode === 'medium' ? 1.35 : 1.05);
+    var snapMaxOffset = mode === 'strong' ? 2 : (mode === 'medium' ? 2 : 1);
+    var snapMinRatio = mode === 'strong' ? 3 : (mode === 'medium' ? 4 : 5);
+    var maxElbowDev = mode === 'strong' ? Infinity : (mode === 'medium' ? 5.0 : 2.5);
+
+    var keep = {};
+    keep[0] = true;
+    keep[dedup.length - 1] = true;
+    var stack = [[0, dedup.length - 1]];
+    while (stack.length > 0) {
+        var seg = stack.pop();
+        var sIdx = seg[0], eIdx = seg[1];
+        if (eIdx - sIdx <= 1) continue;
+        var a = dedup[sIdx], b = dedup[eIdx];
+        var maxDist = -1, maxIdx = -1;
+        for (var k = sIdx + 1; k < eIdx; k++) {
+            var d = distancePointToSegment(dedup[k].x, dedup[k].y, a.x, a.y, b.x, b.y);
+            if (d > maxDist) { maxDist = d; maxIdx = k; }
+        }
+        if (maxDist > eps && maxIdx >= 0) {
+            keep[maxIdx] = true;
+            stack.push([sIdx, maxIdx]);
+            stack.push([maxIdx, eIdx]);
+        }
+    }
+    var kpIndices = [];
+    for (i = 0; i < dedup.length; i++) {
+        if (keep[i]) kpIndices.push(i);
+    }
+
+    function elbowError(startPt, elbowPt, endPt, fromIdx, toIdx) {
+        var total = 0;
+        for (var idx = fromIdx; idx <= toIdx; idx++) {
+            var pt = dedup[idx];
+            var d1 = distancePointToSegment(pt.x, pt.y, startPt.x, startPt.y, elbowPt.x, elbowPt.y);
+            var d2 = distancePointToSegment(pt.x, pt.y, elbowPt.x, elbowPt.y, endPt.x, endPt.y);
+            var dm = d1 < d2 ? d1 : d2;
+            total += dm * dm;
+        }
+        return total;
+    }
+
+    var ortho = [{ x: dedup[kpIndices[0]].x, y: dedup[kpIndices[0]].y }];
+    for (i = 1; i < kpIndices.length; i++) {
+        var cur = ortho[ortho.length - 1];
+        var fromIdx = kpIndices[i - 1], toIdx = kpIndices[i];
+        var target = dedup[toIdx];
+        var dx = target.x - cur.x, dy = target.y - cur.y;
+        if (dx === 0 && dy === 0) continue;
+        var adx = Math.abs(dx), ady = Math.abs(dy);
+        if (dx === 0 || dy === 0) {
+            ortho.push({ x: target.x, y: target.y });
+        } else if (snapMaxOffset > 0 && ady <= snapMaxOffset && adx >= ady * snapMinRatio) {
+            // Nearly horizontal drag with slight wobble -> snap straight.
+            ortho.push({ x: target.x, y: cur.y });
+        } else if (snapMaxOffset > 0 && adx <= snapMaxOffset && ady >= adx * snapMinRatio) {
+            // Nearly vertical drag with slight wobble -> snap straight.
+            ortho.push({ x: cur.x, y: target.y });
+        } else {
+            // Genuine bend or diagonal -> single 90-degree elbow (Strong) or staircase steps (Medium/Low).
+            var e1 = { x: target.x, y: cur.y };
+            var e2 = { x: cur.x, y: target.y };
+            var startHorizontal = elbowError(cur, e1, target, fromIdx, toIdx) <= elbowError(cur, e2, target, fromIdx, toIdx);
+            var singleDev = (adx * ady) / Math.sqrt(dx * dx + dy * dy);
+            var steps = maxElbowDev === Infinity ? 1 : Math.max(1, Math.ceil(singleDev / maxElbowDev));
+            var prevStep = cur;
+            for (var s = 1; s <= steps; s++) {
+                var nx = (s === steps) ? target.x : Math.round(cur.x + dx * (s / steps));
+                var ny = (s === steps) ? target.y : Math.round(cur.y + dy * (s / steps));
+                if (nx === prevStep.x && ny === prevStep.y) continue;
+                if (nx !== prevStep.x && ny !== prevStep.y) {
+                    ortho.push(startHorizontal ? { x: nx, y: prevStep.y } : { x: prevStep.x, y: ny });
+                }
+                ortho.push({ x: nx, y: ny });
+                prevStep = { x: nx, y: ny };
+            }
+        }
+    }
+
+    // Remove redundant collinear intermediate vertices.
+    var clean = [ortho[0]];
+    for (i = 1; i < ortho.length; i++) {
+        var p = ortho[i];
+        var last = clean[clean.length - 1];
+        if (p.x === last.x && p.y === last.y) continue;
+        if (clean.length >= 2) {
+            var prev2 = clean[clean.length - 2];
+            if ((prev2.x === last.x && last.x === p.x) || (prev2.y === last.y && last.y === p.y)) {
+                clean[clean.length - 1] = p;
+                continue;
+            }
+        }
+        clean.push(p);
+    }
+    return clean;
+}
+
+function riverRasterizeRiverwalkTilesV09125(points, width, includeSlopes) {
+    var vertices = riverStraightenRiverwalkStrokeV09125(points);
+    var result = [];
+    if (vertices.length < 2) return result;
+    var size = getMapSize();
+    var minBound = MAP_EDGE_MARGIN;
+    var maxBoundX = size.x - MAP_EDGE_MARGIN - 1;
+    var maxBoundY = size.y - MAP_EDGE_MARGIN - 1;
+    var neg = Math.floor((width - 1) / 2);
+    var pos = Math.floor(width / 2);
+    var rows = [];
+    var minY = size.y, maxY = -1, minX = size.x, maxX = -1;
+    for (var i = 0; i < vertices.length - 1; i++) {
+        var a = vertices[i], b = vertices[i + 1];
+        var x1 = clamp(Math.min(a.x, b.x) - neg, minBound, maxBoundX);
+        var x2 = clamp(Math.max(a.x, b.x) + pos, minBound, maxBoundX);
+        var y1 = clamp(Math.min(a.y, b.y) - neg, minBound, maxBoundY);
+        var y2 = clamp(Math.max(a.y, b.y) + pos, minBound, maxBoundY);
+        if (y1 < minY) minY = y1;
+        if (y2 > maxY) maxY = y2;
+        if (x1 < minX) minX = x1;
+        if (x2 > maxX) maxX = x2;
+        for (var y = y1; y <= y2; y++) {
+            var row = rows[y];
+            if (!row) row = rows[y] = [];
+            for (var x = x1; x <= x2; x++) row[x] = true;
+        }
+    }
+    for (var ry = minY; ry <= maxY; ry++) {
+        var rrow = rows[ry];
+        if (!rrow) continue;
+        for (var rx = minX; rx <= maxX; rx++) {
+            if (!rrow[rx]) continue;
+            var surface = getSurface(rx, ry);
+            if (riverIsOwnedSurface(surface) && (includeSlopes || surface.slope === 0)) {
+                result.push({ x: rx, y: ry });
+            }
+        }
+    }
+    return result;
+}
+
 function buildRiverTileList(widthOverride, includeSlopes) {
     var effectiveWidth=widthOverride===undefined?riverWidth:widthOverride;
+    if (typeof selectedBankType !== "undefined" && selectedBankType === "riverwalk" &&
+        riverwalkStraightenMode !== "off") {
+        return riverRasterizeRiverwalkTilesV09125(riverPoints, effectiveWidth, includeSlopes);
+    }
     var line=buildWorkingCentreline(effectiveWidth),result=[];
     if(line.length<2)return result;
     var g=rwbRasterGeometryV09033(line,effectiveWidth);
@@ -11592,6 +12761,39 @@ function getBankRaiseActionFromOriginalPath(tile) {
 }
 
 function buildRiverTerrainPlan(tiles, paintedBedExclusions, options) {
+    var isRiverwalk = typeof selectedBankType !== "undefined" && selectedBankType === "riverwalk";
+    if (isRiverwalk) {
+        var rwRefHeight = null;
+        for (var rwi = 0; rwi < tiles.length; rwi++) {
+            var rwSurf = getSurface(tiles[rwi].x, tiles[rwi].y);
+            if (!rwSurf) continue;
+            if (rwSurf.slope !== 0) {
+                return { error: "Riverwalk canal sections require completely flat, unsloped terrain across each riverbed section." };
+            }
+            if (rwRefHeight === null) rwRefHeight = rwSurf.baseHeight;
+            if (rwSurf.baseHeight !== rwRefHeight) {
+                return { error: "Riverwalk canal sections require each flat riverbed section to share one elevation." };
+            }
+        }
+        if (rwRefHeight === null) return { error: "Could not determine the starting terrain height." };
+        var rwBottom = rwRefHeight - riverDepth * 2;
+        if (rwBottom < 2) {
+            return { error: "The selected River Depth would lower the bottom below the game's minimum land height. Choose a shallower river or a higher starting area." };
+        }
+        var rwPlan = [];
+        for (rwi = 0; rwi < tiles.length; rwi++) {
+            rwPlan.push({ x: tiles[rwi].x, y: tiles[rwi].y, kind: "bottom", band: 0 });
+        }
+        return {
+            plan: rwPlan,
+            banks: [],
+            referenceHeight: rwRefHeight,
+            bottomBaseHeight: rwBottom,
+            waterHeight: rwBottom + 2,
+            slopeBands: 0,
+            isRiverwalk: true
+        };
+    }
     var allowSpillover=!!(options&&options.allowSpillover);
     var line = buildWorkingCentreline();
     var riverLookup = {};
@@ -12310,6 +13512,14 @@ function riverPaintSandyTerrainV09099(bedTiles,bankTiles,preexpanded) {
 // The same painter is used by ordinary river construction, but water joins
 // use different constructors and must explicitly invoke it on success.
 function riverPaintNewJoinTilesV09101(changes,waters) {
+    if(landscapingOptions.pathwaysWalls&&typeof riverRecordPendingPathwayCoreV09127==='function'){
+        var pwTiles=[];
+        for(var pi=0;pi<(changes||[]).length;pi++)
+            if(changes[pi]&&changes[pi].oldWater===0)pwTiles.push(changes[pi]);
+        for(var wi=0;wi<(waters||[]).length;wi++)
+            if(waters[wi]&&waters[wi].oldWater===0)pwTiles.push(waters[wi]);
+        riverRecordPendingPathwayCoreV09127(pwTiles,[]);
+    }
     if(landscapingOptions.lushVegetation)
         return riverPaintForestV09102(changes,waters,true);
     if(!landscapingOptions.sandyShore)return {skipped:'option disabled'};
@@ -12831,21 +14041,13 @@ function riverFlushTropicalPalmsV09123(label) {
         typeof context.queryAction !== 'function' || typeof context.executeAction !== 'function') {
         return;
     }
-    var jobs = plan.placements, placed = 0, failed = 0;
+    var jobs = plan.placements;
     var clusterCounts = { 1: 0, 3: 0, 5: 0 };
     for (i = 0; i < plan.clusters.length; i++) {
         clusterCounts[plan.clusters[i]] = (clusterCounts[plan.clusters[i]] || 0) + 1;
     }
-    function nextPalm(n) {
-        if (n >= jobs.length) {
-            addDiagnostic('TROPICAL BEACH PALMS ' + label + ': placed ' + placed + '/' + jobs.length +
-                ' palm trees across ' + plan.eligibleCount + ' edge tiles (density=' + landscapingDensity +
-                ' 1/' + plan.tilesPerTree + ', clusters=[1:' + clusterCounts[1] + ', 3:' + clusterCounts[3] +
-                ', 5:' + clusterCounts[5] + '], objects=' + palms.length + ', failed=' + failed + ').', false);
-            return;
-        }
-        var job = jobs[n];
-        var args = {
+    riverRunQueuedActionsV09129(jobs, 'smallsceneryplace', function (job) {
+        return {
             x: job.x * TILE_SIZE,
             y: job.y * TILE_SIZE,
             z: 0,
@@ -12856,21 +14058,812 @@ function riverFlushTropicalPalmsV09123(label) {
             secondaryColour: job.secondaryColour,
             tertiaryColour: job.tertiaryColour
         };
-        try {
-            context.queryAction('smallsceneryplace', args, function (q) {
-                if (!waterfallActionOK(q)) { failed++; nextPalm(n + 1); return; }
-                context.executeAction('smallsceneryplace', args, function (r) {
-                    if (waterfallActionOK(r)) placed++;
-                    else failed++;
-                    nextPalm(n + 1);
-                });
-            });
-        } catch (err) {
-            failed++;
-            nextPalm(n + 1);
+    }, null, function (res) {
+        addDiagnostic('TROPICAL BEACH PALMS ' + label + ': placed ' + res.placed + '/' + res.total +
+            ' palm trees across ' + plan.eligibleCount + ' edge tiles (density=' + landscapingDensity +
+            ' 1/' + plan.tilesPerTree + ', clusters=[1:' + clusterCounts[1] + ', 3:' + clusterCounts[3] +
+            ', 5:' + clusterCounts[5] + '], objects=' + palms.length + ', failed=' + res.failed +
+            (res.firstError ? (' [' + res.firstError + ']') : '') + ').', false);
+    });
+}
+
+function riverFindRetainingWallEdgeStyleV09125() {
+    if (typeof objectManager === 'undefined' || !objectManager ||
+        typeof objectManager.getAllObjects !== 'function') return null;
+    var all;
+    try { all = objectManager.getAllObjects('terrain_edge') || []; }
+    catch (e) { return null; }
+    var tier1 = null, tier2 = null, tier3 = null;
+    for (var i = 0; i < all.length; i++) {
+        var o = all[i];
+        if (!o) continue;
+        var id = String(o.identifier || '').toLowerCase();
+        var name = String(o.name || '').toLowerCase();
+        var idx = typeof o.index === 'number' ? o.index : i;
+        if (/\bvoid\b|\bice\b/.test(id) || /\bvoid\b|\bice\b/.test(name)) continue;
+        if (/\.brick$|brick/.test(id) || /\bbrick\b/.test(name)) {
+            if (!tier1) tier1 = { index: idx, identifier: id, name: String(o.name || id) };
+        } else if (/stone_grey|stone_brown|stone|masonry|ashlar|cobble|canal|retaining/.test(id) ||
+            /\b(stone|masonry|ashlar|cobble|canal|wall)\b/.test(name)) {
+            if (!tier2) tier2 = { index: idx, identifier: id, name: String(o.name || id) };
+        } else if (/stucco|wood_red|wood_black|iron/.test(id) || /\b(stucco|wood|iron)\b/.test(name)) {
+            if (!tier3) tier3 = { index: idx, identifier: id, name: String(o.name || id) };
         }
     }
-    nextPalm(0);
+    return tier1 || tier2 || tier3;
+}
+
+function riverGetAvailableCanalWallEdgesV09126() {
+    if (typeof objectManager === 'undefined' || !objectManager ||
+        typeof objectManager.getAllObjects !== 'function') return [];
+    var all;
+    try { all = objectManager.getAllObjects('terrain_edge') || []; }
+    catch (e) { return []; }
+    var list = [];
+    for (var i = 0; i < all.length; i++) {
+        var o = all[i];
+        if (!o) continue;
+        var id = String(o.identifier || '');
+        var idLower = id.toLowerCase();
+        var rawName = String(o.name || '').trim();
+        var nameLower = rawName.toLowerCase();
+        if (/\bvoid\b/.test(idLower) || /\bvoid\b/.test(nameLower)) continue;
+        var displayName = rawName;
+        if (!displayName) {
+            var tail = id.split('.').pop() || ('Edge ' + i);
+            displayName = tail.replace(/_/g, ' ').replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+        }
+        list.push({
+            index: typeof o.index === 'number' ? o.index : i,
+            identifier: id,
+            name: displayName,
+            baseImageId: typeof o.baseImageId === 'number' ? o.baseImageId : null
+        });
+    }
+    return list;
+}
+
+function riverResolveCanalWallEdgeV09126() {
+    var available = riverGetAvailableCanalWallEdgesV09126();
+    if (selectedCanalWallEdgeId) {
+        var target = String(selectedCanalWallEdgeId).toLowerCase();
+        for (var i = 0; i < available.length; i++) {
+            if (available[i].identifier.toLowerCase() === target) {
+                return available[i];
+            }
+        }
+    }
+    return riverFindRetainingWallEdgeStyleV09125();
+}
+
+function riverGetCanalWallDropdownStateV09126() {
+    var edges = riverGetAvailableCanalWallEdgesV09126();
+    if (!edges.length) {
+        return { items: ['(No wall styles loaded)'], selectedIndex: 0, edges: [], active: null, disabled: true };
+    }
+    var active = riverResolveCanalWallEdgeV09126();
+    var selectedIdx = 0;
+    if (active) {
+        for (var i = 0; i < edges.length; i++) {
+            if (edges[i].index === active.index && edges[i].identifier === active.identifier) {
+                selectedIdx = i;
+                break;
+            }
+        }
+    }
+    var items = [];
+    for (var j = 0; j < edges.length; j++) items.push(edges[j].name);
+    return { items: items, selectedIndex: selectedIdx, edges: edges, active: edges[selectedIdx], disabled: false };
+}
+
+function riverGetPathSurfacePickerStateV09126() {
+    var surfaces = riverGetAvailablePathSurfacesV09126();
+    if (!surfaces.length) {
+        return { items: ['(No paths loaded)'], selectedIndex: 0, surfaces: [], active: null, disabled: true };
+    }
+    var active = riverResolvePathSurfaceV09126();
+    var selectedIdx = 0;
+    if (active) {
+        for (var i = 0; i < surfaces.length; i++) {
+            if (surfaces[i].index === active.index && surfaces[i].identifier === active.identifier) {
+                selectedIdx = i;
+                break;
+            }
+        }
+    }
+    var items = [];
+    for (var j = 0; j < surfaces.length; j++) items.push(surfaces[j].name);
+    return { items: items, selectedIndex: selectedIdx, surfaces: surfaces, active: surfaces[selectedIdx], disabled: false };
+}
+
+function riverGetAvailablePathSurfacesV09126() {
+    if (typeof objectManager === 'undefined' || !objectManager ||
+        typeof objectManager.getAllObjects !== 'function') return [];
+    var all;
+    try { all = objectManager.getAllObjects('footpath_surface') || []; }
+    catch (e) { return []; }
+    var list = [];
+    for (var i = 0; i < all.length; i++) {
+        var o = all[i];
+        if (!o) continue;
+        // FootpathSurfaceObject flag bit 0 (1) marks queue-line paths; exclude queues and invisible paths.
+        if (typeof o.flags === 'number' && (o.flags & 1) !== 0) continue;
+        var id = String(o.identifier || '');
+        var idLower = id.toLowerCase();
+        var rawName = String(o.name || '').trim();
+        var nameLower = rawName.toLowerCase();
+        if (/queue|invisible/.test(idLower) || /\b(queue|invisible)\b/.test(nameLower)) continue;
+        var displayName = rawName;
+        if (!displayName) {
+            var tail = id.split('.').pop() || ('Path ' + i);
+            displayName = tail.replace(/_/g, ' ').replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+        }
+        list.push({
+            index: typeof o.index === 'number' ? o.index : i,
+            identifier: id,
+            name: displayName,
+            baseImageId: typeof o.baseImageId === 'number' ? o.baseImageId : null
+        });
+    }
+    return list;
+}
+
+function riverResolvePathSurfaceV09126() {
+    var available = riverGetAvailablePathSurfacesV09126();
+    if (!available.length) return null;
+    if (selectedRiverwalkPathSurfaceId) {
+        var target = String(selectedRiverwalkPathSurfaceId).toLowerCase();
+        for (var i = 0; i < available.length; i++) {
+            if (available[i].identifier.toLowerCase() === target) return available[i];
+        }
+    }
+    var tier1 = null, tier2 = null;
+    for (var j = 0; j < available.length; j++) {
+        var s = available[j];
+        var idL = s.identifier.toLowerCase(), nmL = s.name.toLowerCase();
+        if (/tiles_grey|tiles_brown|crazy_paving|cobble|brick|stone|paving|paver|slate/.test(idL) ||
+            /\b(tile|tiles|paving|cobble|brick|stone|slate)\b/.test(nmL)) {
+            if (!tier1) tier1 = s;
+        } else if (/tarmac|road/.test(idL) || /\b(tarmac|road)\b/.test(nmL)) {
+            if (!tier2) tier2 = s;
+        }
+    }
+    return tier1 || tier2 || available[0];
+}
+
+var riverFencePreviewCacheV09128 = {};
+var riverFenceColourSlotsCacheV09132 = {};
+
+function riverClearFencePreviewCacheV09128() {
+    if (typeof ui !== 'undefined' && ui && ui.imageManager && typeof ui.imageManager.free === 'function') {
+        var keys = Object.keys(riverFencePreviewCacheV09128);
+        for (var i = 0; i < keys.length; i++) {
+            var entry = riverFencePreviewCacheV09128[keys[i]];
+            if (entry && entry.range) {
+                try { ui.imageManager.free(entry.range); } catch (err) { /* ignore free errors */ }
+            }
+        }
+    }
+    riverFencePreviewCacheV09128 = {};
+    riverFenceColourSlotsCacheV09132 = {};
+}
+
+// Inspects a wall/fence sprite's 8bpp palette pixels via ui.imageManager.getPixelData
+// to detect Primary (243..254), Secondary (202..213), and Tertiary (46..57) remap slots,
+// because OpenRCT2's WallObject API does not expose WallSceneryFlag directly.
+function riverDetectFenceColourSlotsV09132(item) {
+    if (!item || item.isNone || typeof item.baseImageId !== 'number') {
+        return { primary: false, secondary: false, tertiary: false };
+    }
+    var cacheKey = String(item.baseImageId);
+    if (riverFenceColourSlotsCacheV09132[cacheKey]) {
+        return riverFenceColourSlotsCacheV09132[cacheKey];
+    }
+    var hasGetPixelData = typeof ui !== 'undefined' && ui && ui.imageManager &&
+        typeof ui.imageManager.getPixelData === 'function';
+    if (!hasGetPixelData) {
+        return { primary: false, secondary: false, tertiary: false };
+    }
+    var hasP = false, hasS = false, hasT = false;
+    function scanByte(b) {
+        if (b >= 243 && b <= 254) hasP = true;
+        else if (b >= 202 && b <= 213) hasS = true;
+        else if (b >= 46 && b <= 57) hasT = true;
+    }
+    try {
+        var maxScan = (typeof item.numImages === 'number' && item.numImages >= 2) ? 2 : 1;
+        for (var off = 0; off < maxScan; off++) {
+            var pd = ui.imageManager.getPixelData(item.baseImageId + off);
+            if (!pd || !pd.data || !pd.data.length) continue;
+            var data = pd.data;
+            if (pd.type === 'raw') {
+                for (var i = 0; i < data.length; i++) scanByte(data[i]);
+            } else if (pd.type === 'rle') {
+                var h = pd.height || 0;
+                if (h <= 0 || data.length < h * 2) continue;
+                for (var row = 0; row < h; row++) {
+                    var pos = data[row * 2] | (data[row * 2 + 1] << 8);
+                    var guard = 0;
+                    while (pos + 1 < data.length && guard < 256) {
+                        guard++;
+                        var hdr = data[pos];
+                        var len = hdr & 0x7F;
+                        pos += 2;
+                        for (var k = 0; k < len && pos < data.length; k++) {
+                            scanByte(data[pos++]);
+                        }
+                        if ((hdr & 0x80) !== 0) break;
+                    }
+                }
+            }
+        }
+    } catch (err) {
+        return { primary: false, secondary: false, tertiary: false };
+    }
+    // Mirror OpenRCT2 Scenery.cpp colour hierarchy: Secondary requires Primary; Tertiary requires both.
+    var slots = {
+        primary: hasP,
+        secondary: hasP && hasS,
+        tertiary: hasP && hasS && hasT
+    };
+    riverFenceColourSlotsCacheV09132[cacheKey] = slots;
+    return slots;
+}
+
+// Renders a centered 43x32 preview sprite via ui.imageManager so both "None" and
+// negative-offset isometric wall/fence sprites fit cleanly inside 47x36 image buttons
+// without ever toggling ButtonWidget between text and image union modes.
+function riverGetFencePreviewImageIdV09128(item) {
+    if (!item) return null;
+    var hasMgr = typeof ui !== 'undefined' && ui && ui.imageManager &&
+        typeof ui.imageManager.allocate === 'function' &&
+        typeof ui.imageManager.draw === 'function';
+    if (!hasMgr) {
+        return (!item.isNone && typeof item.baseImageId === 'number') ? item.baseImageId : null;
+    }
+    var key = item.isNone ? 'none' : ('wall:' + item.baseImageId);
+    var slots = item.isNone ? null : riverDetectFenceColourSlotsV09132(item);
+    var colourSig = item.isNone
+        ? 'none'
+        : (slots.primary
+            ? (riverwalkFencePrimaryColour + ',' + (slots.secondary ? riverwalkFenceSecondaryColour : '-') + ',' +
+                (slots.tertiary ? riverwalkFenceTertiaryColour : '-'))
+            : 'native');
+    var cached = riverFencePreviewCacheV09128[key];
+    if (cached && cached.colourSig === colourSig) {
+        return cached.id;
+    }
+    if (!item.isNone && typeof item.baseImageId !== 'number') return null;
+    var range = cached ? cached.range : null;
+    var imgId = cached ? cached.id : null;
+    if (!cached) {
+        try { range = ui.imageManager.allocate(1); } catch (err) { return null; }
+        if (!range || typeof range.start !== 'number') return null;
+        imgId = range.start;
+    }
+    var W = 43, H = 32;
+    try {
+        ui.imageManager.draw(imgId, { width: W, height: H }, function (g) {
+            g.fill = 0;
+            g.clear();
+            if (item.isNone) {
+                g.colour = 0;
+                var sz = typeof g.measureText === 'function' ? g.measureText('None') : { width: 26, height: 10 };
+                var tx = Math.max(0, Math.floor((W - sz.width) / 2));
+                var ty = Math.max(0, Math.floor((H - sz.height) / 2));
+                g.text('None', tx, ty);
+            } else {
+                // Only apply colour remapping for detected colour slots so non-colorable walls render natively.
+                g.colour = slots.primary ? riverwalkFencePrimaryColour : undefined;
+                g.secondaryColour = slots.secondary ? riverwalkFenceSecondaryColour : undefined;
+                g.tertiaryColour = slots.tertiary ? riverwalkFenceTertiaryColour : undefined;
+                var info = typeof g.getImage === 'function' ? g.getImage(item.baseImageId) : null;
+                if (info && info.width > 0 && info.height > 0 && info.offset) {
+                    var dx = Math.floor((W - info.width) / 2) - info.offset.x;
+                    var dy = info.height <= H
+                        ? (Math.floor((H - info.height) / 2) - info.offset.y)
+                        : ((H - info.height) - info.offset.y);
+                    g.image(item.baseImageId, dx, dy);
+                } else {
+                    g.image(item.baseImageId, 22, 26);
+                }
+            }
+        });
+    } catch (drawErr) {
+        if (!cached) {
+            try { ui.imageManager.free(range); } catch (ignore) { /* ignore */ }
+        }
+        return (!item.isNone && typeof item.baseImageId === 'number') ? item.baseImageId : null;
+    }
+    riverFencePreviewCacheV09128[key] = { id: imgId, range: range, colourSig: colourSig };
+    return imgId;
+}
+
+function riverGetAvailableFencesV09128() {
+    var noneItem = { index: -1, identifier: '', name: 'None', isNone: true, baseImageId: null };
+    if (typeof objectManager === 'undefined' || !objectManager ||
+        typeof objectManager.getAllObjects !== 'function') return [noneItem];
+    var all;
+    try { all = objectManager.getAllObjects('wall') || []; }
+    catch (e) { return [noneItem]; }
+    var fencesFirst = [], otherWalls = [];
+    for (var i = 0; i < all.length; i++) {
+        var o = all[i];
+        if (!o) continue;
+        var id = String(o.identifier || '');
+        var idL = id.toLowerCase();
+        var rawName = String(o.name || '').trim();
+        var nameL = rawName.toLowerCase();
+        if (/wallwf|waterfall|invisible|blank|\bvoid\b|banner/.test(idL) ||
+            /\b(waterfall|invisible|blank|void|door|banner|sign)\b/.test(nameL)) continue;
+        var displayName = rawName;
+        if (!displayName) {
+            var tail = id.split('.').pop() || ('Fence ' + i);
+            displayName = tail.replace(/_/g, ' ').replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+        }
+        var entry = {
+            index: typeof o.index === 'number' ? o.index : i,
+            identifier: id,
+            name: displayName,
+            isNone: false,
+            baseImageId: typeof o.baseImageId === 'number' ? o.baseImageId : null,
+            numImages: typeof o.numImages === 'number' ? o.numImages : 1
+        };
+        if (/fence|rail|hedge|post|picket|balust|guard|parapet|barricade/.test(idL) ||
+            /\b(fence|railings?|hedge|post|picket|balustrade|guard|parapet)\b/.test(nameL)) {
+            fencesFirst.push(entry);
+        } else {
+            otherWalls.push(entry);
+        }
+    }
+    return [noneItem].concat(fencesFirst, otherWalls);
+}
+
+function riverResolveFenceV09128() {
+    var available = riverGetAvailableFencesV09128();
+    if (!selectedRiverwalkFenceId) return available[0];
+    var target = String(selectedRiverwalkFenceId).toLowerCase();
+    for (var i = 1; i < available.length; i++) {
+        if (available[i].identifier.toLowerCase() === target) return available[i];
+    }
+    return available[0];
+}
+
+function riverGetFencePickerStateV09128() {
+    var fences = riverGetAvailableFencesV09128();
+    var active = riverResolveFenceV09128();
+    var selectedIdx = 0;
+    if (active && !active.isNone) {
+        for (var i = 1; i < fences.length; i++) {
+            if (fences[i].index === active.index && fences[i].identifier === active.identifier) {
+                selectedIdx = i;
+                break;
+            }
+        }
+    }
+    var items = [];
+    for (var j = 0; j < fences.length; j++) items.push(fences[j].name);
+    return { items: items, selectedIndex: selectedIdx, fences: fences, active: fences[selectedIdx], disabled: false };
+}
+
+function riverPaintRiverwalkEdgesV09125(bedTiles) {
+    if (!bedTiles || !bedTiles.length) return { painted: 0, edge: null };
+    var edgeObj = riverResolveCanalWallEdgeV09126();
+    if (!edgeObj) {
+        addDiagnostic('RIVERWALK WALL EDGE: no retaining-wall terrain_edge object found; kept existing map edge style.', false);
+        return { painted: 0, edge: null };
+    }
+    var bedSet = {}, seen = {}, painted = 0;
+    var i, d, dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (i = 0; i < bedTiles.length; i++) {
+        bedSet[bedTiles[i].x + ',' + bedTiles[i].y] = true;
+    }
+    for (i = 0; i < bedTiles.length; i++) {
+        var bt = bedTiles[i], bs = getSurface(bt.x, bt.y);
+        if (!bs || (generateWater && bs.waterHeight === 0)) continue;
+        for (d = 0; d < dirs.length; d++) {
+            var nx = bt.x + dirs[d][0], ny = bt.y + dirs[d][1], nk = nx + ',' + ny;
+            if (bedSet[nk] || seen[nk]) continue;
+            seen[nk] = true;
+            var ns = getSurface(nx, ny);
+            if (!ns || !riverIsOwnedSurface(ns) || ns.waterHeight > 0) continue;
+            if (ns.baseHeight <= bs.baseHeight && ns.slope === 0) continue;
+            if (typeof ns.edgeStyle !== 'number') continue;
+            if (ns.edgeStyle === edgeObj.index) continue;
+            try {
+                ns.edgeStyle = edgeObj.index;
+                if (ns.edgeStyle === edgeObj.index) painted++;
+            } catch (err) { /* ignore non-writable edgeStyle */ }
+        }
+    }
+    addDiagnostic('RIVERWALK WALL EDGE: painted ' + painted + ' canal-side retaining wall tile(s) with "' +
+        edgeObj.name + '" (' + edgeObj.identifier + ', index ' + edgeObj.index + ').', false);
+    return { painted: painted, edge: edgeObj };
+}
+
+var riverPendingPathwayCoreV09127 = {};
+
+function riverResetPendingPathwaysV09127() {
+    riverPendingPathwayCoreV09127 = {};
+}
+
+function riverRecordPendingPathwayCoreV09127(bedTiles, bankTiles) {
+    var i, p;
+    var all = (bedTiles || []).concat(bankTiles || []);
+    for (i = 0; i < all.length; i++) {
+        p = all[i];
+        if (p && Number.isInteger(p.x) && Number.isInteger(p.y)) {
+            riverPendingPathwayCoreV09127[p.x + ',' + p.y] = { x: p.x, y: p.y };
+        }
+    }
+}
+
+// Matches OpenRCT2's FootpathGetOnTerrainPlacement (kDefaultPathSlope) for ground-hugging footpaths:
+// flat (0) and clean single-direction slopes (3, 6, 9, 12) only. Irregular, steep diagonal,
+// and 3-corner-raised slopes are skipped so paths never float on stilts or fail validation.
+function riverFootpathSlopeForSurfaceV09127(surfaceSlope) {
+    if (typeof surfaceSlope !== 'number' || (surfaceSlope & 16) !== 0) return null;
+    var mask = surfaceSlope & 15;
+    if (mask === 0) return { slopeType: 0, slopeDirection: 0 };
+    if (mask === 3) return { slopeType: 1, slopeDirection: 2 };
+    if (mask === 6) return { slopeType: 1, slopeDirection: 3 };
+    if (mask === 9) return { slopeType: 1, slopeDirection: 1 };
+    if (mask === 12) return { slopeType: 1, slopeDirection: 0 };
+    return null;
+}
+
+function riverResolvePathRailingsV09127() {
+    if (typeof objectManager === 'undefined' || !objectManager ||
+        typeof objectManager.getAllObjects !== 'function') return 0;
+    var all;
+    try { all = objectManager.getAllObjects('footpath_railings') || []; }
+    catch (e) { return 0; }
+    var preferred = null, first = null;
+    for (var i = 0; i < all.length; i++) {
+        var o = all[i];
+        if (!o) continue;
+        var idx = typeof o.index === 'number' ? o.index : i;
+        if (first === null) first = idx;
+        var idL = String(o.identifier || '').toLowerCase();
+        var nmL = String(o.name || '').toLowerCase();
+        if (preferred === null && (/stone|concrete|wood|bamboo|iron/.test(idL) || /\b(stone|concrete|wood|iron)\b/.test(nmL))) {
+            preferred = idx;
+        }
+    }
+    return preferred !== null ? preferred : (first !== null ? first : 0);
+}
+
+// OpenRCT2 WallPlaceAction edge directions (matching Footpath DirectionOffsets):
+// edge 0: (-1, 0), edge 1: (0, +1), edge 2: (+1, 0), edge 3: (0, -1).
+var RIVERWALK_FENCE_EDGE_DIRS_V09129 = [
+    { edge: 0, dx: -1, dy: 0 },
+    { edge: 1, dx: 0, dy: 1 },
+    { edge: 2, dx: 1, dy: 0 },
+    { edge: 3, dx: 0, dy: -1 }
+];
+
+// Prunes sloped footpath candidates that do not form a complete, continuous, walkable ramp
+// anchored to a flat footpath (planned or already on the map) at BOTH its uphill and downhill ends.
+// Follows OpenRCT2's FootpathIsZAndDirectionValid rules along DirectionOffsets:
+//   uphill   (+dx, +dy): flat at z + 16, or same-direction slope at z + 16
+//   downhill (-dx, -dy): flat at z,      or same-direction slope at z - 16
+function riverPruneDeadEndSlopedPathsV09133(placements) {
+    if (!placements || !placements.length) {
+        return { placements: [], pruned: 0 };
+    }
+    var byKey = {}, i, job;
+    for (i = 0; i < placements.length; i++) {
+        job = placements[i];
+        byKey[job.x + ',' + job.y] = job;
+    }
+    function hasMatchingPath(x, y, wantSlopeType, wantSlopeDir, wantZ) {
+        var planned = byKey[x + ',' + y];
+        if (planned) {
+            if (planned.z === wantZ && planned.slopeType === wantSlopeType &&
+                (wantSlopeType === 0 || planned.slopeDirection === wantSlopeDir)) {
+                return true;
+            }
+        }
+        if (typeof map === 'undefined' || !map || typeof map.getTile !== 'function') return false;
+        var tile = map.getTile(x, y);
+        if (!tile || !tile.elements) return false;
+        for (var e = 0; e < tile.elements.length; e++) {
+            var el = tile.elements[e];
+            if (!el || el.type !== 'footpath' || el.isGhost) continue;
+            var ez = typeof el.baseZ === 'number' ? el.baseZ : (el.baseHeight * TERRAIN_BASE_STEP_Z);
+            if (ez !== wantZ) continue;
+            var elSloped = typeof el.slopeDirection === 'number';
+            if (wantSlopeType === 0 && !elSloped) return true;
+            if (wantSlopeType === 1 && elSloped && el.slopeDirection === wantSlopeDir) return true;
+        }
+        return false;
+    }
+    var kept = [], pruned = 0;
+    var MAX_RAMP_STEPS = 256;
+    for (i = 0; i < placements.length; i++) {
+        job = placements[i];
+        if (job.slopeType !== 1) {
+            kept.push(job);
+            continue;
+        }
+        var dirVec = RIVERWALK_FENCE_EDGE_DIRS_V09129[job.slopeDirection];
+        if (!dirVec) {
+            pruned++;
+            continue;
+        }
+        var dx = dirVec.dx, dy = dirVec.dy, dir = job.slopeDirection;
+        var upOk = false, cx = job.x, cy = job.y, cz = job.z, step;
+        for (step = 0; step < MAX_RAMP_STEPS; step++) {
+            var ux = cx + dx, uy = cy + dy, uz = cz + WATER_SURFACE_STEP_Z;
+            if (hasMatchingPath(ux, uy, 0, 0, uz)) { upOk = true; break; }
+            if (hasMatchingPath(ux, uy, 1, dir, uz)) { cx = ux; cy = uy; cz = uz; continue; }
+            break;
+        }
+        if (!upOk) {
+            pruned++;
+            continue;
+        }
+        var downOk = false;
+        cx = job.x; cy = job.y; cz = job.z;
+        for (step = 0; step < MAX_RAMP_STEPS; step++) {
+            var lx = cx - dx, ly = cy - dy;
+            if (hasMatchingPath(lx, ly, 0, 0, cz)) { downOk = true; break; }
+            if (hasMatchingPath(lx, ly, 1, dir, cz - WATER_SURFACE_STEP_Z)) {
+                cx = lx; cy = ly; cz -= WATER_SURFACE_STEP_Z;
+                continue;
+            }
+            break;
+        }
+        if (!downOk) {
+            pruned++;
+            continue;
+        }
+        kept.push(job);
+    }
+    return { placements: kept, pruned: pruned };
+}
+
+function riverPlanRiverwalkPathwaysV09127(coreTiles, extraBedTiles) {
+    if (landscapingWidth <= 0) {
+        return { placements: [], skippedSlope: 0, skippedOccupied: 0, prunedDeadEndSlope: 0 };
+    }
+    var seen = {}, seenCore = {}, frontier = [], i, p, key, sf, tile;
+    for (i = 0; i < (coreTiles || []).length; i++) {
+        p = coreTiles[i];
+        if (!p || !Number.isInteger(p.x) || !Number.isInteger(p.y)) continue;
+        key = p.x + ',' + p.y;
+        if (!seen[key]) { seen[key] = true; seenCore[key] = true; frontier.push({ x: p.x, y: p.y }); }
+    }
+    // Include wet or waterfall-occupied painted riverbed tiles (e.g., stepped waterfall drops)
+    // so Edge pathways continue cleanly alongside waterfalls as well as flat canal runs.
+    for (i = 0; i < (extraBedTiles || []).length; i++) {
+        p = extraBedTiles[i];
+        if (!p || !Number.isInteger(p.x) || !Number.isInteger(p.y)) continue;
+        key = p.x + ',' + p.y;
+        if (seen[key]) continue;
+        sf = getSurface(p.x, p.y);
+        tile = map.getTile(p.x, p.y);
+        if (sf && (sf.waterHeight > 0 || (tile && tile.elements && tile.elements.length > 1))) {
+            seen[key] = true;
+            seenCore[key] = true;
+            frontier.push({ x: p.x, y: p.y });
+        }
+    }
+    var placements = [], skippedSlope = 0, skippedOccupied = 0;
+    for (var ring = 1; ring <= landscapingWidth && frontier.length; ring++) {
+        var next = [], ringJobs = [];
+        for (i = 0; i < frontier.length; i++) {
+            p = frontier[i];
+            for (var dy = -1; dy <= 1; dy++) {
+                for (var dx = -1; dx <= 1; dx++) {
+                    if (!dx && !dy) continue;
+                    var nx = p.x + dx, ny = p.y + dy, nk = nx + ',' + ny;
+                    if (seen[nk]) continue;
+                    seen[nk] = true;
+                    sf = getSurface(nx, ny);
+                    if (!sf || sf.waterHeight > 0 || !riverIsOwnedSurface(sf)) continue;
+                    tile = map.getTile(nx, ny);
+                    if (!tile || !tile.elements || tile.elements.length !== 1 || tile.elements[0].type !== 'surface') {
+                        skippedOccupied++;
+                        continue;
+                    }
+                    var slopeInfo = riverFootpathSlopeForSurfaceV09127(sf.slope);
+                    if (!slopeInfo) {
+                        skippedSlope++;
+                        continue;
+                    }
+                    var z = typeof sf.baseZ === 'number' ? sf.baseZ : (sf.baseHeight * TERRAIN_BASE_STEP_Z);
+                    next.push({ x: nx, y: ny });
+                    ringJobs.push({
+                        x: nx,
+                        y: ny,
+                        z: z,
+                        ring: ring,
+                        slopeType: slopeInfo.slopeType,
+                        slopeDirection: slopeInfo.slopeDirection
+                    });
+                }
+            }
+        }
+        ringJobs.sort(function (a, b) { return a.y !== b.y ? a.y - b.y : a.x - b.x; });
+        for (i = 0; i < ringJobs.length; i++) placements.push(ringJobs[i]);
+        frontier = next;
+    }
+    var prunedResult = riverPruneDeadEndSlopedPathsV09133(placements);
+    return {
+        placements: prunedResult.placements,
+        waterCoreSet: seenCore,
+        skippedSlope: skippedSlope,
+        skippedOccupied: skippedOccupied,
+        prunedDeadEndSlope: prunedResult.pruned
+    };
+}
+
+function riverPlanRiverwalkFencesV09129(placedPathTiles, waterCoreSet) {
+    if (!placedPathTiles || !placedPathTiles.length) return [];
+    var jobs = [], seenEdge = {}, i, d;
+    for (i = 0; i < placedPathTiles.length; i++) {
+        var pt = placedPathTiles[i];
+        if (!pt || !Number.isInteger(pt.x) || !Number.isInteger(pt.y)) continue;
+        for (d = 0; d < RIVERWALK_FENCE_EDGE_DIRS_V09129.length; d++) {
+            var dir = RIVERWALK_FENCE_EDGE_DIRS_V09129[d];
+            var nx = pt.x + dir.dx, ny = pt.y + dir.dy, nk = nx + ',' + ny;
+            var ns = getSurface(nx, ny);
+            var isWaterEdge = !!(ns && ns.waterHeight > 0) || !!(waterCoreSet && waterCoreSet[nk]);
+            if (!isWaterEdge) continue;
+            var ek = pt.x + ',' + pt.y + ':' + dir.edge;
+            if (seenEdge[ek]) continue;
+            seenEdge[ek] = true;
+            jobs.push({ x: pt.x, y: pt.y, edge: dir.edge });
+        }
+    }
+    return jobs;
+}
+
+// Executes a queue of queryAction -> executeAction jobs iteratively with O(1) call-stack depth.
+// In single-player OpenRCT2, queryAction/executeAction invoke callbacks synchronously inside C++;
+// recursive next(n + 1) chains blow QuickJS's call stack on long rivers (100+ edge tiles).
+function riverRunQueuedActionsV09129(jobs, actionName, buildArgs, onSuccess, onComplete) {
+    var n = 0, placed = 0, failed = 0, firstError = '';
+    function formatErr(res) {
+        if (!res) return 'no result';
+        return String(res.errorMessage || res.errorTitle || ('error ' + res.error));
+    }
+    function pump() {
+        while (n < jobs.length) {
+            var job = jobs[n];
+            var args = buildArgs(job);
+            var doneSync = false;
+            var waitingAsync = false;
+            var finishItem = function (ok, errText) {
+                if (ok) {
+                    placed++;
+                    if (typeof onSuccess === 'function') onSuccess(job);
+                } else {
+                    failed++;
+                    if (!firstError && errText) firstError = errText;
+                }
+                n++;
+                if (waitingAsync) pump();
+                else doneSync = true;
+            };
+            try {
+                context.queryAction(actionName, args, function (q) {
+                    if (!waterfallActionOK(q)) {
+                        finishItem(false, 'query: ' + formatErr(q));
+                        return;
+                    }
+                    try {
+                        context.executeAction(actionName, args, function (r) {
+                            if (waterfallActionOK(r)) finishItem(true, '');
+                            else finishItem(false, 'execute: ' + formatErr(r));
+                        });
+                    } catch (execErr) {
+                        finishItem(false, 'execute exception: ' + String(execErr));
+                    }
+                });
+            } catch (queryErr) {
+                finishItem(false, 'query exception: ' + String(queryErr));
+            }
+            if (!doneSync) {
+                waitingAsync = true;
+                return;
+            }
+        }
+        if (typeof onComplete === 'function') {
+            onComplete({ placed: placed, failed: failed, total: jobs.length, firstError: firstError });
+        }
+    }
+    pump();
+}
+
+function riverPlaceRiverwalkFencesV09129(label, placedPathTiles, waterCoreSet) {
+    var fenceObj = typeof riverResolveFenceV09128 === 'function' ? riverResolveFenceV09128() : null;
+    if (!fenceObj || fenceObj.isNone || typeof fenceObj.index !== 'number' || fenceObj.index < 0) return;
+    if (!placedPathTiles || !placedPathTiles.length) return;
+    if (typeof network !== 'undefined' && network.mode !== 'none') return;
+    if (typeof context === 'undefined' || !context ||
+        typeof context.queryAction !== 'function' || typeof context.executeAction !== 'function') {
+        return;
+    }
+    var jobs = riverPlanRiverwalkFencesV09129(placedPathTiles, waterCoreSet);
+    if (!jobs.length) {
+        addDiagnostic('RIVERWALK FENCES ' + label + ': 0 water-facing pathway edges found.', false);
+        return;
+    }
+    riverRunQueuedActionsV09129(jobs, 'wallplace', function (job) {
+        return {
+            x: job.x * TILE_SIZE,
+            y: job.y * TILE_SIZE,
+            z: 0,
+            object: fenceObj.index,
+            edge: job.edge,
+            primaryColour: riverwalkFencePrimaryColour,
+            secondaryColour: riverwalkFenceSecondaryColour,
+            tertiaryColour: riverwalkFenceTertiaryColour
+        };
+    }, null, function (res) {
+        addDiagnostic('RIVERWALK FENCES ' + label + ': placed ' + res.placed + '/' + res.total +
+            ' fence segment(s) using "' + fenceObj.name + '" (' + fenceObj.identifier +
+            ', index ' + fenceObj.index + ', failed=' + res.failed +
+            (res.firstError ? (' [' + res.firstError + ']') : '') + ').', false);
+    });
+}
+
+function riverFlushRiverwalkPathwaysV09127(label) {
+    var coreKeys = Object.keys(riverPendingPathwayCoreV09127);
+    var coreMap = riverPendingPathwayCoreV09127;
+    riverResetPendingPathwaysV09127();
+    if (!landscapingOptions.pathwaysWalls || landscapingWidth <= 0 || !coreKeys.length) return;
+    if (typeof network !== 'undefined' && network.mode !== 'none') return;
+    var pathObj = riverResolvePathSurfaceV09126();
+    if (!pathObj) {
+        addDiagnostic('RIVERWALK PATHWAYS ' + label + ' skipped: no footpath_surface object is loaded in this park.', false);
+        return;
+    }
+    var coreTiles = [];
+    for (var i = 0; i < coreKeys.length; i++) coreTiles.push(coreMap[coreKeys[i]]);
+    var extraBed = typeof getPaintedRiverbedTiles === 'function' ? getPaintedRiverbedTiles() : [];
+    var plan = riverPlanRiverwalkPathwaysV09127(coreTiles, extraBed);
+    if (!plan.placements.length) {
+        addDiagnostic('RIVERWALK PATHWAYS ' + label + ': 0 eligible edge tiles (edge=' + landscapingWidth +
+            ', skippedSlope=' + plan.skippedSlope + ', prunedSlope=' + (plan.prunedDeadEndSlope || 0) +
+            ', skippedOccupied=' + plan.skippedOccupied + ').', false);
+        return;
+    }
+    if (typeof context === 'undefined' || !context ||
+        typeof context.queryAction !== 'function' || typeof context.executeAction !== 'function') {
+        return;
+    }
+    var railingsIdx = riverResolvePathRailingsV09127();
+    var jobs = plan.placements, flatCount = 0, slopedCount = 0;
+    var placedPathTiles = [];
+    riverRunQueuedActionsV09129(jobs, 'footpathplace', function (job) {
+        return {
+            x: job.x * TILE_SIZE,
+            y: job.y * TILE_SIZE,
+            z: job.z,
+            direction: 0xFF,
+            object: pathObj.index,
+            railingsObject: railingsIdx,
+            slopeType: job.slopeType,
+            slopeDirection: job.slopeDirection,
+            constructFlags: 0
+        };
+    }, function (job) {
+        placedPathTiles.push(job);
+        if (job.slopeType === 1) slopedCount++;
+        else flatCount++;
+    }, function (res) {
+        addDiagnostic('RIVERWALK PATHWAYS ' + label + ': placed ' + res.placed + '/' + res.total +
+            ' footpath tile(s) using "' + pathObj.name + '" (' + pathObj.identifier +
+            ', index ' + pathObj.index + ', railings ' + railingsIdx + ', edge=' + landscapingWidth +
+            ', flat=' + flatCount + ', sloped=' + slopedCount +
+            ', skippedSlope=' + plan.skippedSlope + ', prunedSlope=' + (plan.prunedDeadEndSlope || 0) +
+            ', skippedOccupied=' + plan.skippedOccupied +
+            ', failed=' + res.failed + (res.firstError ? (' [' + res.firstError + ']') : '') + ').', false);
+        riverPlaceRiverwalkFencesV09129(label, placedPathTiles, plan.waterCoreSet);
+    });
 }
 
 function generateRiver(overrideTiles, completedCallback, constructionOptions) {
@@ -13012,6 +15005,12 @@ function generateRiver(overrideTiles, completedCallback, constructionOptions) {
             generationInProgress = false;
             // Texture changes are strictly opt-in and happen only after a
             // successful terrain/water build, never during planner preflight.
+            if (typeof selectedBankType !== "undefined" && selectedBankType === "riverwalk") {
+                riverPaintRiverwalkEdgesV09125(tiles);
+            }
+            if (landscapingOptions.pathwaysWalls && typeof riverRecordPendingPathwayCoreV09127 === 'function') {
+                riverRecordPendingPathwayCoreV09127(tiles, bankTiles);
+            }
             if(landscapingOptions.lushVegetation)
                 riverLogForestV09102(riverPaintForestV09102(tiles,bankTiles,false),'ordinary river');
             var sandResult=riverPaintSandyTerrainV09099(tiles,bankTiles);
@@ -13028,6 +15027,9 @@ function generateRiver(overrideTiles, completedCallback, constructionOptions) {
                 dismissCompletedRiverPreview();
                 if (typeof riverFlushTropicalPalmsV09123 === 'function')
                     riverFlushTropicalPalmsV09123('ordinary river');
+                if (typeof riverFlushRiverwalkPathwaysV09127 === 'function')
+                    riverFlushRiverwalkPathwaysV09127('ordinary river');
+                riverClearCompletedSelectionV09134();
             }
             statusText = generateWater
                 ? "River, banks, and water generated successfully. Water Level: " + waterLevel + ". Total River Width: " + totalWidth + " tiles."
@@ -13211,65 +15213,133 @@ function nativeSpinnerWidgets(name, caption, labelX, y, labelWidth, controlX, co
 function buildRiverTabWidgets() {
     var colorable = isWaterfallColorable();
     var landscapingActive = isLandscapingStyleSelected();
-    var densityActive = landscapingActive && landscapingWidth > 0;
+    var isRiverwalkSelected = selectedBankType === "riverwalk" || !!landscapingOptions.pathwaysWalls;
+    var isPathwaysWalls = isRiverwalkSelected;
+    var densityActive = landscapingActive && landscapingWidth > 0 && !isPathwaysWalls;
+    var wallState = riverGetCanalWallDropdownStateV09126();
+    var pathState = riverGetPathSurfacePickerStateV09126();
+    var pathDisabled = pathState.disabled || landscapingWidth <= 0 || generationInProgress;
+    var fenceState = riverGetFencePickerStateV09128();
+    var fenceDisabled = landscapingWidth <= 0 || generationInProgress;
+    var fencePreviewId = fenceState.active ? riverGetFencePreviewImageIdV09128(fenceState.active) : null;
+    var fenceSlots = (isPathwaysWalls && fenceState.active && !fenceState.active.isNone)
+        ? riverDetectFenceColourSlotsV09132(fenceState.active)
+        : { primary: false, secondary: false, tertiary: false };
     return [
-        // Group 1: River Dimensions (flat single-level layout)
-        { type:"groupbox", x:8, y:49, width:324, height:84, text:"River Dimensions" },
+        // Group 1: River Dimensions (pure waterway geometry + combined footprint readouts)
+        { type:"groupbox", x:8, y:49, width:324, height:82, text:"River Dimensions" },
         ...nativeSpinnerWidgets("riverWidth", "Bed Width:", 16, 65, 74, 92, 70, riverWidth,
             "Flat riverbed width in tiles", function(v){
                 riverWidth=v;riverHighlightCache=null;invalidateRiverAnalysis();
-                refreshPathPreview();maybeAutoSaveUserSettings();refreshWindow();
+                if(riverPoints.length>0&&!riverPreviewDismissedAfterBuild)refreshPathPreview();
+                maybeAutoSaveUserSettings();refreshWindow();
             }),
-        ...nativeSpinnerWidgets("riverDepth", "Depth:", 172, 65, 42, 216, 108, riverDepth,
+        ...nativeSpinnerWidgets("riverDepth", "Depth:", 178, 65, 72, 254, 70, riverDepth,
             "River depth in height levels", function(v){
                 riverDepth=v;if(waterLevel>riverDepth)waterLevel=riverDepth;
                 riverHighlightCache=null;invalidateRiverAnalysis();
-                refreshPathPreview();maybeAutoSaveUserSettings();refreshWindow();
+                if(riverPoints.length>0&&!riverPreviewDismissedAfterBuild)refreshPathPreview();
+                maybeAutoSaveUserSettings();refreshWindow();
             }),
         ...nativeSpinnerWidgets("waterLevel", "Water Level:", 16, 85, 74, 92, 70, waterLevel,
             "Water depth above the flat riverbed", function(v){
                 waterLevel=v;maybeAutoSaveUserSettings();refreshWindow();
             }),
-        { type:"label", x:172, y:87, width:42, height:14, text:"Bank:" },
-        { type:"dropdown", name:"riverBankTypeDropdown", x:216, y:85, width:108, height:15,
-            items:["Gentle Slope","Riverwalk","Cliffs","Beach"],
-            selectedIndex:BANK_TYPES.indexOf(selectedBankType),
-            tooltip:"Riverbank slope and wall style",
-            onChange:function(i){if(i>=0&&i<BANK_TYPES.length)selectBankType(BANK_TYPES[i]);} },
-        { type:"label", name:"totalWidthLabel", x:16, y:109, width:152, height:14,
+        { type:"label", name:"totalWidthLabel", x:16, y:108, width:152, height:14,
             text:formatFootprintSummary() },
-        { type:"label", name:"landscapingTotalLabel", x:172, y:109, width:152, height:14,
+        { type:"label", name:"landscapingTotalLabel", x:172, y:108, width:152, height:14,
             text:formatEdgeSummary() },
 
-        // Group 2: Landscaping & Waterfalls
-        { type:"groupbox", x:8, y:139, width:324, height:88, text:"Landscaping & Waterfalls" },
-        { type:"label", x:16, y:157, width:36, height:14, text:"Style:" },
-        { type:"dropdown", name:"landscapingTypeDropdown", x:54, y:155, width:156, height:15,
-            items:["None","Forest","Rocky Shore","Pathways and Walls","Tropical Beach","Cliffs"],
+        // Group 2: River Style (unified bank shape + shoreline landscaping)
+        { type:"groupbox", x:8, y:137, width:324, height:102, text:"River Style" },
+        { type:"label", x:16, y:155, width:36, height:14, text:"Style:" },
+        { type:"dropdown", name:"landscapingTypeDropdown", x:54, y:153, width:156, height:15,
+            items:["Natural (Plain)","Forest","Rocky Shore","Riverwalk","Tropical Beach","Cliffs"],
             selectedIndex:getLandscapingDropdownIndex(),
-            tooltip:"Optional shoreline terrain and scenery style",
+            tooltip:"Riverbank shape and shoreline landscaping style",
             onChange:function(i){
                 var options=["none","lushVegetation","rockyShore","pathwaysWalls","sandyShore","cliffs"];
                 if(i>=0&&i<options.length)setLandscapingOption(options[i],true);
             } },
-        ...nativeSpinnerWidgets("landscapingWidth", "Edge:", 218, 155, 34, 254, 70, landscapingWidth,
-            "Decorative landscaping halo width outside the riverbanks", function(v){
+        ...nativeSpinnerWidgets("landscapingWidth", "Edge:", 218, 153, 34, 254, 70, landscapingWidth,
+            "Landscaping / walkway band width outside the riverbanks", function(v){
                 if(!isLandscapingStyleSelected())return;
                 landscapingWidth=v;riverHighlightCache=null;riverHighlightKeySet={};
                 riverHighlightCachedStrokes=0;riverHighlightWidthSignature="";
-                refreshPathPreview();maybeAutoSaveUserSettings();refreshWindow();
+                if(riverPoints.length>0&&!riverPreviewDismissedAfterBuild)refreshPathPreview();
+                maybeAutoSaveUserSettings();refreshWindow();
             }, !landscapingActive),
-        { type:"label", name:"landscapingDensityLabel", x:16, y:177, width:48, height:14,
-            text:"Density:", isDisabled:!densityActive },
-        { type:"dropdown", name:"landscapingDensityDropdown", x:68, y:175, width:142, height:15,
+        { type:"label", name:"landscapingDensityLabel", x:16, y:175, width:48, height:14,
+            text:"Density:", isVisible:!isPathwaysWalls, isDisabled:!densityActive },
+        { type:"dropdown", name:"landscapingDensityDropdown", x:68, y:173, width:142, height:15,
             items:["Low","Medium","High"],
             selectedIndex:LANDSCAPING_DENSITIES.indexOf(landscapingDensity),
-            isDisabled:!densityActive,
+            isVisible:!isPathwaysWalls, isDisabled:!densityActive,
             tooltip:"Scenery density inside Edge (Low: 1/15, Medium: 1/10, High: 1/5 tiles)",
             onChange:function(i){
                 if(i>=0&&i<LANDSCAPING_DENSITIES.length)setLandscapingDensity(LANDSCAPING_DENSITIES[i]);
             } },
-        { type:"checkbox", name:"waterfallChurnOption", x:16, y:199, width:158, height:15,
+        { type:"label", name:"riverwalkStraightenLabel", x:16, y:175, width:98, height:14,
+            text:"Auto-straighten:", isVisible:isRiverwalkSelected, isDisabled:generationInProgress },
+        { type:"dropdown", name:"riverwalkStraightenDropdown", x:116, y:173, width:94, height:15,
+            items:["Strong","Medium","Low","Off"],
+            selectedIndex:RIVERWALK_STRAIGHTEN_MODES.indexOf(riverwalkStraightenMode),
+            isVisible:isRiverwalkSelected, isDisabled:generationInProgress,
+            tooltip:"How strongly Riverwalk straightens drawn paths (Strong, Medium, Low, or Off)",
+            onChange:function(i){
+                if(i>=0&&i<RIVERWALK_STRAIGHTEN_MODES.length)setRiverwalkStraightenMode(RIVERWALK_STRAIGHTEN_MODES[i]);
+            } },
+        { type:"label", name:"riverStyleHintLabel", x:16, y:207, width:308, height:14,
+            text:formatRiverStyleHint(), isVisible:!isRiverwalkSelected },
+        { type:"label", name:"canalWallStyleLabel", x:16, y:207, width:32, height:14,
+            text:"Wall:", isVisible:isPathwaysWalls, isDisabled:wallState.disabled||generationInProgress },
+        Object.assign({
+            type:"button", name:"canalWallStyleButton", x:50, y:195, width:47, height:36,
+            border:true, isVisible:isPathwaysWalls, isDisabled:wallState.disabled||generationInProgress,
+            tooltip:wallState.active?("Canal wall: "+wallState.active.name+" (click to change)"):"Click to choose canal wall style",
+            onClick:function(){openCanalWallStylePickerV09126();}
+        }, (wallState.active&&typeof wallState.active.baseImageId==="number")
+            ? { image:wallState.active.baseImageId }
+            : { text:wallState.active?wallState.active.name.slice(0,6):"Wall" }),
+        { type:"label", name:"riverwalkPathStyleLabel", x:116, y:207, width:34, height:14,
+            text:"Path:", isVisible:isPathwaysWalls, isDisabled:pathDisabled },
+        Object.assign({
+            type:"button", name:"riverwalkPathStyleButton", x:152, y:195, width:47, height:36,
+            border:true, isVisible:isPathwaysWalls, isDisabled:pathDisabled,
+            tooltip:pathState.active?("Path style: "+pathState.active.name+(landscapingWidth<=0?" (set Edge > 0 to enable)":" (click to change)")):"Click to choose path style",
+            onClick:function(){openPathStylePickerV09126();}
+        }, (pathState.active&&typeof pathState.active.baseImageId==="number")
+            ? { image:pathState.active.baseImageId }
+            : { text:pathState.active?pathState.active.name.slice(0,6):"Path" }),
+        { type:"label", name:"riverwalkFenceStyleLabel", x:216, y:207, width:42, height:14,
+            text:"Fence:", isVisible:isPathwaysWalls, isDisabled:fenceDisabled },
+        Object.assign({
+            type:"button", name:"riverwalkFenceStyleButton", x:260, y:195, width:47, height:36,
+            border:true, isVisible:isPathwaysWalls, isDisabled:fenceDisabled,
+            tooltip:(fenceState.active&&!fenceState.active.isNone)
+                ? ("Fence style: "+fenceState.active.name+(landscapingWidth<=0?" (set Edge > 0 to enable)":" (click to change)"))
+                : ("Fence style: None"+(landscapingWidth<=0?" (set Edge > 0 to enable)":" (click to choose canal fence)")),
+            onClick:function(){openFenceStylePickerV09128();}
+        }, (typeof fencePreviewId==="number")
+            ? { image:fencePreviewId }
+            : { text:fenceState.active?fenceState.active.name.slice(0,6):"None" }),
+        // Native 12x12 stacked colour pickers matching OpenRCT2's Scenery window (3 x 12 = 36px height).
+        { type:"colourpicker", name:"riverwalkFencePrimaryColourPicker", x:310, y:195, width:12, height:12,
+            colour:riverwalkFencePrimaryColour, isVisible:fenceSlots.primary, isDisabled:fenceDisabled,
+            tooltip:"Fence primary color",
+            onChange:function(c){setRiverwalkFenceColour(1,c);} },
+        { type:"colourpicker", name:"riverwalkFenceSecondaryColourPicker", x:310, y:207, width:12, height:12,
+            colour:riverwalkFenceSecondaryColour, isVisible:fenceSlots.secondary, isDisabled:fenceDisabled,
+            tooltip:"Fence secondary color",
+            onChange:function(c){setRiverwalkFenceColour(2,c);} },
+        { type:"colourpicker", name:"riverwalkFenceTertiaryColourPicker", x:310, y:219, width:12, height:12,
+            colour:riverwalkFenceTertiaryColour, isVisible:fenceSlots.tertiary, isDisabled:fenceDisabled,
+            tooltip:"Fence tertiary color",
+            onChange:function(c){setRiverwalkFenceColour(3,c);} },
+
+        // Group 3: Waterfall Settings (dedicated section for waterfall options)
+        { type:"groupbox", x:8, y:245, width:324, height:62, text:"Waterfall Settings" },
+        { type:"checkbox", name:"waterfallChurnOption", x:16, y:262, width:158, height:15,
             text:"Waterfall churn", isChecked:waterfallChurnEnabled,
             tooltip:"Add animated whitewater churn at waterfall drops",
             onChange:function(checked){
@@ -13278,40 +15348,50 @@ function buildRiverTabWidgets() {
                 maybeAutoSaveUserSettings();
                 refreshWindow();
             } },
-        { type:"label", name:"waterfallColourLabel", x:214, y:200, width:92, height:14,
+        { type:"label", name:"waterfallColourLabel", x:214, y:263, width:92, height:14,
             text:"Waterfall color:", isVisible:colorable },
-        { type:"colourpicker", name:"waterfallColourPicker", x:310, y:199, width:14, height:14,
+        { type:"colourpicker", name:"waterfallColourPicker", x:310, y:262, width:14, height:14,
             colour:WATERFALL_WALL_PRIMARY_COLOUR, isVisible:colorable,
             tooltip:"Waterfall color (used by colorable waterfall objects)",
             onChange:function(colour){setWaterfallWallColour(colour);} },
+        { type:"label", name:"waterfallNaturalizeLabel", x:16, y:283, width:66, height:14,
+            text:"Naturalize:" },
+        { type:"dropdown", name:"waterfallNaturalizeDropdown", x:84, y:281, width:88, height:15,
+            items:["Off","Low","High"],
+            selectedIndex:Math.max(0,WATERFALL_NATURALIZE_MODES.indexOf(waterfallNaturalizeMode)),
+            isDisabled:generationInProgress||waterfallBuildBusy||waterfallWizardBusy,
+            tooltip:"Randomly indent/protrude interior waterfall tiles (Low: 1 tile, High: up to 2 tiles)",
+            onChange:function(i){
+                if(i>=0&&i<WATERFALL_NATURALIZE_MODES.length)setWaterfallNaturalizeMode(WATERFALL_NATURALIZE_MODES[i]);
+            } },
 
-        // Group 3: Build Waterway
-        { type:"groupbox", x:8, y:233, width:324, height:96, text:"Build Waterway" },
-        { type:"button", name:"selectPathButton", x:16, y:249, width:184, height:22,
+        // Group 4: Build Waterway
+        { type:"groupbox", x:8, y:313, width:324, height:94, text:"Build Waterway" },
+        { type:"button", name:"selectPathButton", x:16, y:329, width:184, height:22,
             text:"Select River Path", isPressed:isDrawing, isDisabled:generationInProgress,
             tooltip:"Toggle map drawing tool to drag a river path",
             onClick:toggleDrawingTool },
-        { type:"button", name:"undoButton", x:206, y:249, width:56, height:22,
+        { type:"button", name:"undoButton", x:206, y:329, width:56, height:22,
             text:"Undo", isDisabled:riverPoints.length===0||generationInProgress,
             tooltip:"Remove the last drawn stroke",
             onClick:undoPoint },
-        { type:"button", name:"clearButton", x:268, y:249, width:56, height:22,
+        { type:"button", name:"clearButton", x:268, y:329, width:56, height:22,
             text:"Clear", isDisabled:riverPoints.length===0||generationInProgress,
             tooltip:"Clear the entire selected river path",
             onClick:clearPath },
-        { type:"button", name:"generateButton", x:16, y:277, width:308, height:24,
+        { type:"button", name:"generateButton", x:16, y:357, width:308, height:24,
             text:"Build River", isDisabled:riverPoints.length<2||generationInProgress,
             tooltip:"Build the river terrain, water, banks, and waterfalls",
             onClick:riverBuildWithFeedback },
-        { type:"label", name:"statusLabel", x:16, y:307, width:308, height:14,
+        { type:"label", name:"statusLabel", x:16, y:386, width:308, height:14,
             text:statusText },
 
         // Bottom settings persistence row (River tab only)
-        { type:"checkbox", name:"autoSaveSettingsCheckbox", x:10, y:339, width:200, height:15,
+        { type:"checkbox", name:"autoSaveSettingsCheckbox", x:10, y:416, width:200, height:15,
             text:"Auto-save settings", isChecked:autoSaveSettings,
             tooltip:"Automatically remember your options whenever you change them",
             onChange:function(checked){setAutoSaveSettings(checked);} },
-        { type:"button", name:"saveUserSettingsButton", x:246, y:336, width:86, height:20,
+        { type:"button", name:"saveUserSettingsButton", x:246, y:413, width:86, height:20,
             text:"Save Now",
             isDisabled:autoSaveSettings||generationInProgress||waterfallBuildBusy||waterfallWizardBusy,
             tooltip:"Save current options as your default settings",
@@ -13333,8 +15413,8 @@ function buildInfoTabWidgets() {
         { type:"label", x:16, y:189, width:308, height:14, text:"3. Click Build River, then configure waterfalls." },
 
         { type:"groupbox", x:8, y:219, width:324, height:64, text:"Latest Changes" },
-        { type:"label", x:16, y:235, width:308, height:14, text:"v"+PLUGIN_VERSION+": Fix hybrid river exit-join rollback" },
-        { type:"label", x:16, y:251, width:308, height:14, text:"and Tropical Beach palm tree clusters." },
+        { type:"label", x:16, y:235, width:308, height:14, text:"v"+PLUGIN_VERSION+": Auto-detected Fence color pickers (1-3" },
+        { type:"label", x:16, y:251, width:308, height:14, text:"color slots) & unified River Style UI." },
         { type:"label", x:16, y:267, width:308, height:14, text:"See CHANGELOG.md on GitHub for full history." }
     ];
 }
@@ -13362,9 +15442,11 @@ function openMainWindow() {
             { image: { frameBase: 5367, frameCount: 8, frameDuration: 4 }, widgets: buildInfoTabWidgets() }
         ],
         onTabChange: function () {
+            closeVisualObjectPickerV09126();
             handleMainWindowTabChange();
         },
         onClose: function () {
+            closeVisualObjectPickerV09126();
             var closing = ui.getWindow(WINDOW_CLASS);
             if (closing && typeof closing.x === "number" && typeof closing.y === "number") {
                 lastWindowPosition = { x: closing.x, y: closing.y };
@@ -13386,6 +15468,11 @@ function monitorWindowClose() {
 
     windowWasOpen = false;
     riverPoints = [];
+    riverStrokeStarts = [];
+    riverHighlightCache = null;
+    riverHighlightKeySet = {};
+    riverHighlightCachedStrokes = 0;
+    riverHighlightWidthSignature = "";
     isDrawing = false;
     dragActive = false;
     lastValidDragMapCoords = null;
@@ -13431,6 +15518,12 @@ registerPlugin({
         ui.registerMenuItem(PLUGIN_NAME, function () {
             openMainWindow();
         });
+        if (typeof context.subscribe === "function") {
+            context.subscribe("map.change", function () {
+                riverClearFencePreviewCacheV09128();
+                riverLastBuiltFixtureV09134 = null;
+            });
+        }
         context.setInterval(monitorWindowClose, 250);
         log("Loaded v" + PLUGIN_VERSION + ". Open it from the Map menu.");
     }

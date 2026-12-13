@@ -276,4 +276,132 @@ for (const dropAfterX of [56, 57]) {
         'Short entry terrace must detect the upper waterfall candidate');
 }
 
-console.log('PASS: hybrid deep-river lake entry & exit-from-water regressions (Issue #39 & #50: 0 severe gaps, valid waterfalls)');
+// 5. Curved wide/deep hill-to-river join (width=4, depth=3, waterLevel=2, Forest style):
+//    Reproduces the outer-bend Chebyshev vs circular-brush bank clipping that previously tripped
+//    fixedImpossible/no-raise rollback when Stage 1 dug deep banks right up against the mouth mask.
+{
+    const CW = 70, CH = 50;
+    const cCells = new Array(CW * CH);
+    for (let y = 0; y < CH; y++) {
+        for (let x = 0; x < CW; x++) {
+            let baseHeight = 20, slope = 0, waterHeight = 0;
+            if (x <= 16) {
+                baseHeight = 40; slope = 0;
+            } else if (x >= 17 && x <= 26) {
+                baseHeight = 40 - 2 * (x - 16);
+                slope = 12;
+            } else {
+                // Diagonal existing normal river at water Z=144 (baseHeight 14, banks 16/18 -> 20)
+                // running diagonally across the lower right terrace
+                const d = (x - 36) + (y - 25);
+                if (d === -2) { baseHeight = 18; slope = 14; }
+                else if (d === -1) { baseHeight = 18; slope = 4; }
+                else if (d === 0) { baseHeight = 16; slope = 14; waterHeight = 144; }
+                else if (d === 1) { baseHeight = 16; slope = 4; waterHeight = 144; }
+                else if (d === 2) { baseHeight = 14; slope = 14; waterHeight = 144; }
+                else if (d === 3) { baseHeight = 14; slope = 4; waterHeight = 144; }
+                else if (d >= 4) { baseHeight = 14; slope = 0; waterHeight = 144; }
+            }
+            cCells[y * CW + x] = {
+                type: 'surface', baseHeight, slope, waterHeight,
+                surfaceStyle: 0, edgeStyle: 0, ownership: 32, hasOwnership: true
+            };
+        }
+    }
+    const cLogs = [], cStops = [];
+    const cMap = {
+        size: { x: CW, y: CH },
+        getTile(x, y) {
+            if (x < 0 || y < 0 || x >= CW || y >= CH) return null;
+            return { numElements: 1, elements: [cCells[y * CW + x]], getElement(i) { return this.elements[i]; } };
+        },
+        getAllEntitiesOnTile() { return []; }
+    };
+    const cSandbox = {
+        map: cMap,
+        network: { mode: 'none' },
+        context: {
+            setTimeout(f) { f(); return 1; },
+            clearTimeout() {},
+            setInterval() { return 1; },
+            clearInterval() {},
+            getRandom() { return 0.5; },
+            sharedStorage: { get() { return undefined; }, set() {} },
+            executeAction(n, a, cb) { if (cb) cb({ error: 0 }); }
+        },
+        ui: {
+            tileSelection: { range: null, tiles: [] },
+            getWindow() { return null; },
+            openWindow(cfg) {
+                if (cfg.title === 'River construction stopped') cStops.push(cfg);
+                return { close() {}, findWidget() { return null; } };
+            },
+            showError(t, m) { throw new Error('Unexpected UI error: ' + t + ': ' + m); },
+            registerMenuItem() {}
+        },
+        objectManager: {
+            getAllObjects(kind) {
+                if (kind === 'wall') return [{ index: 0, identifier: 'rct2.scenery_wall.wallwf32' }];
+                if (kind === 'terrain_surface') return [
+                    { index: 0, identifier: 'rct2.terrain_surface.grass', name: 'Grass' },
+                    { index: 2, identifier: 'rct2.terrain_surface.grass_clumps', name: 'Dirt & Grass Clumps' },
+                    { index: 3, identifier: 'rct2.terrain_surface.rock', name: 'Rock' }
+                ];
+                return [];
+            }
+        },
+        registerPlugin() {},
+        console: { log(...a) { cLogs.push(a.join(' ')); } }
+    };
+    vm.createContext(cSandbox);
+    new vm.Script(source, { filename: pluginPath }).runInContext(cSandbox, { timeout: 25000 });
+    // Curved path descending hill and jogging +1 in Y right before entering diagonal existing river
+    const curvedPts = [
+        { x: 11, y: 24 }, { x: 12, y: 24 }, { x: 13, y: 24 }, { x: 14, y: 24 }, { x: 15, y: 24 }, { x: 16, y: 24 },
+        { x: 17, y: 24 }, { x: 18, y: 24 }, { x: 19, y: 24 }, { x: 20, y: 24 }, { x: 21, y: 24 }, { x: 21, y: 23 },
+        { x: 22, y: 23 }, { x: 23, y: 23 }, { x: 24, y: 23 }, { x: 25, y: 23 }, { x: 26, y: 23 }, { x: 27, y: 23 },
+        { x: 28, y: 23 }, { x: 29, y: 23 }, { x: 30, y: 23 }, { x: 31, y: 24 }, { x: 32, y: 24 }, { x: 33, y: 24 },
+        { x: 34, y: 25 }, { x: 35, y: 25 }, { x: 36, y: 25 }
+    ];
+    Object.assign(cSandbox, {
+        riverPoints: curvedPts,
+        riverStrokeStarts: [0],
+        riverWidth: 4,
+        riverDepth: 3,
+        waterLevel: 2,
+        landscapingWidth: 4,
+        generateWater: true,
+        selectedBankType: 'gentle_slope',
+        landscapingOptions: {
+            lushVegetation: true, rockyShore: false, pathwaysWalls: false, sandyShore: false, cliffs: false
+        }
+    });
+    vm.runInContext('riverBuildWithFeedback()', cSandbox, { timeout: 25000 });
+
+    assert.equal(cStops.length, 0, 'Curved wide/deep Forest hill-to-river join must not fail or roll back');
+    const cDone = cLogs.find(l => l.includes('HYBRID RJ v0.9038 COMPLETE:'));
+    assert(cDone && cDone.includes('"severe":0') && cDone.includes('"newSeams":0') && cDone.includes('"worsenedSeams":0') && cDone.includes('"totalAfter":0'),
+        'Curved wide/deep Forest hill-to-river join must achieve 0 severe gaps, 0 new seams, and totalAfter=0');
+    assert(cLogs.some(l => l.includes('FOREST hybrid mouths:')),
+        'Forest texture must paint across the completed hybrid mouth');
+    assert.equal(vm.runInContext('riverWaterfallCandidates.length', cSandbox), 1,
+        'Curved hill-to-river join must detect the upper hill waterfall candidate');
+    const cWfPlan = vm.runInContext('waterfallPlanCandidate(riverWaterfallCandidates[0])', cSandbox);
+    assert.equal(cWfPlan.valid, true, 'Detected upper hill waterfall candidate must be valid');
+
+    // Verify exact zero-seam continuity across the entire lower confluence (x=28..39, y=18..31)
+    const corner = (b, s, c) => cSandbox.rwbWJCorner(b, s, c);
+    for (let y = 18; y <= 31; y++) {
+        for (let x = 28; x <= 39; x++) {
+            const a = cCells[y * CW + x], r = cCells[y * CW + (x + 1)], d = cCells[(y + 1) * CW + x];
+            const gx = Math.max(Math.abs(corner(a.baseHeight, a.slope, 3) - corner(r.baseHeight, r.slope, 0)),
+                Math.abs(corner(a.baseHeight, a.slope, 2) - corner(r.baseHeight, r.slope, 1)));
+            const gy = Math.max(Math.abs(corner(a.baseHeight, a.slope, 1) - corner(d.baseHeight, d.slope, 0)),
+                Math.abs(corner(a.baseHeight, a.slope, 2) - corner(d.baseHeight, d.slope, 3)));
+            assert.equal(gx, 0, `Expected 0 horizontal seam gap at ${x},${y} -> ${x + 1},${y}, got ${gx}`);
+            assert.equal(gy, 0, `Expected 0 vertical seam gap at ${x},${y} -> ${x},${y + 1}, got ${gy}`);
+        }
+    }
+}
+
+console.log('PASS: hybrid deep-river lake entry, curved hill-to-river mouth join & exit-from-water regressions (Issue #39 & #50: 0 severe gaps, valid waterfalls)');
