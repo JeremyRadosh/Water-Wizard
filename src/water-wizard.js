@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9128 (Visual Fence style swatch button & paginated picker with None option for Pathways and Walls).
+// Water Wizard — experimental v0.9129 (Riverwalk canal-edge fence placement along built pathways).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9128";
+var PLUGIN_VERSION = "0.9129";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // OpenRCT2 colour index for recolorable waterfall walls (7 = Light blue).
 var WATERFALL_WALL_DEFAULT_COLOUR = 7;
@@ -10876,24 +10876,25 @@ function refreshWindow() {
     }
     var fenceState=riverGetFencePickerStateV09128();
     var activeFence=fenceState.active;
+    var fenceDisabled=landscapingWidth<=0||generationInProgress;
     var fencePreviewId=activeFence?riverGetFencePreviewImageIdV09128(activeFence):null;
     var fenceLabel=win.findWidget("riverwalkFenceStyleLabel");
     if(fenceLabel){
         fenceLabel.isVisible=isPathwaysWalls;
-        fenceLabel.isDisabled=generationInProgress;
+        fenceLabel.isDisabled=fenceDisabled;
     }
     var fenceBtn=win.findWidget("riverwalkFenceStyleButton");
     if(fenceBtn){
         fenceBtn.isVisible=isPathwaysWalls;
-        fenceBtn.isDisabled=generationInProgress;
+        fenceBtn.isDisabled=fenceDisabled;
         if(typeof fencePreviewId==="number"){
             fenceBtn.image=fencePreviewId;
         }else{
             fenceBtn.text=activeFence?activeFence.name.slice(0,6):"None";
         }
         fenceBtn.tooltip=activeFence&&!activeFence.isNone
-            ? ("Fence style: "+activeFence.name+" (click to change)")
-            : "Fence style: None (click to choose canal fence)";
+            ? ("Fence style: "+activeFence.name+(landscapingWidth<=0?" (set Edge > 0 to enable)":" (click to change)"))
+            : ("Fence style: None"+(landscapingWidth<=0?" (set Edge > 0 to enable)":" (click to choose canal fence)"));
     }
     if(!isPathwaysWalls)closeVisualObjectPickerV09126();
 
@@ -11301,7 +11302,7 @@ function openFenceStylePickerV09128() {
         return null;
     }
     var state = riverGetFencePickerStateV09128();
-    if (!state.fences.length) return null;
+    if (landscapingWidth <= 0 || !state.fences.length) return null;
     return openVisualObjectPickerV09126({
         title: "Fence Style",
         items: state.fences,
@@ -13826,12 +13827,12 @@ function riverPlanRiverwalkPathwaysV09127(coreTiles, extraBedTiles) {
     if (landscapingWidth <= 0) {
         return { placements: [], skippedSlope: 0, skippedOccupied: 0 };
     }
-    var seen = {}, frontier = [], i, p, key, sf, tile;
+    var seen = {}, seenCore = {}, frontier = [], i, p, key, sf, tile;
     for (i = 0; i < (coreTiles || []).length; i++) {
         p = coreTiles[i];
         if (!p || !Number.isInteger(p.x) || !Number.isInteger(p.y)) continue;
         key = p.x + ',' + p.y;
-        if (!seen[key]) { seen[key] = true; frontier.push({ x: p.x, y: p.y }); }
+        if (!seen[key]) { seen[key] = true; seenCore[key] = true; frontier.push({ x: p.x, y: p.y }); }
     }
     // Include wet or waterfall-occupied painted riverbed tiles (e.g., stepped waterfall drops)
     // so Edge pathways continue cleanly alongside waterfalls as well as flat canal runs.
@@ -13844,6 +13845,7 @@ function riverPlanRiverwalkPathwaysV09127(coreTiles, extraBedTiles) {
         tile = map.getTile(p.x, p.y);
         if (sf && (sf.waterHeight > 0 || (tile && tile.elements && tile.elements.length > 1))) {
             seen[key] = true;
+            seenCore[key] = true;
             frontier.push({ x: p.x, y: p.y });
         }
     }
@@ -13889,9 +13891,90 @@ function riverPlanRiverwalkPathwaysV09127(coreTiles, extraBedTiles) {
     }
     return {
         placements: placements,
+        waterCoreSet: seenCore,
         skippedSlope: skippedSlope,
         skippedOccupied: skippedOccupied
     };
+}
+
+// OpenRCT2 WallPlaceAction edge directions (matching Footpath DirectionOffsets):
+// edge 0: (-1, 0), edge 1: (0, +1), edge 2: (+1, 0), edge 3: (0, -1).
+var RIVERWALK_FENCE_EDGE_DIRS_V09129 = [
+    { edge: 0, dx: -1, dy: 0 },
+    { edge: 1, dx: 0, dy: 1 },
+    { edge: 2, dx: 1, dy: 0 },
+    { edge: 3, dx: 0, dy: -1 }
+];
+
+function riverPlanRiverwalkFencesV09129(placedPathTiles, waterCoreSet) {
+    if (!placedPathTiles || !placedPathTiles.length) return [];
+    var jobs = [], seenEdge = {}, i, d;
+    for (i = 0; i < placedPathTiles.length; i++) {
+        var pt = placedPathTiles[i];
+        if (!pt || !Number.isInteger(pt.x) || !Number.isInteger(pt.y)) continue;
+        for (d = 0; d < RIVERWALK_FENCE_EDGE_DIRS_V09129.length; d++) {
+            var dir = RIVERWALK_FENCE_EDGE_DIRS_V09129[d];
+            var nx = pt.x + dir.dx, ny = pt.y + dir.dy, nk = nx + ',' + ny;
+            var ns = getSurface(nx, ny);
+            var isWaterEdge = !!(ns && ns.waterHeight > 0) || !!(waterCoreSet && waterCoreSet[nk]);
+            if (!isWaterEdge) continue;
+            var ek = pt.x + ',' + pt.y + ':' + dir.edge;
+            if (seenEdge[ek]) continue;
+            seenEdge[ek] = true;
+            jobs.push({ x: pt.x, y: pt.y, edge: dir.edge });
+        }
+    }
+    return jobs;
+}
+
+function riverPlaceRiverwalkFencesV09129(label, placedPathTiles, waterCoreSet) {
+    var fenceObj = typeof riverResolveFenceV09128 === 'function' ? riverResolveFenceV09128() : null;
+    if (!fenceObj || fenceObj.isNone || typeof fenceObj.index !== 'number' || fenceObj.index < 0) return;
+    if (!placedPathTiles || !placedPathTiles.length) return;
+    if (typeof network !== 'undefined' && network.mode !== 'none') return;
+    if (typeof context === 'undefined' || !context ||
+        typeof context.queryAction !== 'function' || typeof context.executeAction !== 'function') {
+        return;
+    }
+    var jobs = riverPlanRiverwalkFencesV09129(placedPathTiles, waterCoreSet);
+    if (!jobs.length) {
+        addDiagnostic('RIVERWALK FENCES ' + label + ': 0 water-facing pathway edges found.', false);
+        return;
+    }
+    var placed = 0, failed = 0;
+    function nextFence(n) {
+        if (n >= jobs.length) {
+            addDiagnostic('RIVERWALK FENCES ' + label + ': placed ' + placed + '/' + jobs.length +
+                ' fence segment(s) using "' + fenceObj.name + '" (' + fenceObj.identifier +
+                ', index ' + fenceObj.index + ', failed=' + failed + ').', false);
+            return;
+        }
+        var job = jobs[n];
+        var args = {
+            x: job.x * TILE_SIZE,
+            y: job.y * TILE_SIZE,
+            z: 0,
+            object: fenceObj.index,
+            edge: job.edge,
+            primaryColour: 24,
+            secondaryColour: 2,
+            tertiaryColour: 0
+        };
+        try {
+            context.queryAction('wallplace', args, function (q) {
+                if (!waterfallActionOK(q)) { failed++; nextFence(n + 1); return; }
+                context.executeAction('wallplace', args, function (r) {
+                    if (waterfallActionOK(r)) placed++;
+                    else failed++;
+                    nextFence(n + 1);
+                });
+            });
+        } catch (err) {
+            failed++;
+            nextFence(n + 1);
+        }
+    }
+    nextFence(0);
 }
 
 function riverFlushRiverwalkPathwaysV09127(label) {
@@ -13920,6 +14003,7 @@ function riverFlushRiverwalkPathwaysV09127(label) {
     }
     var railingsIdx = riverResolvePathRailingsV09127();
     var jobs = plan.placements, placed = 0, failed = 0, flatCount = 0, slopedCount = 0;
+    var placedPathTiles = [];
     function nextPath(n) {
         if (n >= jobs.length) {
             addDiagnostic('RIVERWALK PATHWAYS ' + label + ': placed ' + placed + '/' + jobs.length +
@@ -13928,6 +14012,7 @@ function riverFlushRiverwalkPathwaysV09127(label) {
                 ', flat=' + flatCount + ', sloped=' + slopedCount +
                 ', skippedSlope=' + plan.skippedSlope + ', skippedOccupied=' + plan.skippedOccupied +
                 ', failed=' + failed + ').', false);
+            riverPlaceRiverwalkFencesV09129(label, placedPathTiles, plan.waterCoreSet);
             return;
         }
         var job = jobs[n];
@@ -13948,6 +14033,7 @@ function riverFlushRiverwalkPathwaysV09127(label) {
                 context.executeAction('footpathplace', args, function (r) {
                     if (waterfallActionOK(r)) {
                         placed++;
+                        placedPathTiles.push(job);
                         if (job.slopeType === 1) slopedCount++;
                         else flatCount++;
                     } else {
@@ -14316,6 +14402,7 @@ function buildRiverTabWidgets() {
     var pathState = riverGetPathSurfacePickerStateV09126();
     var pathDisabled = pathState.disabled || landscapingWidth <= 0 || generationInProgress;
     var fenceState = riverGetFencePickerStateV09128();
+    var fenceDisabled = landscapingWidth <= 0 || generationInProgress;
     var fencePreviewId = fenceState.active ? riverGetFencePreviewImageIdV09128(fenceState.active) : null;
     return [
         // Group 1: River Dimensions (flat single-level layout)
@@ -14395,13 +14482,13 @@ function buildRiverTabWidgets() {
             ? { image:pathState.active.baseImageId }
             : { text:pathState.active?pathState.active.name.slice(0,6):"Path" }),
         { type:"label", name:"riverwalkFenceStyleLabel", x:216, y:187, width:42, height:14,
-            text:"Fence:", isVisible:isPathwaysWalls, isDisabled:generationInProgress },
+            text:"Fence:", isVisible:isPathwaysWalls, isDisabled:fenceDisabled },
         Object.assign({
             type:"button", name:"riverwalkFenceStyleButton", x:260, y:175, width:47, height:36,
-            border:true, isVisible:isPathwaysWalls, isDisabled:generationInProgress,
+            border:true, isVisible:isPathwaysWalls, isDisabled:fenceDisabled,
             tooltip:(fenceState.active&&!fenceState.active.isNone)
-                ? ("Fence style: "+fenceState.active.name+" (click to change)")
-                : "Fence style: None (click to choose canal fence)",
+                ? ("Fence style: "+fenceState.active.name+(landscapingWidth<=0?" (set Edge > 0 to enable)":" (click to change)"))
+                : ("Fence style: None"+(landscapingWidth<=0?" (set Edge > 0 to enable)":" (click to choose canal fence)")),
             onClick:function(){openFenceStylePickerV09128();}
         }, (typeof fencePreviewId==="number")
             ? { image:fencePreviewId }
@@ -14470,8 +14557,8 @@ function buildInfoTabWidgets() {
         { type:"label", x:16, y:189, width:308, height:14, text:"3. Click Build River, then configure waterfalls." },
 
         { type:"groupbox", x:8, y:219, width:324, height:64, text:"Latest Changes" },
-        { type:"label", x:16, y:235, width:308, height:14, text:"v"+PLUGIN_VERSION+": Visual Wall/Path/Fence swatch pickers" },
-        { type:"label", x:16, y:251, width:308, height:14, text:"& Riverwalk Edge footpath construction." },
+        { type:"label", x:16, y:235, width:308, height:14, text:"v"+PLUGIN_VERSION+": Riverwalk canal-edge fence placement," },
+        { type:"label", x:16, y:251, width:308, height:14, text:"Edge footpaths & visual Wall/Path/Fence pickers." },
         { type:"label", x:16, y:267, width:308, height:14, text:"See CHANGELOG.md on GitHub for full history." }
     ];
 }
