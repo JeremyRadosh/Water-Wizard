@@ -23,6 +23,8 @@ jobs:
         run: node tests/harness/landscaping_width_tests.js
       - name: Tropical Beach palm tree clustering and Density regression
         run: node tests/harness/tropical_beach_palms_tests.js src/water-wizard.js
+      - name: Riverwalk bank style Step 1 vertical walls and straightening regression
+        run: node tests/harness/riverwalk_bank_tests.js src/water-wizard.js
       - name: Fast opposite-corner bank slope regression
         run: node tests/harness/river_fast_opposite_corners_tests.js
       - name: JavaScript syntax

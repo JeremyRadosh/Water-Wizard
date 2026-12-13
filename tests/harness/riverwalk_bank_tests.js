@@ -1,0 +1,279 @@
+// Offline regression tests for Riverwalk bank style Step 1 (Issue #55):
+// - Vertical canal walls with 0 sloped bank rings (Total Width = Bed Width)
+// - Straightened horizontal/vertical canal runs with crisp 90-degree corners
+// - Retaining-wall edgeStyle resolution and painting (including post-waterfall flanks)
+// - Auto-selecting "Pathways and Walls" when Bank is set to Riverwalk
+// - Stepped multi-level Riverwalk + waterfall build compatibility
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const pluginPath = process.argv[2] || path.join(__dirname, '../../src/water-wizard.js');
+const source = fs.readFileSync(pluginPath, 'utf8');
+
+function buildSandbox(W, H, initCell, edgeObjects) {
+    const cells = new Array(W * H);
+    for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+            const c = initCell(x, y);
+            cells[y * W + x] = {
+                type: 'surface',
+                baseHeight: c.b,
+                slope: c.s || 0,
+                waterHeight: c.w || 0,
+                surfaceStyle: 0,
+                edgeStyle: 0,
+                ownership: c.unowned ? 0 : 32,
+                hasOwnership: !c.unowned
+            };
+        }
+    }
+    const logs = [];
+    const wallsPlaced = [];
+    let wfWin = null;
+    const map = {
+        size: { x: W, y: H },
+        getTile(x, y) {
+            if (x < 0 || y < 0 || x >= W || y >= H) return null;
+            return {
+                numElements: 1,
+                elements: [cells[y * W + x]],
+                getElement(i) { return this.elements[i]; }
+            };
+        },
+        getAllEntitiesOnTile() { return []; }
+    };
+    const sandbox = {
+        map,
+        network: { mode: 'none' },
+        cheats: { disableClearanceChecks: true, disableSupportLimits: true },
+        park: { cash: 100000 },
+        context: {
+            setTimeout(f) { f(); return 1; },
+            clearTimeout() {},
+            setInterval() { return 1; },
+            clearInterval() {},
+            getRandom() { return 0.5; },
+            sharedStorage: { get() { return undefined; }, set() {} },
+            queryAction(n, a, cb) { if (cb) cb({ error: 0 }); },
+            executeAction(action, args, cb) {
+                if (action === 'landsetheight') {
+                    const tx = Math.floor(args.x / 32), ty = Math.floor(args.y / 32);
+                    const c = (tx >= 0 && ty >= 0 && tx < W && ty < H) ? cells[ty * W + tx] : null;
+                    if (c) { c.baseHeight = args.height; c.slope = args.style; }
+                } else if (action === 'watersetheight') {
+                    const tx = Math.floor(args.x / 32), ty = Math.floor(args.y / 32);
+                    const c = (tx >= 0 && ty >= 0 && tx < W && ty < H) ? cells[ty * W + tx] : null;
+                    if (c) { c.waterHeight = args.height * 8; }
+                } else if (action === 'wallplace') {
+                    wallsPlaced.push(args);
+                }
+                if (cb) cb({ error: 0 });
+            }
+        },
+        ui: {
+            tileSelection: { range: null, tiles: [] },
+            tool: null,
+            getWindow() { return null; },
+            openWindow(cfg) {
+                if (cfg.classification && cfg.classification.indexOf('waterfall') >= 0) wfWin = cfg;
+                return { close() {}, bringToFront() {}, findWidget() { return null; } };
+            },
+            showError(t, m) { logs.push('SHOW_ERROR: ' + m); },
+            registerMenuItem() {}
+        },
+        objectManager: {
+            getAllObjects(kind) {
+                if (kind === 'terrain_edge') return edgeObjects || [
+                    { index: 0, identifier: 'rct2.terrain_edge.rock', name: 'Rock' },
+                    { index: 1, identifier: 'rct2.terrain_edge.wood_red', name: 'Wood (Red)' },
+                    { index: 2, identifier: 'rct1.terrain_edge.brick', name: 'Brick' },
+                    { index: 3, identifier: 'rct1ll.terrain_edge.stone_grey', name: 'Stone (Grey)' },
+                    { index: 4, identifier: 'official.terrain_edge.void', name: 'Void' }
+                ];
+                if (kind === 'wall') return [{ index: 0, identifier: 'rct2.scenery_wall.wallwf32' }];
+                return [];
+            }
+        },
+        registerPlugin() {},
+        console: { log(...a) { logs.push(a.join(' ')); } }
+    };
+    const ctx = vm.createContext(sandbox);
+    new vm.Script(source, { filename: pluginPath }).runInContext(ctx, { timeout: 25000 });
+    return { ctx, cells, logs, wallsPlaced, getWfWin: () => wfWin };
+}
+
+// 1. Auto-select Pathways and Walls + exact footprint width calculations + manual Style override
+{
+    const h = buildSandbox(50, 40, () => ({ b: 14 }));
+    h.ctx.riverWidth = 2;
+    h.ctx.riverDepth = 3;
+    h.ctx.landscapingWidth = 2;
+    assert.equal(h.ctx.getCalculatedTotalWidth(), 8, 'Gentle Slope total width must be width + 2*depth');
+
+    h.ctx.selectBankType('riverwalk');
+    assert.equal(h.ctx.selectedBankType, 'riverwalk');
+    assert.equal(h.ctx.landscapingOptions.pathwaysWalls, true, 'Switching to Riverwalk must auto-select Pathways and Walls');
+    assert.equal(h.ctx.landscapingOptions.lushVegetation, false);
+    assert.equal(h.ctx.landscapingOptions.sandyShore, false);
+    assert.equal(h.ctx.getCalculatedTotalWidth(), 2, 'Riverwalk total width must equal riverWidth (0 sloped bank rings)');
+    assert.equal(h.ctx.getCalculatedTotalLandscapingWidth(), 6, 'Riverwalk with Edge=2 must equal riverWidth + 4');
+
+    // User can manually switch Landscaping Style afterward without Riverwalk forcing it back
+    h.ctx.setLandscapingOption('none', true);
+    assert.equal(h.ctx.landscapingOptions.pathwaysWalls, false);
+    assert.equal(h.ctx.selectedBankType, 'riverwalk');
+    assert.equal(h.ctx.getCalculatedTotalLandscapingWidth(), 2, 'Style=None must disable Edge halo on Riverwalk');
+
+    // Switching back to Gentle Slope restores sloped bank width
+    h.ctx.selectBankType('gentle_slope');
+    assert.equal(h.ctx.getCalculatedTotalWidth(), 8);
+}
+
+// 2. Path straightening: wobbly horizontal/vertical drags snap laser-straight; L-turns form crisp 90-degree corners
+{
+    const h = buildSandbox(50, 40, () => ({ b: 14 }));
+    const wobblyH = [];
+    for (let x = 10; x <= 30; x++) wobblyH.push({ x, y: 20 + (x % 5 === 0 ? 1 : 0) });
+    const straightH = JSON.parse(JSON.stringify(h.ctx.riverStraightenRiverwalkStrokeV09125(wobblyH)));
+    assert.equal(straightH.length, 2, 'Wobbly horizontal drag must straighten to a single 2-vertex horizontal segment');
+    assert.equal(straightH[0].y, straightH[1].y, 'Straightened horizontal segment must share exact Y');
+
+    const wobblyV = [];
+    for (let y = 8; y <= 28; y++) wobblyV.push({ x: 20 + (y % 4 === 0 ? -1 : 0), y });
+    const straightV = JSON.parse(JSON.stringify(h.ctx.riverStraightenRiverwalkStrokeV09125(wobblyV)));
+    assert.equal(straightV.length, 2, 'Wobbly vertical drag must straighten to a single 2-vertex vertical segment');
+    assert.equal(straightV[0].x, straightV[1].x, 'Straightened vertical segment must share exact X');
+
+    // Diagonal drag -> crisp 90-degree rectilinear elbow (every segment purely horizontal or vertical)
+    const diag = [];
+    for (let i = 0; i <= 12; i++) diag.push({ x: 10 + i, y: 10 + i });
+    const elbow = JSON.parse(JSON.stringify(h.ctx.riverStraightenRiverwalkStrokeV09125(diag)));
+    assert.equal(elbow.length, 3, 'Diagonal drag must snap to a crisp 90-degree 3-vertex elbow');
+    for (let i = 0; i < elbow.length - 1; i++) {
+        assert(elbow[i].x === elbow[i + 1].x || elbow[i].y === elbow[i + 1].y,
+            'Every Riverwalk segment must be axis-aligned (horizontal or vertical)');
+    }
+}
+
+// 3. Flat Riverwalk canal: vertical walls, 0 sloped tiles, untouched surroundings, Brick retaining-wall edges
+{
+    const h = buildSandbox(50, 40, (x, y) => ({
+        b: 14,
+        // Place an unowned tile only 1 tile outside the canal to prove Riverwalk needs 0 bank slope room
+        unowned: (x === 15 && y === 19)
+    }));
+    const pts = [];
+    for (let x = 10; x <= 30; x++) pts.push({ x, y: 20 + (x % 6 === 0 ? 1 : 0) });
+    h.ctx.riverPoints = pts;
+    h.ctx.riverStrokeStarts = [0];
+    h.ctx.riverWidth = 2;
+    h.ctx.riverDepth = 3;
+    h.ctx.waterLevel = 2;
+    h.ctx.landscapingWidth = 2;
+    h.ctx.generateWater = true;
+    h.ctx.selectBankType('riverwalk');
+    h.ctx.riverBuildWithFeedback();
+
+    assert(!h.logs.some(l => l.includes('SHOW_ERROR:')), 'Flat Riverwalk must build cleanly without error');
+    let wetCount = 0, brickEdgeCount = 0;
+    for (let y = 0; y < 40; y++) {
+        for (let x = 0; x < 50; x++) {
+            const c = h.cells[y * 50 + x];
+            assert.equal(c.slope, 0, `Riverwalk must leave zero sloped tiles (found slope at ${x},${y})`);
+            const inCanal = (x >= 10 && x <= 31 && (y === 20 || y === 21));
+            if (inCanal) {
+                assert.equal(c.baseHeight, 8, `Canal tile ${x},${y} must drop straight down to baseHeight 8`);
+                assert.equal(c.waterHeight, 96, `Canal tile ${x},${y} must fill to waterHeight 96`);
+                assert.equal(c.edgeStyle, 0, `Underwater bed tile ${x},${y} edgeStyle stays unchanged`);
+                wetCount++;
+            } else {
+                assert.equal(c.baseHeight, 14, `Surrounding tile ${x},${y} must stay completely flat and untouched`);
+                assert.equal(c.waterHeight, 0, `Surrounding tile ${x},${y} must stay dry`);
+                const isCardBorder = ((x >= 10 && x <= 31 && (y === 19 || y === 22)) ||
+                    ((x === 9 || x === 32) && (y === 20 || y === 21)));
+                if (isCardBorder && c.hasOwnership) {
+                    assert.equal(c.edgeStyle, 2, `Canal-side retaining wall tile ${x},${y} must get Brick edgeStyle (2)`);
+                    brickEdgeCount++;
+                } else {
+                    assert.equal(c.edgeStyle, 0, `Non-border or unowned tile ${x},${y} must keep original edgeStyle`);
+                }
+            }
+        }
+    }
+    assert.equal(wetCount, 44, 'Expected exact 22x2 = 44 canal tiles');
+    assert.equal(brickEdgeCount, 47, 'Expected 47 owned retaining-wall border tiles (48 minus 1 unowned)');
+}
+
+// 4. Retaining-wall edge fallback: Stone when no Brick, Wood when stock RCT2 only, never Void/Ice/Rock
+{
+    const hStone = buildSandbox(20, 20, () => ({ b: 14 }), [
+        { index: 0, identifier: 'rct2.terrain_edge.rock', name: 'Rock' },
+        { index: 1, identifier: 'rct2.terrain_edge.wood_red', name: 'Wood (Red)' },
+        { index: 5, identifier: 'rct1ll.terrain_edge.stone_grey', name: 'Stone (Grey)' }
+    ]);
+    assert.equal(hStone.ctx.riverFindRetainingWallEdgeStyleV09125().index, 5, 'Must pick Stone when Brick is absent');
+
+    const hStock = buildSandbox(20, 20, () => ({ b: 14 }), [
+        { index: 0, identifier: 'rct2.terrain_edge.rock', name: 'Rock' },
+        { index: 1, identifier: 'rct2.terrain_edge.ice', name: 'Ice' },
+        { index: 3, identifier: 'rct2.terrain_edge.wood_red', name: 'Wood (Red)' }
+    ]);
+    assert.equal(hStock.ctx.riverFindRetainingWallEdgeStyleV09125().index, 3, 'Must fall back to Wood on stock RCT2 parks');
+
+    const hRockOnly = buildSandbox(20, 20, () => ({ b: 14 }), [
+        { index: 0, identifier: 'rct2.terrain_edge.rock', name: 'Rock' },
+        { index: 1, identifier: 'official.terrain_edge.void', name: 'Void' }
+    ]);
+    assert.equal(hRockOnly.ctx.riverFindRetainingWallEdgeStyleV09125(), null, 'Must never pick Rock or Void');
+}
+
+// 5. Stepped multi-level Riverwalk across hill + Waterfall Wizard build + post-waterfall retaining walls
+{
+    const h = buildSandbox(60, 40, (x) => {
+        if (x <= 24) return { b: 20, s: 0 };
+        if (x === 25) return { b: 18, s: 12 };
+        if (x === 26) return { b: 16, s: 12 };
+        if (x === 27) return { b: 14, s: 12 };
+        return { b: 14, s: 0 };
+    });
+    const pts = [];
+    for (let x = 10; x <= 45; x++) pts.push({ x, y: 20 });
+    h.ctx.riverPoints = pts;
+    h.ctx.riverStrokeStarts = [0];
+    h.ctx.riverWidth = 2;
+    h.ctx.riverDepth = 3;
+    h.ctx.waterLevel = 2;
+    h.ctx.landscapingWidth = 2;
+    h.ctx.generateWater = true;
+    h.ctx.selectBankType('riverwalk');
+    h.ctx.riverBuildWithFeedback();
+
+    assert.equal(h.ctx.riverWaterfallCandidates.length, 1, 'Stepped Riverwalk must detect 1 waterfall candidate');
+    const wfWin = h.getWfWin();
+    assert(wfWin, 'Waterfall Wizard window must open for stepped Riverwalk');
+    const buildBtn = wfWin.widgets.find(w => w.type === 'button' && w.text === 'Build');
+    assert(buildBtn && !buildBtn.isDisabled, 'Waterfall Build button must be enabled');
+    buildBtn.onClick();
+
+    assert(h.wallsPlaced.length > 0, 'Waterfall construction must place falling water walls on stepped Riverwalk');
+    const selState = JSON.parse(JSON.stringify(h.ctx.waterfallWizardSelections));
+    assert.equal(selState[0].state, 'built', 'Waterfall candidate must complete in built state');
+
+    // Finish Waterfall Wizard -> waterfall-flanking vertical walls must also get Brick retaining-wall edges
+    h.ctx.waterfallWizardFinish();
+    for (const x of [25, 26, 27]) {
+        assert.equal(h.cells[19 * 60 + x].edgeStyle, 2, `Waterfall north flank ${x},19 must receive retaining-wall edge`);
+        assert.equal(h.cells[22 * 60 + x].edgeStyle, 2, `Waterfall south flank ${x},22 must receive retaining-wall edge`);
+    }
+    // Surrounding flat ground outside the canal remains completely flat and untouched
+    assert.equal(h.cells[19 * 60 + 15].baseHeight, 20);
+    assert.equal(h.cells[19 * 60 + 15].slope, 0);
+    assert.equal(h.cells[19 * 60 + 35].baseHeight, 14);
+    assert.equal(h.cells[19 * 60 + 35].slope, 0);
+}
+
+console.log('PASS: Riverwalk Step 1 vertical walls, path straightening, retaining-wall edges, auto-select Pathways & Walls, and stepped waterfall verified');
