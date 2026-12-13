@@ -1,4 +1,4 @@
-// Water Wizard — experimental v0.9126 (Selectable canal wall style dropdown when Pathways and Walls is active).
+// Water Wizard — experimental v0.9126 (Visual canal wall style swatch button and grid picker when Pathways and Walls is active).
 
 var PLUGIN_NAME = "Water Wizard";
 var PLUGIN_VERSION = "0.9126";
@@ -12,8 +12,9 @@ var waterfallBuildBusy = false;
 var WINDOW_CLASS = "river-waterfall-builder";
 var TOOL_ID = "river-waterfall-builder-draw";
 var MAIN_WINDOW_WIDTH = 340;
-var MAIN_WINDOW_RIVER_HEIGHT = 366;
+var MAIN_WINDOW_RIVER_HEIGHT = 386;
 var MAIN_WINDOW_INFO_HEIGHT = 293;
+var VISUAL_PICKER_WINDOW_CLASS = "rwb-visual-object-picker";
 var activeTab = "river";
 var lastWindowPosition = null;
 var TILE_SIZE = 32;
@@ -10812,18 +10813,34 @@ function refreshWindow() {
         densityPicker.isDisabled=!densityActive;
     }
     var wallState=riverGetCanalWallDropdownStateV09126();
+    var activeWall=wallState.active;
     var wallLabel=win.findWidget("canalWallStyleLabel");
     if(wallLabel){
         wallLabel.isVisible=isPathwaysWalls;
         wallLabel.isDisabled=wallState.disabled||generationInProgress;
     }
-    var wallPicker=win.findWidget("canalWallStyleDropdown");
-    if(wallPicker){
-        wallPicker.isVisible=isPathwaysWalls;
-        wallPicker.items=wallState.items;
-        wallPicker.selectedIndex=wallState.selectedIndex;
-        wallPicker.isDisabled=wallState.disabled||generationInProgress;
+    var wallBtn=win.findWidget("canalWallStyleButton");
+    if(wallBtn){
+        wallBtn.isVisible=isPathwaysWalls;
+        wallBtn.isDisabled=wallState.disabled||generationInProgress;
+        if(activeWall&&typeof activeWall.baseImageId==="number"){
+            wallBtn.image=activeWall.baseImageId;
+            wallBtn.text="";
+        }else{
+            wallBtn.image=undefined;
+            wallBtn.text=activeWall?activeWall.name.slice(0,6):"Wall";
+        }
+        wallBtn.tooltip=activeWall
+            ? ("Canal wall: "+activeWall.name+" (click to change)")
+            : "Click to choose canal wall style";
     }
+    var wallNameLabel=win.findWidget("canalWallStyleNameLabel");
+    if(wallNameLabel){
+        wallNameLabel.isVisible=isPathwaysWalls;
+        wallNameLabel.isDisabled=wallState.disabled||generationInProgress;
+        wallNameLabel.text=activeWall?activeWall.name:"(No wall styles loaded)";
+    }
+    if(!isPathwaysWalls)closeVisualObjectPickerV09126();
 
     var selectButton = win.findWidget("selectPathButton");
     if(selectButton){
@@ -11021,6 +11038,112 @@ function setCanalWallEdgeByIndex(dropdownIndex) {
     log('Canal wall style set to "' + chosen.name + '" (' + chosen.identifier + ').');
     maybeAutoSaveUserSettings();
     refreshWindow();
+}
+
+function closeVisualObjectPickerV09126() {
+    try {
+        var existing = ui.getWindow(VISUAL_PICKER_WINDOW_CLASS);
+        if (existing) existing.close();
+    } catch (err) { /* ignore close errors */ }
+}
+
+// Reusable visual swatch-grid picker for terrain_edge walls (and future pathways & fences).
+function openVisualObjectPickerV09126(config) {
+    if (!config || !config.items || !config.items.length) return null;
+    closeVisualObjectPickerV09126();
+    var items = config.items;
+    var cols = Math.min(config.maxCols || 5, Math.max(1, items.length));
+    var rows = Math.ceil(items.length / cols);
+    var cellW = config.cellWidth || 47;
+    var cellH = config.cellHeight || 36;
+    var gap = 2;
+    var pad = 8;
+    var topY = 20;
+    var gridW = cols * cellW + (cols - 1) * gap;
+    var gridH = rows * cellH + (rows - 1) * gap;
+    var winW = Math.max(180, gridW + pad * 2);
+    var footerY = topY + gridH + 6;
+    var winH = footerY + 18;
+    var widgets = [];
+    var selectedName = "";
+    for (var i = 0; i < items.length; i++) {
+        (function (item, idx) {
+            var col = idx % cols;
+            var row = Math.floor(idx / cols);
+            var isSelected = idx === config.selectedIndex;
+            if (isSelected) selectedName = item.name;
+            var btn = {
+                type: "button",
+                name: "visualPickerItem_" + idx,
+                x: pad + col * (cellW + gap),
+                y: topY + row * (cellH + gap),
+                width: cellW,
+                height: cellH,
+                border: true,
+                isPressed: isSelected,
+                tooltip: item.name,
+                onClick: function () {
+                    if (typeof config.onSelect === "function") config.onSelect(item, idx);
+                    closeVisualObjectPickerV09126();
+                }
+            };
+            if (typeof item.baseImageId === "number") btn.image = item.baseImageId;
+            else btn.text = String(item.name || "").slice(0, 6);
+            widgets.push(btn);
+        })(items[i], i);
+    }
+    widgets.push({
+        type: "label",
+        name: "visualPickerFooterLabel",
+        x: pad,
+        y: footerY,
+        width: winW - pad * 2,
+        height: 14,
+        text: selectedName ? ("Current: " + selectedName) : "Click a swatch to select"
+    });
+    var desc = {
+        classification: VISUAL_PICKER_WINDOW_CLASS,
+        title: config.title || "Select Style",
+        width: winW,
+        height: winH,
+        colours: [7, 7, 7],
+        widgets: widgets
+    };
+    var mainWin = ui.getWindow(WINDOW_CLASS);
+    if (mainWin && typeof mainWin.x === "number" && typeof mainWin.y === "number") {
+        var targetX = mainWin.x + mainWin.width + 6;
+        var targetY = mainWin.y + 120;
+        if (typeof ui.width === "number" && targetX + winW > ui.width - 8) {
+            targetX = Math.max(8, mainWin.x - winW - 6);
+        }
+        if (typeof ui.height === "number" && targetY + winH > ui.height - 8) {
+            targetY = Math.max(30, ui.height - winH - 8);
+        }
+        desc.x = targetX;
+        desc.y = targetY;
+    }
+    return ui.openWindow(desc);
+}
+
+function openCanalWallStylePickerV09126() {
+    var existing = ui.getWindow(VISUAL_PICKER_WINDOW_CLASS);
+    if (existing && existing.title === "Canal Wall Style") {
+        closeVisualObjectPickerV09126();
+        return null;
+    }
+    var state = riverGetCanalWallDropdownStateV09126();
+    if (state.disabled || !state.edges.length) return null;
+    return openVisualObjectPickerV09126({
+        title: "Canal Wall Style",
+        items: state.edges,
+        selectedIndex: state.selectedIndex,
+        maxCols: 5,
+        cellWidth: 47,
+        cellHeight: 36,
+        onSelect: function (item, idx) {
+            setCanalWallEdgeByIndex(idx);
+        }
+    });
 }
 
 function setLandscapingOption(optionName, isChecked) {
@@ -13179,7 +13302,8 @@ function riverGetAvailableCanalWallEdgesV09126() {
         list.push({
             index: typeof o.index === 'number' ? o.index : i,
             identifier: id,
-            name: displayName
+            name: displayName,
+            baseImageId: typeof o.baseImageId === 'number' ? o.baseImageId : null
         });
     }
     return list;
@@ -13201,7 +13325,7 @@ function riverResolveCanalWallEdgeV09126() {
 function riverGetCanalWallDropdownStateV09126() {
     var edges = riverGetAvailableCanalWallEdgesV09126();
     if (!edges.length) {
-        return { items: ['(No wall styles loaded)'], selectedIndex: 0, edges: [], disabled: true };
+        return { items: ['(No wall styles loaded)'], selectedIndex: 0, edges: [], active: null, disabled: true };
     }
     var active = riverResolveCanalWallEdgeV09126();
     var selectedIdx = 0;
@@ -13215,7 +13339,7 @@ function riverGetCanalWallDropdownStateV09126() {
     }
     var items = [];
     for (var j = 0; j < edges.length; j++) items.push(edges[j].name);
-    return { items: items, selectedIndex: selectedIdx, edges: edges, disabled: false };
+    return { items: items, selectedIndex: selectedIdx, edges: edges, active: edges[selectedIdx], disabled: false };
 }
 
 function riverPaintRiverwalkEdgesV09125(bedTiles) {
@@ -13627,7 +13751,7 @@ function buildRiverTabWidgets() {
             text:formatEdgeSummary() },
 
         // Group 2: Landscaping & Waterfalls
-        { type:"groupbox", x:8, y:139, width:324, height:88, text:"Landscaping & Waterfalls" },
+        { type:"groupbox", x:8, y:139, width:324, height:108, text:"Landscaping & Waterfalls" },
         { type:"label", x:16, y:157, width:36, height:14, text:"Style:" },
         { type:"dropdown", name:"landscapingTypeDropdown", x:54, y:155, width:156, height:15,
             items:["None","Forest","Rocky Shore","Pathways and Walls","Tropical Beach","Cliffs"],
@@ -13644,9 +13768,9 @@ function buildRiverTabWidgets() {
                 riverHighlightCachedStrokes=0;riverHighlightWidthSignature="";
                 refreshPathPreview();maybeAutoSaveUserSettings();refreshWindow();
             }, !landscapingActive),
-        { type:"label", name:"landscapingDensityLabel", x:16, y:177, width:48, height:14,
+        { type:"label", name:"landscapingDensityLabel", x:16, y:187, width:48, height:14,
             text:"Density:", isVisible:!isPathwaysWalls, isDisabled:!densityActive },
-        { type:"dropdown", name:"landscapingDensityDropdown", x:68, y:175, width:142, height:15,
+        { type:"dropdown", name:"landscapingDensityDropdown", x:68, y:185, width:142, height:15,
             items:["Low","Medium","High"],
             selectedIndex:LANDSCAPING_DENSITIES.indexOf(landscapingDensity),
             isVisible:!isPathwaysWalls, isDisabled:!densityActive,
@@ -13654,15 +13778,20 @@ function buildRiverTabWidgets() {
             onChange:function(i){
                 if(i>=0&&i<LANDSCAPING_DENSITIES.length)setLandscapingDensity(LANDSCAPING_DENSITIES[i]);
             } },
-        { type:"label", name:"canalWallStyleLabel", x:16, y:177, width:64, height:14,
+        { type:"label", name:"canalWallStyleLabel", x:16, y:187, width:62, height:14,
             text:"Wall style:", isVisible:isPathwaysWalls, isDisabled:wallState.disabled||generationInProgress },
-        { type:"dropdown", name:"canalWallStyleDropdown", x:82, y:175, width:242, height:15,
-            items:wallState.items,
-            selectedIndex:wallState.selectedIndex,
-            isVisible:isPathwaysWalls, isDisabled:wallState.disabled||generationInProgress,
-            tooltip:"Retaining-wall edge style for Riverwalk canal sides (from loaded park terrain edges)",
-            onChange:function(i){setCanalWallEdgeByIndex(i);} },
-        { type:"checkbox", name:"waterfallChurnOption", x:16, y:199, width:158, height:15,
+        Object.assign({
+            type:"button", name:"canalWallStyleButton", x:82, y:175, width:47, height:36,
+            border:true, isVisible:isPathwaysWalls, isDisabled:wallState.disabled||generationInProgress,
+            tooltip:wallState.active?("Canal wall: "+wallState.active.name+" (click to change)"):"Click to choose canal wall style",
+            onClick:function(){openCanalWallStylePickerV09126();}
+        }, (wallState.active&&typeof wallState.active.baseImageId==="number")
+            ? { image:wallState.active.baseImageId }
+            : { text:wallState.active?wallState.active.name.slice(0,6):"Wall" }),
+        { type:"label", name:"canalWallStyleNameLabel", x:137, y:187, width:187, height:14,
+            text:wallState.active?wallState.active.name:"(No wall styles loaded)",
+            isVisible:isPathwaysWalls, isDisabled:wallState.disabled||generationInProgress },
+        { type:"checkbox", name:"waterfallChurnOption", x:16, y:219, width:158, height:15,
             text:"Waterfall churn", isChecked:waterfallChurnEnabled,
             tooltip:"Add animated whitewater churn at waterfall drops",
             onChange:function(checked){
@@ -13671,40 +13800,40 @@ function buildRiverTabWidgets() {
                 maybeAutoSaveUserSettings();
                 refreshWindow();
             } },
-        { type:"label", name:"waterfallColourLabel", x:214, y:200, width:92, height:14,
+        { type:"label", name:"waterfallColourLabel", x:214, y:220, width:92, height:14,
             text:"Waterfall color:", isVisible:colorable },
-        { type:"colourpicker", name:"waterfallColourPicker", x:310, y:199, width:14, height:14,
+        { type:"colourpicker", name:"waterfallColourPicker", x:310, y:219, width:14, height:14,
             colour:WATERFALL_WALL_PRIMARY_COLOUR, isVisible:colorable,
             tooltip:"Waterfall color (used by colorable waterfall objects)",
             onChange:function(colour){setWaterfallWallColour(colour);} },
 
         // Group 3: Build Waterway
-        { type:"groupbox", x:8, y:233, width:324, height:96, text:"Build Waterway" },
-        { type:"button", name:"selectPathButton", x:16, y:249, width:184, height:22,
+        { type:"groupbox", x:8, y:253, width:324, height:96, text:"Build Waterway" },
+        { type:"button", name:"selectPathButton", x:16, y:269, width:184, height:22,
             text:"Select River Path", isPressed:isDrawing, isDisabled:generationInProgress,
             tooltip:"Toggle map drawing tool to drag a river path",
             onClick:toggleDrawingTool },
-        { type:"button", name:"undoButton", x:206, y:249, width:56, height:22,
+        { type:"button", name:"undoButton", x:206, y:269, width:56, height:22,
             text:"Undo", isDisabled:riverPoints.length===0||generationInProgress,
             tooltip:"Remove the last drawn stroke",
             onClick:undoPoint },
-        { type:"button", name:"clearButton", x:268, y:249, width:56, height:22,
+        { type:"button", name:"clearButton", x:268, y:269, width:56, height:22,
             text:"Clear", isDisabled:riverPoints.length===0||generationInProgress,
             tooltip:"Clear the entire selected river path",
             onClick:clearPath },
-        { type:"button", name:"generateButton", x:16, y:277, width:308, height:24,
+        { type:"button", name:"generateButton", x:16, y:297, width:308, height:24,
             text:"Build River", isDisabled:riverPoints.length<2||generationInProgress,
             tooltip:"Build the river terrain, water, banks, and waterfalls",
             onClick:riverBuildWithFeedback },
-        { type:"label", name:"statusLabel", x:16, y:307, width:308, height:14,
+        { type:"label", name:"statusLabel", x:16, y:327, width:308, height:14,
             text:statusText },
 
         // Bottom settings persistence row (River tab only)
-        { type:"checkbox", name:"autoSaveSettingsCheckbox", x:10, y:339, width:200, height:15,
+        { type:"checkbox", name:"autoSaveSettingsCheckbox", x:10, y:359, width:200, height:15,
             text:"Auto-save settings", isChecked:autoSaveSettings,
             tooltip:"Automatically remember your options whenever you change them",
             onChange:function(checked){setAutoSaveSettings(checked);} },
-        { type:"button", name:"saveUserSettingsButton", x:246, y:336, width:86, height:20,
+        { type:"button", name:"saveUserSettingsButton", x:246, y:356, width:86, height:20,
             text:"Save Now",
             isDisabled:autoSaveSettings||generationInProgress||waterfallBuildBusy||waterfallWizardBusy,
             tooltip:"Save current options as your default settings",
@@ -13755,9 +13884,11 @@ function openMainWindow() {
             { image: { frameBase: 5367, frameCount: 8, frameDuration: 4 }, widgets: buildInfoTabWidgets() }
         ],
         onTabChange: function () {
+            closeVisualObjectPickerV09126();
             handleMainWindowTabChange();
         },
         onClose: function () {
+            closeVisualObjectPickerV09126();
             var closing = ui.getWindow(WINDOW_CLASS);
             if (closing && typeof closing.x === "number" && typeof closing.y === "number") {
                 lastWindowPosition = { x: closing.x, y: closing.y };

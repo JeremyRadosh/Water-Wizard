@@ -17,11 +17,11 @@ function createHarness(opts) {
         { index: 7, identifier: 'fidwell.v1.scenery_wall.wallwf32' }
     ];
     const terrainEdges = (opts && opts.terrainEdges) || [
-        { index: 0, identifier: 'rct2.terrain_edge.rock', name: 'Rock' },
-        { index: 1, identifier: 'rct2.terrain_edge.wood_red', name: 'Wood (Red)' },
-        { index: 2, identifier: 'rct1.terrain_edge.brick', name: 'Brick' },
-        { index: 3, identifier: 'rct1ll.terrain_edge.stone_grey', name: 'Stone (Grey)' },
-        { index: 4, identifier: 'official.terrain_edge.void', name: 'Void' }
+        { index: 0, identifier: 'rct2.terrain_edge.rock', name: 'Rock', baseImageId: 40001 },
+        { index: 1, identifier: 'rct2.terrain_edge.wood_red', name: 'Wood (Red)', baseImageId: 40002 },
+        { index: 2, identifier: 'rct1.terrain_edge.brick', name: 'Brick', baseImageId: 40003 },
+        { index: 3, identifier: 'rct1ll.terrain_edge.stone_grey', name: 'Stone (Grey)', baseImageId: 40004 },
+        { index: 4, identifier: 'official.terrain_edge.void', name: 'Void', baseImageId: 40005 }
     ];
     const windows = new Map();
     const menuItems = {};
@@ -163,7 +163,7 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     const win = h.ui.getWindow('river-waterfall-builder');
     assert(win, 'Main window must open');
     assert.equal(win.width, 340);
-    assert.equal(win.height, 366);
+    assert.equal(win.height, 386);
     assert.equal(win.tabs.length, 2);
     assert.equal(win.tabs[0].image, 'water');
     assert.deepEqual(JSON.parse(JSON.stringify(win.tabs[1].image)), { frameBase: 5367, frameCount: 8, frameDuration: 4 });
@@ -324,58 +324,89 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(win2.findWidget('selectPathButton').isPressed, false);
 }
 
-// 4. Pathways & Walls replaces Density with selectable Canal Wall Style dropdown (from loaded terrain_edge, excluding Void)
+// 4. Pathways & Walls replaces Density with clickable Visual Swatch Button + Swatch Grid Popup
 {
     const sharedStore = {};
     const h = createHarness({ sharedStore });
     h.menuItems['Water Wizard']();
     const win = h.ui.getWindow('river-waterfall-builder');
 
-    // Initially Style=None -> Density is visible, Wall style is hidden
+    // Initially Style=None -> Density is visible, Wall style swatch & label are hidden
     assert.equal(win.findWidget('landscapingDensityLabel').isVisible, true);
     assert.equal(win.findWidget('landscapingDensityDropdown').isVisible, true);
     assert.equal(win.findWidget('canalWallStyleLabel').isVisible, false);
-    assert.equal(win.findWidget('canalWallStyleDropdown').isVisible, false);
+    assert.equal(win.findWidget('canalWallStyleButton').isVisible, false);
+    assert.equal(win.findWidget('canalWallStyleNameLabel').isVisible, false);
 
-    // Switch Bank to Riverwalk -> auto-selects Pathways and Walls -> Density hides, Wall style shows
+    // Switch Bank to Riverwalk -> auto-selects Pathways and Walls -> Density hides, Wall swatch shows
     win.findWidget('riverBankTypeDropdown').onChange(1); // Riverwalk
     assert.equal(win.findWidget('landscapingTypeDropdown').selectedIndex, 3, 'Riverwalk must auto-select Pathways and Walls');
     assert.equal(win.findWidget('landscapingDensityLabel').isVisible, false, 'Density label must hide for Pathways and Walls');
     assert.equal(win.findWidget('landscapingDensityDropdown').isVisible, false, 'Density dropdown must hide for Pathways and Walls');
-    assert.equal(win.findWidget('canalWallStyleLabel').isVisible, true, 'Wall style label must show for Pathways and Walls');
-    const wallDd = win.findWidget('canalWallStyleDropdown');
-    assert.equal(wallDd.isVisible, true, 'Wall style dropdown must show for Pathways and Walls');
-    assert.equal(wallDd.isDisabled, false, 'Wall style dropdown must be enabled');
-    assert.deepEqual(Array.from(wallDd.items), ['Rock', 'Wood (Red)', 'Brick', 'Stone (Grey)'],
-        'Wall style dropdown must list loaded terrain_edge styles and exclude Void');
-    assert.equal(wallDd.selectedIndex, 2, 'Default selection should be Brick (index 2 in list)');
-    assertNoNonGroupOverlap(win.widgets, 'River tab (Pathways & Walls mode)');
+    assert.equal(win.findWidget('canalWallStyleLabel').isVisible, true, 'Wall style label must show');
+    const wallBtn = win.findWidget('canalWallStyleButton');
+    const wallName = win.findWidget('canalWallStyleNameLabel');
+    assert.equal(wallBtn.isVisible, true, 'Visual wall swatch button must show');
+    assert.equal(wallBtn.isDisabled, false, 'Visual wall swatch button must be enabled');
+    assert.equal(wallBtn.width, 47, 'Swatch button must use OpenRCT2 47px land-edge width');
+    assert.equal(wallBtn.height, 36, 'Swatch button must use OpenRCT2 36px land-edge height');
+    assert.equal(wallBtn.image, 40003, 'Default swatch image must be Brick baseImageId (40003)');
+    assert.equal(wallName.isVisible, true);
+    assert.equal(wallName.text, 'Brick');
+    assertNoNonGroupOverlap(win.widgets, 'River tab (Pathways & Walls visual swatch mode)');
 
-    // Wall style stays enabled even when Edge is reduced to 0
+    // Wall style swatch stays enabled even when Edge is reduced to 0
     win.findWidget('landscapingWidthSpinner').onDecrement();
     win.findWidget('landscapingWidthSpinner').onDecrement();
     win.findWidget('landscapingWidthSpinner').onDecrement();
     assert.equal(win.findWidget('landscapingWidthSpinner').text, '0');
-    assert.equal(win.findWidget('canalWallStyleDropdown').isDisabled, false, 'Wall style stays enabled when Edge=0');
+    assert.equal(win.findWidget('canalWallStyleButton').isDisabled, false, 'Wall swatch stays enabled when Edge=0');
 
-    // Select Stone (Grey) (index 3) -> auto-saved and persists across restart
-    wallDd.onChange(3);
+    // Clicking the swatch opens the reusable Visual Grid Popup with 4 loaded non-Void wall icons
+    wallBtn.onClick();
+    const pickerWin = h.ui.getWindow('rwb-visual-object-picker');
+    assert(pickerWin, 'Clicking wall swatch button must open visual swatch grid popup');
+    assert.equal(pickerWin.title, 'Canal Wall Style');
+    const itemBtns = pickerWin.widgets.filter(w => w.type === 'button');
+    assert.equal(itemBtns.length, 4, 'Popup must show all 4 loaded non-Void wall swatches (excluding Void)');
+    assert.deepEqual(Array.from(itemBtns, b => b.image), [40001, 40002, 40003, 40004], 'Popup swatches must render real baseImageId sprites');
+    assert.deepEqual(Array.from(itemBtns, b => b.tooltip), ['Rock', 'Wood (Red)', 'Brick', 'Stone (Grey)']);
+    assert.equal(itemBtns[2].isPressed, true, 'Currently active Brick swatch must appear pressed');
+    assertNoNonGroupOverlap(pickerWin.widgets, 'Visual Swatch Picker popup');
+
+    // Clicking Stone (Grey) swatch (index 3) selects it, updates main swatch + label, persists, and closes popup
+    itemBtns[3].onClick();
+    assert.equal(h.ui.getWindow('rwb-visual-object-picker'), null, 'Selecting a swatch must close the popup');
+    assert.equal(win.findWidget('canalWallStyleButton').image, 40004, 'Main swatch image must update live to Stone (Grey)');
+    assert.equal(win.findWidget('canalWallStyleNameLabel').text, 'Stone (Grey)', 'Main label must update live to Stone (Grey)');
     assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].canalWallEdgeId,
         'rct1ll.terrain_edge.stone_grey');
 
+    // Toggle check: opening and clicking swatch button a second time closes the popup cleanly
+    win.findWidget('canalWallStyleButton').onClick();
+    assert(h.ui.getWindow('rwb-visual-object-picker'), 'Popup opens on click');
+    win.findWidget('canalWallStyleButton').onClick();
+    assert.equal(h.ui.getWindow('rwb-visual-object-picker'), null, 'Second click toggles popup closed');
+
+    // Reload persistence check
     const hReload = createHarness({ sharedStore });
     hReload.menuItems['Water Wizard']();
     const winReload = hReload.ui.getWindow('river-waterfall-builder');
-    assert.equal(winReload.findWidget('canalWallStyleDropdown').isVisible, true);
-    assert.equal(winReload.findWidget('canalWallStyleDropdown').selectedIndex, 3, 'Persisted Stone (Grey) selection must reload');
+    assert.equal(winReload.findWidget('canalWallStyleButton').isVisible, true);
+    assert.equal(winReload.findWidget('canalWallStyleButton').image, 40004, 'Persisted Stone (Grey) sprite must reload');
+    assert.equal(winReload.findWidget('canalWallStyleNameLabel').text, 'Stone (Grey)');
     assert.equal(winReload.findWidget('landscapingDensityDropdown').isVisible, false);
 
-    // Switch Style back to Forest -> Wall style hides, Density returns
+    // Switching Style away from Pathways & Walls closes any open visual picker and restores Density
+    winReload.findWidget('canalWallStyleButton').onClick();
+    assert(hReload.ui.getWindow('rwb-visual-object-picker'));
     winReload.findWidget('landscapingTypeDropdown').onChange(1); // Forest
+    assert.equal(hReload.ui.getWindow('rwb-visual-object-picker'), null, 'Leaving Pathways & Walls must close visual picker');
     assert.equal(winReload.findWidget('canalWallStyleLabel').isVisible, false);
-    assert.equal(winReload.findWidget('canalWallStyleDropdown').isVisible, false);
+    assert.equal(winReload.findWidget('canalWallStyleButton').isVisible, false);
+    assert.equal(winReload.findWidget('canalWallStyleNameLabel').isVisible, false);
     assert.equal(winReload.findWidget('landscapingDensityLabel').isVisible, true);
     assert.equal(winReload.findWidget('landscapingDensityDropdown').isVisible, true);
 }
 
-console.log('PASS: OpenRCT2-native tabbed UI, colour picker auto-hide, spinners, wall style selector, and auto-save persistence verified');
+console.log('PASS: OpenRCT2-native tabbed UI, colour picker auto-hide, spinners, visual wall style picker, and auto-save persistence verified');
