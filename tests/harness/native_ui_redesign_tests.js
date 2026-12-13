@@ -237,7 +237,10 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     const win = h.ui.getWindow('river-waterfall-builder');
     assert(win, 'Main window must open');
     assert.equal(win.width, 340);
-    assert.equal(win.height, 406);
+    assert.equal(win.height, 384);
+    assert.equal(win.findWidget('riverBankTypeDropdown'), null, 'Redundant Bank dropdown must be removed in unified Style UI');
+    assert.deepEqual(Array.from(win.findWidget('landscapingTypeDropdown').items),
+        ['Natural (Plain)', 'Forest', 'Rocky Shore', 'Riverwalk', 'Tropical Beach', 'Cliffs']);
     assert.equal(win.tabs.length, 2);
     assert.equal(win.tabs[0].image, 'water');
     assert.deepEqual(JSON.parse(JSON.stringify(win.tabs[1].image)), { frameBase: 5367, frameCount: 8, frameDuration: 4 });
@@ -245,7 +248,7 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
 
     // Three flat 1-level groupboxes on River tab (no blank outer wrapper or blank totals box)
     const groups = win.widgets.filter(w => w.type === 'groupbox');
-    assert.deepEqual(groups.map(g => g.text), ['River Dimensions', 'Landscaping & Waterfalls', 'Build Waterway']);
+    assert.deepEqual(groups.map(g => g.text), ['River Dimensions', 'Style & Waterfalls', 'Build Waterway']);
     for (let i = 1; i < groups.length; i++) {
         assert(groups[i].y > groups[i - 1].y + groups[i - 1].height, 'Groupboxes must be stacked cleanly without nesting');
     }
@@ -405,20 +408,22 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     h.menuItems['Water Wizard']();
     const win = h.ui.getWindow('river-waterfall-builder');
 
-    // Initially Style=None -> Density is visible, Wall & Path swatches are hidden
+    // Initially Style=Natural (Plain) -> Density & style hint are visible, Riverwalk controls are hidden
     assert.equal(win.findWidget('landscapingDensityLabel').isVisible, true);
     assert.equal(win.findWidget('landscapingDensityDropdown').isVisible, true);
+    assert.equal(win.findWidget('riverStyleHintLabel').isVisible, true);
+    assert(win.findWidget('riverStyleHintLabel').text.includes('Gentle sloped'));
     assert.equal(win.findWidget('canalWallStyleLabel').isVisible, false);
     assert.equal(win.findWidget('canalWallStyleButton').isVisible, false);
     assert.equal(win.findWidget('riverwalkPathStyleLabel').isVisible, false);
     assert.equal(win.findWidget('riverwalkPathStyleButton').isVisible, false);
     assert.equal(win.findWidget('riverwalkFenceStyleLabel').isVisible, false);
     assert.equal(win.findWidget('riverwalkFenceStyleButton').isVisible, false);
-    assert.equal(win.findWidget('riverwalkStraightenLabel').isVisible, false, 'Auto-straighten must hide when Bank != Riverwalk');
-    assert.equal(win.findWidget('riverwalkStraightenDropdown').isVisible, false, 'Auto-straighten dropdown must hide when Bank != Riverwalk');
+    assert.equal(win.findWidget('riverwalkStraightenLabel').isVisible, false, 'Auto-straighten must hide when Style != Riverwalk');
+    assert.equal(win.findWidget('riverwalkStraightenDropdown').isVisible, false, 'Auto-straighten dropdown must hide when Style != Riverwalk');
 
-    // Switch Bank to Riverwalk -> auto-selects Pathways and Walls -> Auto-straighten appears, Density hides, Wall/Path/Fence show
-    win.findWidget('riverBankTypeDropdown').onChange(1); // Riverwalk
+    // Switch unified Style to Riverwalk (index 3) -> Auto-straighten & Wall/Path/Fence show, Density & hint hide
+    win.findWidget('landscapingTypeDropdown').onChange(3); // Riverwalk
     assert.equal(win.findWidget('riverwalkStraightenLabel').isVisible, true, 'Auto-straighten label must appear for Riverwalk');
     const straightenDd = win.findWidget('riverwalkStraightenDropdown');
     assert.equal(straightenDd.isVisible, true, 'Auto-straighten dropdown must appear for Riverwalk');
@@ -427,9 +432,10 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     straightenDd.onChange(2); // Low
     assert.equal(win.findWidget('riverwalkStraightenDropdown').selectedIndex, 2);
     assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].riverwalkStraightenMode, 'low');
-    assert.equal(win.findWidget('landscapingTypeDropdown').selectedIndex, 3, 'Riverwalk must auto-select Pathways and Walls');
-    assert.equal(win.findWidget('landscapingDensityLabel').isVisible, false, 'Density label must hide for Pathways and Walls');
-    assert.equal(win.findWidget('landscapingDensityDropdown').isVisible, false, 'Density dropdown must hide for Pathways and Walls');
+    assert.equal(win.findWidget('landscapingTypeDropdown').selectedIndex, 3, 'Unified Style dropdown must show Riverwalk');
+    assert.equal(win.findWidget('riverStyleHintLabel').isVisible, false, 'Style hint must hide when Riverwalk swatches are visible');
+    assert.equal(win.findWidget('landscapingDensityLabel').isVisible, false, 'Density label must hide for Riverwalk');
+    assert.equal(win.findWidget('landscapingDensityDropdown').isVisible, false, 'Density dropdown must hide for Riverwalk');
     assert.equal(win.findWidget('canalWallStyleLabel').isVisible, true);
     assert.equal(win.findWidget('riverwalkPathStyleLabel').isVisible, true);
     assert.equal(win.findWidget('riverwalkFenceStyleLabel').isVisible, true);
@@ -561,7 +567,7 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(winReload.findWidget('riverwalkFenceStyleButton').tooltip, 'Fence style: None (click to choose canal fence)');
     assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].riverwalkFenceId, '');
 
-    // Switching Style away from Pathways & Walls closes any open visual picker and restores Density
+    // Switching unified Style away from Riverwalk closes any open picker, hides swatches + Auto-straighten, restores Density + hint
     winReload.findWidget('canalWallStyleButton').onClick();
     assert(hReload.ui.getWindow('rwb-visual-object-picker'));
     winReload.findWidget('landscapingTypeDropdown').onChange(1); // Forest
@@ -569,13 +575,13 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(winReload.findWidget('canalWallStyleButton').isVisible, false);
     assert.equal(winReload.findWidget('riverwalkPathStyleButton').isVisible, false);
     assert.equal(winReload.findWidget('riverwalkFenceStyleButton').isVisible, false);
-    assert.equal(winReload.findWidget('landscapingDensityLabel').isVisible, true);
-    assert.equal(winReload.findWidget('landscapingDensityDropdown').isVisible, true);
-
-    // Switching Bank away from Riverwalk hides Auto-straighten again
-    winReload.findWidget('riverBankTypeDropdown').onChange(0); // Gentle Slope
     assert.equal(winReload.findWidget('riverwalkStraightenLabel').isVisible, false);
     assert.equal(winReload.findWidget('riverwalkStraightenDropdown').isVisible, false);
+    assert.equal(winReload.findWidget('landscapingDensityLabel').isVisible, true);
+    assert.equal(winReload.findWidget('landscapingDensityDropdown').isVisible, true);
+    assert.equal(winReload.findWidget('riverStyleHintLabel').isVisible, true);
+    assert(winReload.findWidget('riverStyleHintLabel').text.includes('dirt'));
+    assertNoNonGroupOverlap(winReload.widgets, 'River tab (Forest style mode)');
 
     // Map change frees cached imageManager preview allocations
     assert(hReload.allocatedImages.size > 0);
@@ -597,7 +603,7 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     const h = createHarness({ walls: manyWalls });
     h.menuItems['Water Wizard']();
     const win = h.ui.getWindow('river-waterfall-builder');
-    win.findWidget('riverBankTypeDropdown').onChange(1); // Riverwalk -> Pathways and Walls
+    win.findWidget('landscapingTypeDropdown').onChange(3); // Riverwalk
     win.findWidget('riverwalkFenceStyleButton').onClick();
 
     const p1 = h.ui.getWindow('rwb-visual-object-picker');
