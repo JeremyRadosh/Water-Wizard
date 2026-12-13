@@ -16,12 +16,14 @@ const source = fs.readFileSync(pluginPath, 'utf8');
 
 function buildSandbox(W, H, initCell, edgeObjects) {
     const cells = new Array(W * H);
+    const tileExtras = new Array(W * H);
     for (let y = 0; y < H; y++) {
         for (let x = 0; x < W; x++) {
             const c = initCell(x, y);
             cells[y * W + x] = {
                 type: 'surface',
                 baseHeight: c.b,
+                baseZ: c.b * 8,
                 slope: c.s || 0,
                 waterHeight: c.w || 0,
                 surfaceStyle: 0,
@@ -29,18 +31,21 @@ function buildSandbox(W, H, initCell, edgeObjects) {
                 ownership: c.unowned ? 0 : 32,
                 hasOwnership: !c.unowned
             };
+            tileExtras[y * W + x] = c.occupied ? [{ type: 'small_scenery', baseHeight: c.b }] : [];
         }
     }
     const logs = [];
     const wallsPlaced = [];
+    const footpathsPlaced = [];
     let wfWin = null;
     const map = {
         size: { x: W, y: H },
         getTile(x, y) {
             if (x < 0 || y < 0 || x >= W || y >= H) return null;
+            const elems = [cells[y * W + x]].concat(tileExtras[y * W + x]);
             return {
-                numElements: 1,
-                elements: [cells[y * W + x]],
+                numElements: elems.length,
+                elements: elems,
                 getElement(i) { return this.elements[i]; }
             };
         },
@@ -63,13 +68,30 @@ function buildSandbox(W, H, initCell, edgeObjects) {
                 if (action === 'landsetheight') {
                     const tx = Math.floor(args.x / 32), ty = Math.floor(args.y / 32);
                     const c = (tx >= 0 && ty >= 0 && tx < W && ty < H) ? cells[ty * W + tx] : null;
-                    if (c) { c.baseHeight = args.height; c.slope = args.style; }
+                    if (c) { c.baseHeight = args.height; c.baseZ = args.height * 8; c.slope = args.style; }
                 } else if (action === 'watersetheight') {
                     const tx = Math.floor(args.x / 32), ty = Math.floor(args.y / 32);
                     const c = (tx >= 0 && ty >= 0 && tx < W && ty < H) ? cells[ty * W + tx] : null;
                     if (c) { c.waterHeight = args.height * 8; }
                 } else if (action === 'wallplace') {
                     wallsPlaced.push(args);
+                    const tx = Math.floor(args.x / 32), ty = Math.floor(args.y / 32);
+                    if (tx >= 0 && ty >= 0 && tx < W && ty < H) {
+                        tileExtras[ty * W + tx].push({ type: 'wall', baseHeight: Math.floor((args.z || 0) / 8) });
+                    }
+                } else if (action === 'footpathplace') {
+                    footpathsPlaced.push(args);
+                    const tx = Math.floor(args.x / 32), ty = Math.floor(args.y / 32);
+                    if (tx >= 0 && ty >= 0 && tx < W && ty < H) {
+                        tileExtras[ty * W + tx].push({
+                            type: 'footpath',
+                            baseHeight: Math.floor(args.z / 8),
+                            baseZ: args.z,
+                            surfaceObject: args.object,
+                            railingsObject: args.railingsObject,
+                            slopeDirection: args.slopeType === 1 ? args.slopeDirection : null
+                        });
+                    }
                 }
                 if (cb) cb({ error: 0 });
             }
@@ -95,6 +117,16 @@ function buildSandbox(W, H, initCell, edgeObjects) {
                     { index: 4, identifier: 'official.terrain_edge.void', name: 'Void' }
                 ];
                 if (kind === 'wall') return [{ index: 0, identifier: 'rct2.scenery_wall.wallwf32' }];
+                if (kind === 'footpath_surface') return [
+                    { index: 0, identifier: 'rct2.footpath_surface.tarmac', name: 'Tarmac', flags: 0, baseImageId: 3001 },
+                    { index: 1, identifier: 'rct2.footpath_surface.queue_blue', name: 'Blue Queue', flags: 1, baseImageId: 3002 },
+                    { index: 2, identifier: 'rct2.footpath_surface.crazy_paving', name: 'Crazy Paving', flags: 0, baseImageId: 3003 },
+                    { index: 3, identifier: 'rct2.footpath_surface.dirt', name: 'Dirt', flags: 0, baseImageId: 3004 }
+                ];
+                if (kind === 'footpath_railings') return [
+                    { index: 0, identifier: 'rct2.footpath_railings.space', name: 'Space' },
+                    { index: 4, identifier: 'rct2.footpath_railings.concrete', name: 'Concrete' }
+                ];
                 return [];
             }
         },
@@ -103,7 +135,7 @@ function buildSandbox(W, H, initCell, edgeObjects) {
     };
     const ctx = vm.createContext(sandbox);
     new vm.Script(source, { filename: pluginPath }).runInContext(ctx, { timeout: 25000 });
-    return { ctx, cells, logs, wallsPlaced, getWfWin: () => wfWin };
+    return { ctx, cells, logs, wallsPlaced, footpathsPlaced, getWfWin: () => wfWin };
 }
 
 // 1. Auto-select Pathways and Walls + exact footprint width calculations + manual Style override
@@ -365,4 +397,134 @@ function buildSandbox(W, H, initCell, edgeObjects) {
     assert.equal(resolved.index, 7, 'Missing saved wall style must fall back cleanly to available retaining wall');
 }
 
-console.log('PASS: Riverwalk Step 1 + selectable canal wall style, path straightening, auto-select Pathways & Walls, and stepped/L-turn waterfalls verified');
+    // 8. Riverwalk Edge footpaths: builds on owned, dry, surface-only Edge tiles with selected Path style,
+    //    respects Edge=0 and Style=None, and skips unowned/occupied tiles.
+    {
+        const h = buildSandbox(40, 30, (x, y) => ({
+            b: 14,
+            unowned: (x === 14 && y === 14),
+            occupied: (x === 18 && y === 14)
+        }));
+        const pts = [];
+        for (let x = 10; x <= 20; x++) pts.push({ x, y: 15 });
+        h.ctx.riverPoints = pts;
+        h.ctx.riverStrokeStarts = [0];
+        h.ctx.riverWidth = 2;
+        h.ctx.riverDepth = 3;
+        h.ctx.waterLevel = 2;
+        h.ctx.landscapingWidth = 1;
+        h.ctx.generateWater = true;
+        h.ctx.selectBankType('riverwalk');
+        // Available non-queue paths: [0: Tarmac(idx 0), 1: Crazy Paving(idx 2), 2: Dirt(idx 3)]
+        h.ctx.setRiverwalkPathSurfaceByIndex(2); // Pick Dirt (index 3)
+        h.ctx.riverBuildWithFeedback();
+
+        // Canal occupies x=10..21 (12 tiles) x y=15..16 (2 tiles).
+        // Ring 1 (8-connected) around 12x2 = 14x4 - 12x2 = 56 - 24 = 32 tiles, minus 1 unowned and 1 occupied = 30.
+        assert.equal(h.footpathsPlaced.length, 30, 'Expected 30 Edge=1 footpaths (32 ring tiles minus 1 unowned & 1 occupied)');
+        const placedSet = new Set();
+        for (const fp of h.footpathsPlaced) {
+            const tx = fp.x / 32, ty = fp.y / 32;
+            placedSet.add(`${tx},${ty}`);
+            assert.equal(fp.z, 14 * 8, 'Flat Edge footpath z must match surface baseZ');
+            assert.equal(fp.direction, 0xFF, 'Footpath direction must be 0xFF for auto-connection');
+            assert.equal(fp.object, 3, 'Footpath must use user-selected Dirt surface index 3');
+            assert.equal(fp.railingsObject, 4, 'Footpath must use resolved Concrete railings index 4');
+            assert.equal(fp.slopeType, 0, 'Flat terrain footpath must have slopeType 0');
+            assert.equal(fp.constructFlags, 0, 'Footpath must be normal non-queue NSF path (constructFlags=0)');
+            assert(!(tx >= 10 && tx <= 21 && (ty === 15 || ty === 16)), 'Must never place footpath inside canal');
+        }
+        assert(!placedSet.has('14,14'), 'Must skip unowned Edge tile');
+        assert(!placedSet.has('18,14'), 'Must skip already-occupied Edge tile');
+        assert(placedSet.has('9,14') && placedSet.has('22,17'), 'Must wrap outer 90-degree corners around canal');
+
+        // Edge = 0 must place zero footpaths
+        const hZero = buildSandbox(40, 30, () => ({ b: 14 }));
+        hZero.ctx.riverPoints = pts.slice();
+        hZero.ctx.riverStrokeStarts = [0];
+        hZero.ctx.riverWidth = 2;
+        hZero.ctx.riverDepth = 3;
+        hZero.ctx.waterLevel = 2;
+        hZero.ctx.landscapingWidth = 0;
+        hZero.ctx.generateWater = true;
+        hZero.ctx.selectBankType('riverwalk');
+        hZero.ctx.riverBuildWithFeedback();
+        assert.equal(hZero.footpathsPlaced.length, 0, 'Edge=0 must place zero footpaths');
+
+        // Style = None must place zero footpaths even when Edge > 0
+        const hNone = buildSandbox(40, 30, () => ({ b: 14 }));
+        hNone.ctx.riverPoints = pts.slice();
+        hNone.ctx.riverStrokeStarts = [0];
+        hNone.ctx.riverWidth = 2;
+        hNone.ctx.riverDepth = 3;
+        hNone.ctx.waterLevel = 2;
+        hNone.ctx.landscapingWidth = 2;
+        hNone.ctx.generateWater = true;
+        hNone.ctx.selectBankType('riverwalk');
+        hNone.ctx.setLandscapingOption('none', true);
+        hNone.ctx.riverBuildWithFeedback();
+        assert.equal(hNone.footpathsPlaced.length, 0, 'Style=None must place zero footpaths');
+    }
+
+    // 9. Stepped Riverwalk with waterfall: 0 footpaths placed BEFORE waterfall completion,
+    //    then flat terrace + sloped hillside footpaths placed AFTER waterfall completion.
+    {
+        const h = buildSandbox(60, 40, (x) => {
+            if (x <= 24) return { b: 20, s: 0 };
+            if (x === 25) return { b: 18, s: 12 };
+            if (x === 26) return { b: 16, s: 12 };
+            if (x === 27) return { b: 14, s: 12 };
+            return { b: 14, s: 0 };
+        });
+        const pts = [];
+        for (let x = 10; x <= 45; x++) pts.push({ x, y: 20 });
+        h.ctx.riverPoints = pts;
+        h.ctx.riverStrokeStarts = [0];
+        h.ctx.riverWidth = 2;
+        h.ctx.riverDepth = 3;
+        h.ctx.waterLevel = 2;
+        h.ctx.landscapingWidth = 1;
+        h.ctx.generateWater = true;
+        h.ctx.selectBankType('riverwalk');
+        h.ctx.riverBuildWithFeedback();
+
+        assert.equal(h.footpathsPlaced.length, 0, 'Must defer footpaths until after Waterfall Wizard finishes');
+        const wfWin = h.getWfWin();
+        assert(wfWin, 'Waterfall Wizard must open');
+        wfWin.widgets.find(w => w.type === 'button' && w.text === 'Build').onClick();
+        assert.equal(h.footpathsPlaced.length, 0, 'Must still wait for Waterfall Wizard Done before building footpaths');
+
+        h.ctx.waterfallWizardFinish();
+        const byTile = new Map(h.footpathsPlaced.map(fp => [`${fp.x / 32},${fp.y / 32}`, fp]));
+        assert(byTile.has('15,19') && byTile.get('15,19').slopeType === 0 && byTile.get('15,19').z === 160,
+            'Upper terrace north promenade must be flat at z=160');
+        assert(byTile.has('35,19') && byTile.get('35,19').slopeType === 0 && byTile.get('35,19').z === 112,
+            'Lower terrace north promenade must be flat at z=112');
+        // Sloped hillside flanks beside the waterfall must get sloped footpaths (slope=12 -> slopeDirection=0)
+        for (const [x, expectedZ] of [[25, 144], [26, 128], [27, 112]]) {
+            const nFp = byTile.get(`${x},19`);
+            const sFp = byTile.get(`${x},22`);
+            assert(nFp && nFp.slopeType === 1 && nFp.slopeDirection === 0 && nFp.z === expectedZ,
+                `North waterfall flank ${x},19 must get sloped footpath (dir=0, z=${expectedZ})`);
+            assert(sFp && sFp.slopeType === 1 && sFp.slopeDirection === 0 && sFp.z === expectedZ,
+                `South waterfall flank ${x},22 must get sloped footpath (dir=0, z=${expectedZ})`);
+        }
+        // Waterfall interior tiles must never receive footpaths
+        assert(!byTile.has('25,20') && !byTile.has('26,20') && !byTile.has('27,20'),
+            'Must never place footpaths inside the waterfall channel');
+    }
+
+    // 10. OpenRCT2 slope mapping helper: flat + 4 clean slopes accepted; irregular/steep/3-corner slopes rejected.
+    {
+        const h = buildSandbox(10, 10, () => ({ b: 14 }));
+        assert.deepEqual(JSON.parse(JSON.stringify(h.ctx.riverFootpathSlopeForSurfaceV09127(0))), { slopeType: 0, slopeDirection: 0 });
+        assert.deepEqual(JSON.parse(JSON.stringify(h.ctx.riverFootpathSlopeForSurfaceV09127(3))), { slopeType: 1, slopeDirection: 2 });
+        assert.deepEqual(JSON.parse(JSON.stringify(h.ctx.riverFootpathSlopeForSurfaceV09127(6))), { slopeType: 1, slopeDirection: 3 });
+        assert.deepEqual(JSON.parse(JSON.stringify(h.ctx.riverFootpathSlopeForSurfaceV09127(9))), { slopeType: 1, slopeDirection: 1 });
+        assert.deepEqual(JSON.parse(JSON.stringify(h.ctx.riverFootpathSlopeForSurfaceV09127(12))), { slopeType: 1, slopeDirection: 0 });
+        for (const bad of [1, 2, 4, 5, 7, 8, 10, 11, 13, 14, 15, 16, 27, 30]) {
+            assert.equal(h.ctx.riverFootpathSlopeForSurfaceV09127(bad), null, `Unsupported slope ${bad} must return null`);
+        }
+    }
+
+console.log('PASS: Riverwalk Step 1 + selectable Wall/Path styles, Edge footpath building, path straightening, auto-select Pathways & Walls, and stepped/L-turn waterfalls verified');

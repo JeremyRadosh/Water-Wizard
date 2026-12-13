@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9126 (Visual canal Wall & Path style swatch buttons and grid picker for Pathways and Walls).
+// Water Wizard — experimental v0.9127 (Riverwalk Edge footpath construction using selected Path style).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9126";
+var PLUGIN_VERSION = "0.9127";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // OpenRCT2 colour index for recolorable waterfall walls (7 = Light blue).
 var WATERFALL_WALL_DEFAULT_COLOUR = 7;
@@ -438,6 +438,7 @@ function riverShowBuildFailureV09090(message){
 function riverBuildWithFeedback(){
     if(riverWorkActive||generationInProgress||terrainBuildQueue||riverSpillWizardBusy)return;
     if(typeof riverResetPendingTropicalEdgeV09123==='function')riverResetPendingTropicalEdgeV09123();
+    if(typeof riverResetPendingPathwaysV09127==='function')riverResetPendingPathwaysV09127();
     if(riverPoints.length<2){statusText="Select a river path before building.";refreshWindow();return;}
     riverWorkShow("Analyzing terrain");
     context.setTimeout(function(){
@@ -5182,6 +5183,8 @@ function waterfallPreviewOpen(){
         }
         if(typeof riverFlushTropicalPalmsV09123==='function')
             riverFlushTropicalPalmsV09123('post-waterfall');
+        if(typeof riverFlushRiverwalkPathwaysV09127==='function')
+            riverFlushRiverwalkPathwaysV09127('post-waterfall');
         riverWorkClose();
         statusText='';
         refreshWindow();
@@ -10466,8 +10469,12 @@ function riverBuildFromWorkflow(precomputedBumps){
                             ' waterfall candidate(s) prepared.';
                         refreshWindow();
                         if(riverWaterfallCandidates.length)waterfallPreviewOpen();
-                        else if(typeof riverFlushTropicalPalmsV09123==='function')
-                            riverFlushTropicalPalmsV09123('water join');
+                        else {
+                            if(typeof riverFlushTropicalPalmsV09123==='function')
+                                riverFlushTropicalPalmsV09123('water join');
+                            if(typeof riverFlushRiverwalkPathwaysV09127==='function')
+                                riverFlushRiverwalkPathwaysV09127('water join');
+                        }
                     }catch(wjFallError){
                         statusText='River water join complete; waterfall preview needs review: '+String(wjFallError);
                         addDiagnostic(statusText,true);refreshWindow();
@@ -10657,8 +10664,12 @@ function riverBuildFromWorkflow(precomputedBumps){
                 statusText='River terrace join complete; '+riverWaterfallCandidates.length+' waterfall candidate(s) prepared.';
                 refreshWindow();
                 if(riverWaterfallCandidates.length)waterfallPreviewOpen();
-                else if(typeof riverFlushTropicalPalmsV09123==='function')
-                    riverFlushTropicalPalmsV09123('terrace join');
+                else {
+                    if(typeof riverFlushTropicalPalmsV09123==='function')
+                        riverFlushTropicalPalmsV09123('terrace join');
+                    if(typeof riverFlushRiverwalkPathwaysV09127==='function')
+                        riverFlushRiverwalkPathwaysV09127('terrace join');
+                }
             }catch(terraceWfError){statusText='River terrace join completed; waterfall preview needs review: '+String(terraceWfError);addDiagnostic(statusText,true);refreshWindow();}
             riverWorkClose();
         },30);
@@ -12740,6 +12751,14 @@ function riverPaintSandyTerrainV09099(bedTiles,bankTiles,preexpanded) {
 // The same painter is used by ordinary river construction, but water joins
 // use different constructors and must explicitly invoke it on success.
 function riverPaintNewJoinTilesV09101(changes,waters) {
+    if(landscapingOptions.pathwaysWalls&&typeof riverRecordPendingPathwayCoreV09127==='function'){
+        var pwTiles=[];
+        for(var pi=0;pi<(changes||[]).length;pi++)
+            if(changes[pi]&&changes[pi].oldWater===0)pwTiles.push(changes[pi]);
+        for(var wi=0;wi<(waters||[]).length;wi++)
+            if(waters[wi]&&waters[wi].oldWater===0)pwTiles.push(waters[wi]);
+        riverRecordPendingPathwayCoreV09127(pwTiles,[]);
+    }
     if(landscapingOptions.lushVegetation)
         return riverPaintForestV09102(changes,waters,true);
     if(!landscapingOptions.sandyShore)return {skipped:'option disabled'};
@@ -13502,6 +13521,200 @@ function riverPaintRiverwalkEdgesV09125(bedTiles) {
     return { painted: painted, edge: edgeObj };
 }
 
+var riverPendingPathwayCoreV09127 = {};
+
+function riverResetPendingPathwaysV09127() {
+    riverPendingPathwayCoreV09127 = {};
+}
+
+function riverRecordPendingPathwayCoreV09127(bedTiles, bankTiles) {
+    var i, p;
+    var all = (bedTiles || []).concat(bankTiles || []);
+    for (i = 0; i < all.length; i++) {
+        p = all[i];
+        if (p && Number.isInteger(p.x) && Number.isInteger(p.y)) {
+            riverPendingPathwayCoreV09127[p.x + ',' + p.y] = { x: p.x, y: p.y };
+        }
+    }
+}
+
+// Matches OpenRCT2's FootpathGetOnTerrainPlacement (kDefaultPathSlope) for ground-hugging footpaths:
+// flat (0) and clean single-direction slopes (3, 6, 9, 12) only. Irregular, steep diagonal,
+// and 3-corner-raised slopes are skipped so paths never float on stilts or fail validation.
+function riverFootpathSlopeForSurfaceV09127(surfaceSlope) {
+    if (typeof surfaceSlope !== 'number' || (surfaceSlope & 16) !== 0) return null;
+    var mask = surfaceSlope & 15;
+    if (mask === 0) return { slopeType: 0, slopeDirection: 0 };
+    if (mask === 3) return { slopeType: 1, slopeDirection: 2 };
+    if (mask === 6) return { slopeType: 1, slopeDirection: 3 };
+    if (mask === 9) return { slopeType: 1, slopeDirection: 1 };
+    if (mask === 12) return { slopeType: 1, slopeDirection: 0 };
+    return null;
+}
+
+function riverResolvePathRailingsV09127() {
+    if (typeof objectManager === 'undefined' || !objectManager ||
+        typeof objectManager.getAllObjects !== 'function') return 0;
+    var all;
+    try { all = objectManager.getAllObjects('footpath_railings') || []; }
+    catch (e) { return 0; }
+    var preferred = null, first = null;
+    for (var i = 0; i < all.length; i++) {
+        var o = all[i];
+        if (!o) continue;
+        var idx = typeof o.index === 'number' ? o.index : i;
+        if (first === null) first = idx;
+        var idL = String(o.identifier || '').toLowerCase();
+        var nmL = String(o.name || '').toLowerCase();
+        if (preferred === null && (/stone|concrete|wood|bamboo|iron/.test(idL) || /\b(stone|concrete|wood|iron)\b/.test(nmL))) {
+            preferred = idx;
+        }
+    }
+    return preferred !== null ? preferred : (first !== null ? first : 0);
+}
+
+function riverPlanRiverwalkPathwaysV09127(coreTiles, extraBedTiles) {
+    if (landscapingWidth <= 0) {
+        return { placements: [], skippedSlope: 0, skippedOccupied: 0 };
+    }
+    var seen = {}, frontier = [], i, p, key, sf, tile;
+    for (i = 0; i < (coreTiles || []).length; i++) {
+        p = coreTiles[i];
+        if (!p || !Number.isInteger(p.x) || !Number.isInteger(p.y)) continue;
+        key = p.x + ',' + p.y;
+        if (!seen[key]) { seen[key] = true; frontier.push({ x: p.x, y: p.y }); }
+    }
+    // Include wet or waterfall-occupied painted riverbed tiles (e.g., stepped waterfall drops)
+    // so Edge pathways continue cleanly alongside waterfalls as well as flat canal runs.
+    for (i = 0; i < (extraBedTiles || []).length; i++) {
+        p = extraBedTiles[i];
+        if (!p || !Number.isInteger(p.x) || !Number.isInteger(p.y)) continue;
+        key = p.x + ',' + p.y;
+        if (seen[key]) continue;
+        sf = getSurface(p.x, p.y);
+        tile = map.getTile(p.x, p.y);
+        if (sf && (sf.waterHeight > 0 || (tile && tile.elements && tile.elements.length > 1))) {
+            seen[key] = true;
+            frontier.push({ x: p.x, y: p.y });
+        }
+    }
+    var placements = [], skippedSlope = 0, skippedOccupied = 0;
+    for (var ring = 1; ring <= landscapingWidth && frontier.length; ring++) {
+        var next = [], ringJobs = [];
+        for (i = 0; i < frontier.length; i++) {
+            p = frontier[i];
+            for (var dy = -1; dy <= 1; dy++) {
+                for (var dx = -1; dx <= 1; dx++) {
+                    if (!dx && !dy) continue;
+                    var nx = p.x + dx, ny = p.y + dy, nk = nx + ',' + ny;
+                    if (seen[nk]) continue;
+                    seen[nk] = true;
+                    sf = getSurface(nx, ny);
+                    if (!sf || sf.waterHeight > 0 || !riverIsOwnedSurface(sf)) continue;
+                    tile = map.getTile(nx, ny);
+                    if (!tile || !tile.elements || tile.elements.length !== 1 || tile.elements[0].type !== 'surface') {
+                        skippedOccupied++;
+                        continue;
+                    }
+                    var slopeInfo = riverFootpathSlopeForSurfaceV09127(sf.slope);
+                    if (!slopeInfo) {
+                        skippedSlope++;
+                        continue;
+                    }
+                    var z = typeof sf.baseZ === 'number' ? sf.baseZ : (sf.baseHeight * TERRAIN_BASE_STEP_Z);
+                    next.push({ x: nx, y: ny });
+                    ringJobs.push({
+                        x: nx,
+                        y: ny,
+                        z: z,
+                        ring: ring,
+                        slopeType: slopeInfo.slopeType,
+                        slopeDirection: slopeInfo.slopeDirection
+                    });
+                }
+            }
+        }
+        ringJobs.sort(function (a, b) { return a.y !== b.y ? a.y - b.y : a.x - b.x; });
+        for (i = 0; i < ringJobs.length; i++) placements.push(ringJobs[i]);
+        frontier = next;
+    }
+    return {
+        placements: placements,
+        skippedSlope: skippedSlope,
+        skippedOccupied: skippedOccupied
+    };
+}
+
+function riverFlushRiverwalkPathwaysV09127(label) {
+    var coreKeys = Object.keys(riverPendingPathwayCoreV09127);
+    var coreMap = riverPendingPathwayCoreV09127;
+    riverResetPendingPathwaysV09127();
+    if (!landscapingOptions.pathwaysWalls || landscapingWidth <= 0 || !coreKeys.length) return;
+    if (typeof network !== 'undefined' && network.mode !== 'none') return;
+    var pathObj = riverResolvePathSurfaceV09126();
+    if (!pathObj) {
+        addDiagnostic('RIVERWALK PATHWAYS ' + label + ' skipped: no footpath_surface object is loaded in this park.', false);
+        return;
+    }
+    var coreTiles = [];
+    for (var i = 0; i < coreKeys.length; i++) coreTiles.push(coreMap[coreKeys[i]]);
+    var extraBed = typeof getPaintedRiverbedTiles === 'function' ? getPaintedRiverbedTiles() : [];
+    var plan = riverPlanRiverwalkPathwaysV09127(coreTiles, extraBed);
+    if (!plan.placements.length) {
+        addDiagnostic('RIVERWALK PATHWAYS ' + label + ': 0 eligible edge tiles (edge=' + landscapingWidth +
+            ', skippedSlope=' + plan.skippedSlope + ', skippedOccupied=' + plan.skippedOccupied + ').', false);
+        return;
+    }
+    if (typeof context === 'undefined' || !context ||
+        typeof context.queryAction !== 'function' || typeof context.executeAction !== 'function') {
+        return;
+    }
+    var railingsIdx = riverResolvePathRailingsV09127();
+    var jobs = plan.placements, placed = 0, failed = 0, flatCount = 0, slopedCount = 0;
+    function nextPath(n) {
+        if (n >= jobs.length) {
+            addDiagnostic('RIVERWALK PATHWAYS ' + label + ': placed ' + placed + '/' + jobs.length +
+                ' footpath tile(s) using "' + pathObj.name + '" (' + pathObj.identifier +
+                ', index ' + pathObj.index + ', railings ' + railingsIdx + ', edge=' + landscapingWidth +
+                ', flat=' + flatCount + ', sloped=' + slopedCount +
+                ', skippedSlope=' + plan.skippedSlope + ', skippedOccupied=' + plan.skippedOccupied +
+                ', failed=' + failed + ').', false);
+            return;
+        }
+        var job = jobs[n];
+        var args = {
+            x: job.x * TILE_SIZE,
+            y: job.y * TILE_SIZE,
+            z: job.z,
+            direction: 0xFF,
+            object: pathObj.index,
+            railingsObject: railingsIdx,
+            slopeType: job.slopeType,
+            slopeDirection: job.slopeDirection,
+            constructFlags: 0
+        };
+        try {
+            context.queryAction('footpathplace', args, function (q) {
+                if (!waterfallActionOK(q)) { failed++; nextPath(n + 1); return; }
+                context.executeAction('footpathplace', args, function (r) {
+                    if (waterfallActionOK(r)) {
+                        placed++;
+                        if (job.slopeType === 1) slopedCount++;
+                        else flatCount++;
+                    } else {
+                        failed++;
+                    }
+                    nextPath(n + 1);
+                });
+            });
+        } catch (err) {
+            failed++;
+            nextPath(n + 1);
+        }
+    }
+    nextPath(0);
+}
+
 function generateRiver(overrideTiles, completedCallback, constructionOptions) {
     if (generationInProgress) return;
     var planningStartedAt = Date.now();
@@ -13644,6 +13857,9 @@ function generateRiver(overrideTiles, completedCallback, constructionOptions) {
             if (typeof selectedBankType !== "undefined" && selectedBankType === "riverwalk") {
                 riverPaintRiverwalkEdgesV09125(tiles);
             }
+            if (landscapingOptions.pathwaysWalls && typeof riverRecordPendingPathwayCoreV09127 === 'function') {
+                riverRecordPendingPathwayCoreV09127(tiles, bankTiles);
+            }
             if(landscapingOptions.lushVegetation)
                 riverLogForestV09102(riverPaintForestV09102(tiles,bankTiles,false),'ordinary river');
             var sandResult=riverPaintSandyTerrainV09099(tiles,bankTiles);
@@ -13660,6 +13876,8 @@ function generateRiver(overrideTiles, completedCallback, constructionOptions) {
                 dismissCompletedRiverPreview();
                 if (typeof riverFlushTropicalPalmsV09123 === 'function')
                     riverFlushTropicalPalmsV09123('ordinary river');
+                if (typeof riverFlushRiverwalkPathwaysV09127 === 'function')
+                    riverFlushRiverwalkPathwaysV09127('ordinary river');
             }
             statusText = generateWater
                 ? "River, banks, and water generated successfully. Water Level: " + waterLevel + ". Total River Width: " + totalWidth + " tiles."
@@ -13989,8 +14207,8 @@ function buildInfoTabWidgets() {
         { type:"label", x:16, y:189, width:308, height:14, text:"3. Click Build River, then configure waterfalls." },
 
         { type:"groupbox", x:8, y:219, width:324, height:64, text:"Latest Changes" },
-        { type:"label", x:16, y:235, width:308, height:14, text:"v"+PLUGIN_VERSION+": Selectable Riverwalk canal wall style &" },
-        { type:"label", x:16, y:251, width:308, height:14, text:"vertical canal banks with straightened runs." },
+        { type:"label", x:16, y:235, width:308, height:14, text:"v"+PLUGIN_VERSION+": Riverwalk Edge footpath building &" },
+        { type:"label", x:16, y:251, width:308, height:14, text:"visual Wall/Path style swatch pickers." },
         { type:"label", x:16, y:267, width:308, height:14, text:"See CHANGELOG.md on GitHub for full history." }
     ];
 }
