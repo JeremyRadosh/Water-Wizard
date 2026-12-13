@@ -138,4 +138,142 @@ assert.equal(candidateCount, 1, 'Expected 1 waterfall candidate across plateau s
 const wfPlan = vm.runInContext('waterfallPlanCandidate(riverWaterfallCandidates[0])', sandbox);
 assert.equal(wfPlan.valid, true, 'Detected waterfall candidate must have a valid build plan');
 
-console.log('PASS: hybrid deep-river 1-tile lake entry regression (0 severe gaps, 0 seams, 1 valid waterfall)');
+// Issue #50: Hybrid exit-from-water joins must not falsely fail with 'no two-sided wet connection'
+// on curved/bent exits, short flat exit/entry terraces before another waterfall drop, or short strokes.
+function runHybridCrossingTest(pts, buildTerrain) {
+    const TW = 90, TH = 80;
+    const tCells = new Array(TW * TH);
+    for (let y = 0; y < TH; y++) {
+        for (let x = 0; x < TW; x++) {
+            const t = buildTerrain(x, y);
+            tCells[y * TW + x] = {
+                type: 'surface', baseHeight: t.b, slope: t.s, waterHeight: t.w,
+                ownership: 32, hasOwnership: true
+            };
+        }
+    }
+    const tLogs = [];
+    const tStops = [];
+    const tMap = {
+        size: { x: TW, y: TH },
+        getTile(x, y) {
+            if (x < 0 || y < 0 || x >= TW || y >= TH) return null;
+            return {
+                numElements: 1,
+                elements: [tCells[y * TW + x]],
+                getElement(i) { return this.elements[i]; }
+            };
+        },
+        getAllEntitiesOnTile() { return []; }
+    };
+    const tSandbox = {
+        map: tMap,
+        network: { mode: 'none' },
+        context: {
+            setTimeout(f) { f(); return 1; },
+            clearTimeout() {},
+            setInterval() { return 1; },
+            clearInterval() {},
+            getRandom() { return 0.5; },
+            sharedStorage: { get() { return undefined; }, set() {} },
+            executeAction(n, a, cb) { if (cb) cb({ error: 0 }); }
+        },
+        ui: {
+            tileSelection: { range: null, tiles: [] },
+            getWindow() { return null; },
+            openWindow(cfg) {
+                if (cfg.title === 'River construction stopped') tStops.push(cfg);
+                return { close() {}, findWidget() { return null; } };
+            },
+            showError(t, m) { throw new Error('Unexpected UI error: ' + t + ': ' + m); },
+            registerMenuItem() {}
+        },
+        objectManager: {
+            getAllObjects(kind) {
+                return kind === 'wall' ? [{ index: 0, identifier: 'rct2.scenery_wall.wallwf32' }] : [];
+            }
+        },
+        registerPlugin() {},
+        console: { log(...a) { tLogs.push(a.join(' ')); } }
+    };
+    vm.createContext(tSandbox);
+    new vm.Script(source, { filename: pluginPath }).runInContext(tSandbox, { timeout: 25000 });
+    Object.assign(tSandbox, {
+        riverPoints: pts,
+        riverStrokeStarts: [0],
+        riverWidth: 2,
+        riverDepth: 3,
+        waterLevel: 2,
+        landscapingWidth: 0,
+        generateWater: true,
+        selectedBankType: 'gentle_slope',
+        landscapingOptions: {
+            lushVegetation: false, rockyShore: false, pathwaysWalls: false, sandyShore: false, cliffs: false
+        }
+    });
+    vm.runInContext('riverBuildWithFeedback()', tSandbox, { timeout: 25000 });
+    return { sandbox: tSandbox, logs: tLogs, stops: tStops };
+}
+
+function makeCrossingTerrain(dropAfterX, upperEndX) {
+    return function (x) {
+        if (x <= upperEndX) return { b: 20, s: 0, w: 0 };
+        if (x === upperEndX + 1) return { b: 18, s: 12, w: 0 };
+        if (x === upperEndX + 2) return { b: 16, s: 12, w: 0 };
+        if (x === upperEndX + 3) return { b: 14, s: 12, w: 0 };
+        if (x === 40) return { b: 12, s: 12, w: 0 };
+        if (x === 41) return { b: 10, s: 12, w: 96 };
+        if (x === 42) return { b: 8, s: 12, w: 96 };
+        if (x >= 43 && x <= 49) return { b: 8, s: 0, w: 96 };
+        if (x === 50) return { b: 8, s: 3, w: 96 };
+        if (x === 51) return { b: 10, s: 3, w: 96 };
+        if (x === 52) return { b: 12, s: 3, w: 0 };
+        if (dropAfterX && x === dropAfterX + 1) return { b: 12, s: 12, w: 0 };
+        if (dropAfterX && x === dropAfterX + 2) return { b: 10, s: 12, w: 0 };
+        if (dropAfterX && x >= dropAfterX + 3) return { b: 10, s: 0, w: 0 };
+        return { b: 14, s: 0, w: 0 };
+    };
+}
+
+// 2. Bend right after exiting existing water (previously rolled back with 'no two-sided wet connection')
+{
+    const pts = [];
+    for (let x = 10; x <= 55; x++) pts.push({ x, y: 35 });
+    pts.push({ x: 55, y: 36 });
+    for (let x = 56; x <= 62; x++) pts.push({ x, y: 36 });
+    const res = runHybridCrossingTest(pts, makeCrossingTerrain(0, 20));
+    assert.equal(res.stops.length, 0, 'Curved exit-from-water must not fail or roll back');
+    const done = res.logs.find(l => l.includes('HYBRID RJ v0.9038 COMPLETE:'));
+    assert(done && done.includes('"exit-from-water-1"') && done.includes('"severe":0'),
+        'Curved exit-from-water must complete both entry and exit joins with 0 severe gaps');
+    assert.equal(vm.runInContext('riverWaterfallCandidates.length', res.sandbox), 1,
+        'Curved crossing must detect upper waterfall candidate');
+}
+
+// 3. Short 4-tile & 5-tile flat exit terrace before a second waterfall drop
+for (const dropAfterX of [56, 57]) {
+    const pts = [];
+    for (let x = 10; x <= 68; x++) pts.push({ x, y: 35 });
+    const res = runHybridCrossingTest(pts, makeCrossingTerrain(dropAfterX, 20));
+    assert.equal(res.stops.length, 0, `Short exit terrace (dropAfterX=${dropAfterX}) must not fail`);
+    const done = res.logs.find(l => l.includes('HYBRID RJ v0.9038 COMPLETE:'));
+    assert(done && done.includes('"exit-from-water-1"') && done.includes('"severe":0') && done.includes('"newSeams":0'),
+        `Short exit terrace (dropAfterX=${dropAfterX}) must complete cleanly with 0 severe gaps and 0 new seams`);
+    assert.equal(vm.runInContext('riverWaterfallCandidates.length', res.sandbox), 2,
+        `Short exit terrace (dropAfterX=${dropAfterX}) must detect both upper and lower waterfall candidates`);
+}
+
+// 4. Short 4-tile flat entry terrace after an upper waterfall drop before existing water
+{
+    const pts = [];
+    for (let x = 10; x <= 68; x++) pts.push({ x, y: 35 });
+    const res = runHybridCrossingTest(pts, makeCrossingTerrain(0, 32));
+    assert.equal(res.stops.length, 0, 'Short entry terrace before lake must not fail');
+    const done = res.logs.find(l => l.includes('HYBRID RJ v0.9038 COMPLETE:'));
+    assert(done && done.includes('"entry-to-water-1"') && done.includes('"severe":0') && done.includes('"newSeams":0'),
+        'Short entry terrace must complete cleanly with 0 severe gaps and 0 new seams');
+    assert.equal(vm.runInContext('riverWaterfallCandidates.length', res.sandbox), 1,
+        'Short entry terrace must detect the upper waterfall candidate');
+}
+
+console.log('PASS: hybrid deep-river lake entry & exit-from-water regressions (Issue #39 & #50: 0 severe gaps, valid waterfalls)');
