@@ -183,30 +183,61 @@ function buildSandbox(W, H, initCell, edgeObjects) {
     assert.equal(h.ctx.getCalculatedTotalWidth(), 8);
 }
 
-// 2. Path straightening: wobbly horizontal/vertical drags snap laser-straight; L-turns form crisp 90-degree corners
+// 2. Auto-straighten levels: Strong, Medium, Low, and Off produce distinct progressive behavior
 {
     const h = buildSandbox(50, 40, () => ({ b: 14 }));
     const wobblyH = [];
     for (let x = 10; x <= 30; x++) wobblyH.push({ x, y: 20 + (x % 5 === 0 ? 1 : 0) });
-    const straightH = JSON.parse(JSON.stringify(h.ctx.riverStraightenRiverwalkStrokeV09125(wobblyH)));
-    assert.equal(straightH.length, 2, 'Wobbly horizontal drag must straighten to a single 2-vertex horizontal segment');
-    assert.equal(straightH[0].y, straightH[1].y, 'Straightened horizontal segment must share exact Y');
+    for (const mode of ['strong', 'medium']) {
+        const straightH = JSON.parse(JSON.stringify(h.ctx.riverStraightenRiverwalkStrokeV09125(wobblyH, mode)));
+        assert.equal(straightH.length, 2, `${mode}: wobbly 1-tile horizontal drag must straighten to a single 2-vertex segment`);
+        assert.equal(straightH[0].y, straightH[1].y, `${mode}: straightened horizontal segment must share exact Y`);
+    }
+    const lowWobblyH = JSON.parse(JSON.stringify(h.ctx.riverStraightenRiverwalkStrokeV09125(wobblyH, 'low')));
+    assert(lowWobblyH.length > 2, 'Low mode must preserve 1-tile intentional jogs instead of flattening them');
 
     const wobblyV = [];
     for (let y = 8; y <= 28; y++) wobblyV.push({ x: 20 + (y % 4 === 0 ? -1 : 0), y });
-    const straightV = JSON.parse(JSON.stringify(h.ctx.riverStraightenRiverwalkStrokeV09125(wobblyV)));
-    assert.equal(straightV.length, 2, 'Wobbly vertical drag must straighten to a single 2-vertex vertical segment');
-    assert.equal(straightV[0].x, straightV[1].x, 'Straightened vertical segment must share exact X');
+    const straightV = JSON.parse(JSON.stringify(h.ctx.riverStraightenRiverwalkStrokeV09125(wobblyV, 'strong')));
+    assert.equal(straightV.length, 2, 'Strong: wobbly vertical drag must straighten to a single 2-vertex vertical segment');
+    assert.equal(straightV[0].x, straightV[1].x, 'Strong: straightened vertical segment must share exact X');
 
-    // Diagonal drag -> crisp 90-degree rectilinear elbow (every segment purely horizontal or vertical)
+    // Diagonal drag (12x12): Strong -> single 90-deg elbow (3 verts), Medium -> medium staircase,
+    // Low -> tight staircase, Off -> raw unstraightened freehand tiles.
     const diag = [];
     for (let i = 0; i <= 12; i++) diag.push({ x: 10 + i, y: 10 + i });
-    const elbow = JSON.parse(JSON.stringify(h.ctx.riverStraightenRiverwalkStrokeV09125(diag)));
-    assert.equal(elbow.length, 3, 'Diagonal drag must snap to a crisp 90-degree 3-vertex elbow');
-    for (let i = 0; i < elbow.length - 1; i++) {
-        assert(elbow[i].x === elbow[i + 1].x || elbow[i].y === elbow[i + 1].y,
-            'Every Riverwalk segment must be axis-aligned (horizontal or vertical)');
+    const strongDiag = JSON.parse(JSON.stringify(h.ctx.riverStraightenRiverwalkStrokeV09125(diag, 'strong')));
+    const medDiag = JSON.parse(JSON.stringify(h.ctx.riverStraightenRiverwalkStrokeV09125(diag, 'medium')));
+    const lowDiag = JSON.parse(JSON.stringify(h.ctx.riverStraightenRiverwalkStrokeV09125(diag, 'low')));
+    const offDiag = JSON.parse(JSON.stringify(h.ctx.riverStraightenRiverwalkStrokeV09125(diag, 'off')));
+
+    assert.equal(strongDiag.length, 3, 'Strong: diagonal drag must snap to a crisp 90-degree 3-vertex elbow');
+    assert(medDiag.length > strongDiag.length && medDiag.length < lowDiag.length,
+        `Medium (${medDiag.length} verts) must subdivide more than Strong (${strongDiag.length}) and less than Low (${lowDiag.length})`);
+    assert.equal(offDiag.length, diag.length, 'Off: must return raw deduplicated stroke without straightening');
+
+    const maxDiagDeviation = (verts) => Math.max(...verts.map(p => Math.abs((p.x - 10) - (p.y - 10)) / Math.SQRT2));
+    assert(maxDiagDeviation(strongDiag) > 8, 'Strong elbow should deviate ~8.5 tiles on 12x12 diagonal');
+    assert(maxDiagDeviation(medDiag) <= 2.6, `Medium staircase must hug diagonal within 2.6 tiles (got ${maxDiagDeviation(medDiag).toFixed(2)})`);
+    assert(maxDiagDeviation(lowDiag) <= 1.5, `Low staircase must hug diagonal within 1.5 tiles (got ${maxDiagDeviation(lowDiag).toFixed(2)})`);
+
+    for (const poly of [strongDiag, medDiag, lowDiag]) {
+        for (let i = 0; i < poly.length - 1; i++) {
+            assert(poly[i].x === poly[i + 1].x || poly[i].y === poly[i + 1].y,
+                'Every straightened Riverwalk segment must be axis-aligned (horizontal or vertical)');
+        }
     }
+
+    // Off mode in buildRiverTileList must match standard freehand rasterization (same bed tiles as Gentle Slope)
+    h.ctx.riverPoints = diag.slice();
+    h.ctx.riverStrokeStarts = [0];
+    h.ctx.riverWidth = 2;
+    h.ctx.selectBankType('gentle_slope');
+    const freehandTiles = JSON.parse(JSON.stringify(h.ctx.buildRiverTileList())).map(t => `${t.x},${t.y}`).sort();
+    h.ctx.selectBankType('riverwalk');
+    h.ctx.setRiverwalkStraightenMode('off');
+    const rwOffTiles = JSON.parse(JSON.stringify(h.ctx.buildRiverTileList())).map(t => `${t.x},${t.y}`).sort();
+    assert.deepEqual(rwOffTiles, freehandTiles, 'Riverwalk with Auto-straighten=Off must match freehand tile footprint');
 }
 
 // 3. Flat Riverwalk canal: vertical walls, 0 sloped tiles, untouched surroundings, Brick retaining-wall edges

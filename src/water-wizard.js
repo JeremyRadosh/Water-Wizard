@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9129 (Riverwalk canal-edge fence placement along built pathways).
+// Water Wizard — experimental v0.9130 (Configurable Riverwalk Auto-straighten: Strong / Medium / Low / Off).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9129";
+var PLUGIN_VERSION = "0.9130";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // OpenRCT2 colour index for recolorable waterfall walls (7 = Light blue).
 var WATERFALL_WALL_DEFAULT_COLOUR = 7;
@@ -12,7 +12,7 @@ var waterfallBuildBusy = false;
 var WINDOW_CLASS = "river-waterfall-builder";
 var TOOL_ID = "river-waterfall-builder-draw";
 var MAIN_WINDOW_WIDTH = 340;
-var MAIN_WINDOW_RIVER_HEIGHT = 386;
+var MAIN_WINDOW_RIVER_HEIGHT = 406;
 var MAIN_WINDOW_INFO_HEIGHT = 293;
 var VISUAL_PICKER_WINDOW_CLASS = "rwb-visual-object-picker";
 var activeTab = "river";
@@ -85,6 +85,8 @@ var waterLevel = 1; // Number of water increments above the flat riverbed.
 var generateWater = true;
 var selectedBankType = "gentle_slope";
 var BANK_TYPES = ["gentle_slope", "riverwalk", "cliffs", "beach"];
+var RIVERWALK_STRAIGHTEN_MODES = ["strong", "medium", "low", "off"];
+var riverwalkStraightenMode = "medium";
 var landscapingOptions = {
     lushVegetation: false,
     rockyShore: false,
@@ -105,6 +107,7 @@ function buildUserSettingsPayload(){
     return {format:1,riverWidth:riverWidth,riverDepth:riverDepth,
         waterLevel:waterLevel,generateWater:true,
         selectedBankType:selectedBankType,landscapingWidth:landscapingWidth,
+        riverwalkStraightenMode:riverwalkStraightenMode,
         landscapingDensity:landscapingDensity,
         canalWallEdgeId:selectedCanalWallEdgeId,
         riverwalkPathSurfaceId:selectedRiverwalkPathSurfaceId,
@@ -185,6 +188,8 @@ function loadUserSettings(){
         if(typeof p.riverwalkFenceId==="string")
             selectedRiverwalkFenceId=p.riverwalkFenceId;
         if(BANK_TYPES.indexOf(p.selectedBankType)>=0)selectedBankType=p.selectedBankType;
+        if(RIVERWALK_STRAIGHTEN_MODES.indexOf(p.riverwalkStraightenMode)>=0)
+            riverwalkStraightenMode=p.riverwalkStraightenMode;
         if(p.landscapingOptions&&typeof p.landscapingOptions==="object"){
             for(var k in landscapingOptions)if(Object.prototype.hasOwnProperty.call(landscapingOptions,k)&&
                 typeof p.landscapingOptions[k]==="boolean")landscapingOptions[k]=p.landscapingOptions[k];
@@ -10811,6 +10816,18 @@ function refreshWindow() {
 
     var bankPicker=win.findWidget("riverBankTypeDropdown");
     if(bankPicker)bankPicker.selectedIndex=BANK_TYPES.indexOf(selectedBankType);
+    var isRiverwalkSelected=selectedBankType==="riverwalk";
+    var straightenLabel=win.findWidget("riverwalkStraightenLabel");
+    if(straightenLabel){
+        straightenLabel.isVisible=isRiverwalkSelected;
+        straightenLabel.isDisabled=generationInProgress;
+    }
+    var straightenPicker=win.findWidget("riverwalkStraightenDropdown");
+    if(straightenPicker){
+        straightenPicker.isVisible=isRiverwalkSelected;
+        straightenPicker.selectedIndex=RIVERWALK_STRAIGHTEN_MODES.indexOf(riverwalkStraightenMode);
+        straightenPicker.isDisabled=generationInProgress;
+    }
     var landscapingPicker=win.findWidget("landscapingTypeDropdown");
     if(landscapingPicker)landscapingPicker.selectedIndex=getLandscapingDropdownIndex();
     var landscapingActive=isLandscapingStyleSelected();
@@ -11065,6 +11082,20 @@ function selectBankType(bankType) {
     riverHighlightWidthSignature = "";
     invalidateRiverAnalysis();
     if (riverPoints.length > 0 && !riverPreviewDismissedAfterBuild) refreshPathPreview();
+    maybeAutoSaveUserSettings();
+    refreshWindow();
+}
+
+function setRiverwalkStraightenMode(mode) {
+    if (RIVERWALK_STRAIGHTEN_MODES.indexOf(mode) < 0) return;
+    riverwalkStraightenMode = mode;
+    riverHighlightCache = null;
+    riverHighlightKeySet = {};
+    riverHighlightCachedStrokes = 0;
+    riverHighlightWidthSignature = "";
+    invalidateRiverAnalysis();
+    if (riverPoints.length > 0 && !riverPreviewDismissedAfterBuild) refreshPathPreview();
+    log("Riverwalk auto-straighten set to " + mode + ".");
     maybeAutoSaveUserSettings();
     refreshWindow();
 }
@@ -11796,8 +11827,10 @@ function rwbRasterSegmentV09033(g){
         }
     }
 }
-function riverStraightenRiverwalkStrokeV09125(points) {
+function riverStraightenRiverwalkStrokeV09125(points, modeOverride) {
     if (!points || points.length < 2) return points ? points.slice() : [];
+    var mode = modeOverride !== undefined ? modeOverride : riverwalkStraightenMode;
+    if (RIVERWALK_STRAIGHTEN_MODES.indexOf(mode) < 0) mode = 'medium';
     var dedup = [{ x: points[0].x, y: points[0].y }];
     for (var i = 1; i < points.length; i++) {
         var prev = dedup[dedup.length - 1];
@@ -11805,15 +11838,21 @@ function riverStraightenRiverwalkStrokeV09125(points) {
             dedup.push({ x: points[i].x, y: points[i].y });
         }
     }
-    if (dedup.length < 2) return dedup;
+    if (dedup.length < 2 || mode === 'off') return dedup;
 
-    // Douglas-Peucker simplification (epsilon = 1.6 tiles) drops minor hand-drawn wobbles
-    // while keeping intentional bends and corners.
+    // Mode parameters:
+    // - strong: formal straight canals & single 90-degree rectilinear elbows (original v0.9125 behavior).
+    // - medium: smooths 1-tile hand jitter while preserving gentle curves via medium staircase steps.
+    // - low:    tightly hugs the user's drawn stroke (~1 tile tolerance) with minimal jitter cleanup.
+    var eps = mode === 'strong' ? 1.6 : (mode === 'medium' ? 1.05 : 0.45);
+    var snapMaxOffset = mode === 'strong' ? 2 : (mode === 'medium' ? 1 : 0);
+    var snapMinRatio = mode === 'strong' ? 3 : 5;
+    var maxElbowDev = mode === 'strong' ? Infinity : (mode === 'medium' ? 2.5 : 1.1);
+
     var keep = {};
     keep[0] = true;
     keep[dedup.length - 1] = true;
     var stack = [[0, dedup.length - 1]];
-    var eps = 1.6;
     while (stack.length > 0) {
         var seg = stack.pop();
         var sIdx = seg[0], eIdx = seg[1];
@@ -11854,21 +11893,33 @@ function riverStraightenRiverwalkStrokeV09125(points) {
         var target = dedup[toIdx];
         var dx = target.x - cur.x, dy = target.y - cur.y;
         if (dx === 0 && dy === 0) continue;
+        var adx = Math.abs(dx), ady = Math.abs(dy);
         if (dx === 0 || dy === 0) {
             ortho.push({ x: target.x, y: target.y });
-        } else if (Math.abs(dy) <= 2 && Math.abs(dx) >= Math.abs(dy) * 3) {
-            // Nearly horizontal drag with slight 1-2 tile vertical wobble -> snap straight.
+        } else if (snapMaxOffset > 0 && ady <= snapMaxOffset && adx >= ady * snapMinRatio) {
+            // Nearly horizontal drag with slight wobble -> snap straight.
             ortho.push({ x: target.x, y: cur.y });
-        } else if (Math.abs(dx) <= 2 && Math.abs(dy) >= Math.abs(dx) * 3) {
-            // Nearly vertical drag with slight 1-2 tile horizontal wobble -> snap straight.
+        } else if (snapMaxOffset > 0 && adx <= snapMaxOffset && ady >= adx * snapMinRatio) {
+            // Nearly vertical drag with slight wobble -> snap straight.
             ortho.push({ x: cur.x, y: target.y });
         } else {
-            // Genuine bend or diagonal -> crisp 90-degree rectilinear elbow closest to user's stroke.
+            // Genuine bend or diagonal -> single 90-degree elbow (Strong) or staircase steps (Medium/Low).
             var e1 = { x: target.x, y: cur.y };
             var e2 = { x: cur.x, y: target.y };
-            var chosen = elbowError(cur, e1, target, fromIdx, toIdx) <= elbowError(cur, e2, target, fromIdx, toIdx) ? e1 : e2;
-            ortho.push(chosen);
-            ortho.push({ x: target.x, y: target.y });
+            var startHorizontal = elbowError(cur, e1, target, fromIdx, toIdx) <= elbowError(cur, e2, target, fromIdx, toIdx);
+            var singleDev = (adx * ady) / Math.sqrt(dx * dx + dy * dy);
+            var steps = maxElbowDev === Infinity ? 1 : Math.max(1, Math.ceil(singleDev / maxElbowDev));
+            var prevStep = cur;
+            for (var s = 1; s <= steps; s++) {
+                var nx = (s === steps) ? target.x : Math.round(cur.x + dx * (s / steps));
+                var ny = (s === steps) ? target.y : Math.round(cur.y + dy * (s / steps));
+                if (nx === prevStep.x && ny === prevStep.y) continue;
+                if (nx !== prevStep.x && ny !== prevStep.y) {
+                    ortho.push(startHorizontal ? { x: nx, y: prevStep.y } : { x: prevStep.x, y: ny });
+                }
+                ortho.push({ x: nx, y: ny });
+                prevStep = { x: nx, y: ny };
+            }
         }
     }
 
@@ -11934,7 +11985,8 @@ function riverRasterizeRiverwalkTilesV09125(points, width, includeSlopes) {
 
 function buildRiverTileList(widthOverride, includeSlopes) {
     var effectiveWidth=widthOverride===undefined?riverWidth:widthOverride;
-    if (typeof selectedBankType !== "undefined" && selectedBankType === "riverwalk") {
+    if (typeof selectedBankType !== "undefined" && selectedBankType === "riverwalk" &&
+        riverwalkStraightenMode !== "off") {
         return riverRasterizeRiverwalkTilesV09125(riverPoints, effectiveWidth, includeSlopes);
     }
     var line=buildWorkingCentreline(effectiveWidth),result=[];
@@ -14401,6 +14453,7 @@ function nativeSpinnerWidgets(name, caption, labelX, y, labelWidth, controlX, co
 function buildRiverTabWidgets() {
     var colorable = isWaterfallColorable();
     var landscapingActive = isLandscapingStyleSelected();
+    var isRiverwalkSelected = selectedBankType === "riverwalk";
     var isPathwaysWalls = !!landscapingOptions.pathwaysWalls;
     var densityActive = landscapingActive && landscapingWidth > 0 && !isPathwaysWalls;
     var wallState = riverGetCanalWallDropdownStateV09126();
@@ -14411,7 +14464,7 @@ function buildRiverTabWidgets() {
     var fencePreviewId = fenceState.active ? riverGetFencePreviewImageIdV09128(fenceState.active) : null;
     return [
         // Group 1: River Dimensions (flat single-level layout)
-        { type:"groupbox", x:8, y:49, width:324, height:84, text:"River Dimensions" },
+        { type:"groupbox", x:8, y:49, width:324, height:104, text:"River Dimensions" },
         ...nativeSpinnerWidgets("riverWidth", "Bed Width:", 16, 65, 74, 92, 70, riverWidth,
             "Flat riverbed width in tiles", function(v){
                 riverWidth=v;riverHighlightCache=null;invalidateRiverAnalysis();
@@ -14433,15 +14486,25 @@ function buildRiverTabWidgets() {
             selectedIndex:BANK_TYPES.indexOf(selectedBankType),
             tooltip:"Riverbank slope and wall style",
             onChange:function(i){if(i>=0&&i<BANK_TYPES.length)selectBankType(BANK_TYPES[i]);} },
-        { type:"label", name:"totalWidthLabel", x:16, y:109, width:152, height:14,
+        { type:"label", name:"riverwalkStraightenLabel", x:114, y:107, width:100, height:14,
+            text:"Auto-straighten:", isVisible:isRiverwalkSelected, isDisabled:generationInProgress },
+        { type:"dropdown", name:"riverwalkStraightenDropdown", x:216, y:105, width:108, height:15,
+            items:["Strong","Medium","Low","Off"],
+            selectedIndex:RIVERWALK_STRAIGHTEN_MODES.indexOf(riverwalkStraightenMode),
+            isVisible:isRiverwalkSelected, isDisabled:generationInProgress,
+            tooltip:"How strongly Riverwalk straightens drawn paths (Strong, Medium, Low, or Off)",
+            onChange:function(i){
+                if(i>=0&&i<RIVERWALK_STRAIGHTEN_MODES.length)setRiverwalkStraightenMode(RIVERWALK_STRAIGHTEN_MODES[i]);
+            } },
+        { type:"label", name:"totalWidthLabel", x:16, y:129, width:152, height:14,
             text:formatFootprintSummary() },
-        { type:"label", name:"landscapingTotalLabel", x:172, y:109, width:152, height:14,
+        { type:"label", name:"landscapingTotalLabel", x:172, y:129, width:152, height:14,
             text:formatEdgeSummary() },
 
         // Group 2: Landscaping & Waterfalls
-        { type:"groupbox", x:8, y:139, width:324, height:108, text:"Landscaping & Waterfalls" },
-        { type:"label", x:16, y:157, width:36, height:14, text:"Style:" },
-        { type:"dropdown", name:"landscapingTypeDropdown", x:54, y:155, width:156, height:15,
+        { type:"groupbox", x:8, y:159, width:324, height:108, text:"Landscaping & Waterfalls" },
+        { type:"label", x:16, y:177, width:36, height:14, text:"Style:" },
+        { type:"dropdown", name:"landscapingTypeDropdown", x:54, y:175, width:156, height:15,
             items:["None","Forest","Rocky Shore","Pathways and Walls","Tropical Beach","Cliffs"],
             selectedIndex:getLandscapingDropdownIndex(),
             tooltip:"Optional shoreline terrain and scenery style",
@@ -14449,16 +14512,16 @@ function buildRiverTabWidgets() {
                 var options=["none","lushVegetation","rockyShore","pathwaysWalls","sandyShore","cliffs"];
                 if(i>=0&&i<options.length)setLandscapingOption(options[i],true);
             } },
-        ...nativeSpinnerWidgets("landscapingWidth", "Edge:", 218, 155, 34, 254, 70, landscapingWidth,
+        ...nativeSpinnerWidgets("landscapingWidth", "Edge:", 218, 175, 34, 254, 70, landscapingWidth,
             "Decorative landscaping halo width outside the riverbanks", function(v){
                 if(!isLandscapingStyleSelected())return;
                 landscapingWidth=v;riverHighlightCache=null;riverHighlightKeySet={};
                 riverHighlightCachedStrokes=0;riverHighlightWidthSignature="";
                 refreshPathPreview();maybeAutoSaveUserSettings();refreshWindow();
             }, !landscapingActive),
-        { type:"label", name:"landscapingDensityLabel", x:16, y:187, width:48, height:14,
+        { type:"label", name:"landscapingDensityLabel", x:16, y:207, width:48, height:14,
             text:"Density:", isVisible:!isPathwaysWalls, isDisabled:!densityActive },
-        { type:"dropdown", name:"landscapingDensityDropdown", x:68, y:185, width:142, height:15,
+        { type:"dropdown", name:"landscapingDensityDropdown", x:68, y:205, width:142, height:15,
             items:["Low","Medium","High"],
             selectedIndex:LANDSCAPING_DENSITIES.indexOf(landscapingDensity),
             isVisible:!isPathwaysWalls, isDisabled:!densityActive,
@@ -14466,30 +14529,30 @@ function buildRiverTabWidgets() {
             onChange:function(i){
                 if(i>=0&&i<LANDSCAPING_DENSITIES.length)setLandscapingDensity(LANDSCAPING_DENSITIES[i]);
             } },
-        { type:"label", name:"canalWallStyleLabel", x:16, y:187, width:32, height:14,
+        { type:"label", name:"canalWallStyleLabel", x:16, y:207, width:32, height:14,
             text:"Wall:", isVisible:isPathwaysWalls, isDisabled:wallState.disabled||generationInProgress },
         Object.assign({
-            type:"button", name:"canalWallStyleButton", x:50, y:175, width:47, height:36,
+            type:"button", name:"canalWallStyleButton", x:50, y:195, width:47, height:36,
             border:true, isVisible:isPathwaysWalls, isDisabled:wallState.disabled||generationInProgress,
             tooltip:wallState.active?("Canal wall: "+wallState.active.name+" (click to change)"):"Click to choose canal wall style",
             onClick:function(){openCanalWallStylePickerV09126();}
         }, (wallState.active&&typeof wallState.active.baseImageId==="number")
             ? { image:wallState.active.baseImageId }
             : { text:wallState.active?wallState.active.name.slice(0,6):"Wall" }),
-        { type:"label", name:"riverwalkPathStyleLabel", x:116, y:187, width:34, height:14,
+        { type:"label", name:"riverwalkPathStyleLabel", x:116, y:207, width:34, height:14,
             text:"Path:", isVisible:isPathwaysWalls, isDisabled:pathDisabled },
         Object.assign({
-            type:"button", name:"riverwalkPathStyleButton", x:152, y:175, width:47, height:36,
+            type:"button", name:"riverwalkPathStyleButton", x:152, y:195, width:47, height:36,
             border:true, isVisible:isPathwaysWalls, isDisabled:pathDisabled,
             tooltip:pathState.active?("Path style: "+pathState.active.name+(landscapingWidth<=0?" (set Edge > 0 to enable)":" (click to change)")):"Click to choose path style",
             onClick:function(){openPathStylePickerV09126();}
         }, (pathState.active&&typeof pathState.active.baseImageId==="number")
             ? { image:pathState.active.baseImageId }
             : { text:pathState.active?pathState.active.name.slice(0,6):"Path" }),
-        { type:"label", name:"riverwalkFenceStyleLabel", x:216, y:187, width:42, height:14,
+        { type:"label", name:"riverwalkFenceStyleLabel", x:216, y:207, width:42, height:14,
             text:"Fence:", isVisible:isPathwaysWalls, isDisabled:fenceDisabled },
         Object.assign({
-            type:"button", name:"riverwalkFenceStyleButton", x:260, y:175, width:47, height:36,
+            type:"button", name:"riverwalkFenceStyleButton", x:260, y:195, width:47, height:36,
             border:true, isVisible:isPathwaysWalls, isDisabled:fenceDisabled,
             tooltip:(fenceState.active&&!fenceState.active.isNone)
                 ? ("Fence style: "+fenceState.active.name+(landscapingWidth<=0?" (set Edge > 0 to enable)":" (click to change)"))
@@ -14498,7 +14561,7 @@ function buildRiverTabWidgets() {
         }, (typeof fencePreviewId==="number")
             ? { image:fencePreviewId }
             : { text:fenceState.active?fenceState.active.name.slice(0,6):"None" }),
-        { type:"checkbox", name:"waterfallChurnOption", x:16, y:219, width:158, height:15,
+        { type:"checkbox", name:"waterfallChurnOption", x:16, y:239, width:158, height:15,
             text:"Waterfall churn", isChecked:waterfallChurnEnabled,
             tooltip:"Add animated whitewater churn at waterfall drops",
             onChange:function(checked){
@@ -14507,40 +14570,40 @@ function buildRiverTabWidgets() {
                 maybeAutoSaveUserSettings();
                 refreshWindow();
             } },
-        { type:"label", name:"waterfallColourLabel", x:214, y:220, width:92, height:14,
+        { type:"label", name:"waterfallColourLabel", x:214, y:240, width:92, height:14,
             text:"Waterfall color:", isVisible:colorable },
-        { type:"colourpicker", name:"waterfallColourPicker", x:310, y:219, width:14, height:14,
+        { type:"colourpicker", name:"waterfallColourPicker", x:310, y:239, width:14, height:14,
             colour:WATERFALL_WALL_PRIMARY_COLOUR, isVisible:colorable,
             tooltip:"Waterfall color (used by colorable waterfall objects)",
             onChange:function(colour){setWaterfallWallColour(colour);} },
 
         // Group 3: Build Waterway
-        { type:"groupbox", x:8, y:253, width:324, height:96, text:"Build Waterway" },
-        { type:"button", name:"selectPathButton", x:16, y:269, width:184, height:22,
+        { type:"groupbox", x:8, y:273, width:324, height:96, text:"Build Waterway" },
+        { type:"button", name:"selectPathButton", x:16, y:289, width:184, height:22,
             text:"Select River Path", isPressed:isDrawing, isDisabled:generationInProgress,
             tooltip:"Toggle map drawing tool to drag a river path",
             onClick:toggleDrawingTool },
-        { type:"button", name:"undoButton", x:206, y:269, width:56, height:22,
+        { type:"button", name:"undoButton", x:206, y:289, width:56, height:22,
             text:"Undo", isDisabled:riverPoints.length===0||generationInProgress,
             tooltip:"Remove the last drawn stroke",
             onClick:undoPoint },
-        { type:"button", name:"clearButton", x:268, y:269, width:56, height:22,
+        { type:"button", name:"clearButton", x:268, y:289, width:56, height:22,
             text:"Clear", isDisabled:riverPoints.length===0||generationInProgress,
             tooltip:"Clear the entire selected river path",
             onClick:clearPath },
-        { type:"button", name:"generateButton", x:16, y:297, width:308, height:24,
+        { type:"button", name:"generateButton", x:16, y:317, width:308, height:24,
             text:"Build River", isDisabled:riverPoints.length<2||generationInProgress,
             tooltip:"Build the river terrain, water, banks, and waterfalls",
             onClick:riverBuildWithFeedback },
-        { type:"label", name:"statusLabel", x:16, y:327, width:308, height:14,
+        { type:"label", name:"statusLabel", x:16, y:347, width:308, height:14,
             text:statusText },
 
         // Bottom settings persistence row (River tab only)
-        { type:"checkbox", name:"autoSaveSettingsCheckbox", x:10, y:359, width:200, height:15,
+        { type:"checkbox", name:"autoSaveSettingsCheckbox", x:10, y:379, width:200, height:15,
             text:"Auto-save settings", isChecked:autoSaveSettings,
             tooltip:"Automatically remember your options whenever you change them",
             onChange:function(checked){setAutoSaveSettings(checked);} },
-        { type:"button", name:"saveUserSettingsButton", x:246, y:356, width:86, height:20,
+        { type:"button", name:"saveUserSettingsButton", x:246, y:376, width:86, height:20,
             text:"Save Now",
             isDisabled:autoSaveSettings||generationInProgress||waterfallBuildBusy||waterfallWizardBusy,
             tooltip:"Save current options as your default settings",
@@ -14562,8 +14625,8 @@ function buildInfoTabWidgets() {
         { type:"label", x:16, y:189, width:308, height:14, text:"3. Click Build River, then configure waterfalls." },
 
         { type:"groupbox", x:8, y:219, width:324, height:64, text:"Latest Changes" },
-        { type:"label", x:16, y:235, width:308, height:14, text:"v"+PLUGIN_VERSION+": Riverwalk canal-edge fence placement," },
-        { type:"label", x:16, y:251, width:308, height:14, text:"Edge footpaths & visual Wall/Path/Fence pickers." },
+        { type:"label", x:16, y:235, width:308, height:14, text:"v"+PLUGIN_VERSION+": Riverwalk Auto-straighten levels," },
+        { type:"label", x:16, y:251, width:308, height:14, text:"canal fences, Edge footpaths & swatch pickers." },
         { type:"label", x:16, y:267, width:308, height:14, text:"See CHANGELOG.md on GitHub for full history." }
     ];
 }
