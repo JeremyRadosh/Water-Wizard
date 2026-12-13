@@ -156,30 +156,32 @@ function buildSandbox(W, H, initCell, edgeObjects) {
     return { ctx, cells, logs, wallsPlaced, footpathsPlaced, getWfWin: () => wfWin, getMaxActionDepth: () => maxActionDepth };
 }
 
-// 1. Auto-select Pathways and Walls + exact footprint width calculations + manual Style override
+// 1. Unified River Style: Riverwalk sets vertical canal banks + Pathways & Walls, Edge=0 removes Edge halo,
+//    switching to Natural (Plain) restores gentle sloped banks.
 {
     const h = buildSandbox(50, 40, () => ({ b: 14 }));
     h.ctx.riverWidth = 2;
     h.ctx.riverDepth = 3;
     h.ctx.landscapingWidth = 2;
-    assert.equal(h.ctx.getCalculatedTotalWidth(), 8, 'Gentle Slope total width must be width + 2*depth');
+    assert.equal(h.ctx.getCalculatedTotalWidth(), 8, 'Natural (Plain) total width must be width + 2*depth');
 
-    h.ctx.selectBankType('riverwalk');
+    h.ctx.setLandscapingOption('pathwaysWalls', true); // Unified Riverwalk style
     assert.equal(h.ctx.selectedBankType, 'riverwalk');
-    assert.equal(h.ctx.landscapingOptions.pathwaysWalls, true, 'Switching to Riverwalk must auto-select Pathways and Walls');
+    assert.equal(h.ctx.landscapingOptions.pathwaysWalls, true, 'Riverwalk style must activate Pathways and Walls');
     assert.equal(h.ctx.landscapingOptions.lushVegetation, false);
     assert.equal(h.ctx.landscapingOptions.sandyShore, false);
     assert.equal(h.ctx.getCalculatedTotalWidth(), 2, 'Riverwalk total width must equal riverWidth (0 sloped bank rings)');
     assert.equal(h.ctx.getCalculatedTotalLandscapingWidth(), 6, 'Riverwalk with Edge=2 must equal riverWidth + 4');
 
-    // User can manually switch Landscaping Style afterward without Riverwalk forcing it back
+    // Setting Edge=0 on Riverwalk gives bare walled canal with zero Edge halo
+    h.ctx.landscapingWidth = 0;
+    assert.equal(h.ctx.getCalculatedTotalLandscapingWidth(), 2, 'Edge=0 must disable Edge halo on Riverwalk');
+
+    // Switching unified Style to Natural (Plain) restores gentle sloped bank width
+    h.ctx.landscapingWidth = 2;
     h.ctx.setLandscapingOption('none', true);
     assert.equal(h.ctx.landscapingOptions.pathwaysWalls, false);
-    assert.equal(h.ctx.selectedBankType, 'riverwalk');
-    assert.equal(h.ctx.getCalculatedTotalLandscapingWidth(), 2, 'Style=None must disable Edge halo on Riverwalk');
-
-    // Switching back to Gentle Slope restores sloped bank width
-    h.ctx.selectBankType('gentle_slope');
+    assert.equal(h.ctx.selectedBankType, 'gentle_slope');
     assert.equal(h.ctx.getCalculatedTotalWidth(), 8);
 }
 
