@@ -13,8 +13,14 @@ const source = fs.readFileSync(pluginPath, 'utf8');
 function createHarness(opts) {
     const sharedStore = (opts && opts.sharedStore) || {};
     const walls = (opts && opts.walls) || [
-        { index: 3, identifier: 'rct2.scenery_wall.wallwf32' },
-        { index: 7, identifier: 'fidwell.v1.scenery_wall.wallwf32' }
+        { index: 3, identifier: 'rct2.scenery_wall.wallwf32', name: 'Waterfall', baseImageId: 60001 },
+        { index: 7, identifier: 'fidwell.v1.scenery_wall.wallwf32', name: 'Waterfall (Colorable)', baseImageId: 60002 },
+        { index: 8, identifier: 'rct2.scenery_wall.wbr1', name: 'Brick Wall', baseImageId: 60010 },
+        { index: 9, identifier: 'rct2.scenery_wall.wallwdps', name: 'Wooden Post Fence', baseImageId: 60011 },
+        { index: 10, identifier: 'rct2.scenery_wall.wsw', name: 'Railings', baseImageId: 60012 },
+        { index: 11, identifier: 'rct2.scenery_wall.whg', name: 'Hedge', baseImageId: 60013 },
+        { index: 12, identifier: 'rct2.scenery_wall.door1', name: 'Wooden Door', baseImageId: 60014 },
+        { index: 13, identifier: 'custom.scenery_wall.invisible', name: 'Invisible Wall', baseImageId: 60015 }
     ];
     const terrainEdges = (opts && opts.terrainEdges) || [
         { index: 0, identifier: 'rct2.terrain_edge.rock', name: 'Rock', baseImageId: 40001 },
@@ -99,9 +105,46 @@ function createHarness(opts) {
         return win;
     }
 
+    const allocatedImages = new Map();
+    let nextAllocImageId = 90000;
+    const drawnImages = new Map();
+    const mapChangeListeners = [];
+
     const ui = {
         tileSelection: { range: null, tiles: [] },
         get tool() { return activeTool; },
+        imageManager: {
+            allocate(count) {
+                const start = nextAllocImageId;
+                nextAllocImageId += count;
+                const range = { start, count };
+                allocatedImages.set(start, range);
+                return range;
+            },
+            free(range) {
+                if (range && allocatedImages.has(range.start)) {
+                    allocatedImages.delete(range.start);
+                }
+            },
+            draw(id, size, cb) {
+                const ops = [];
+                const g = {
+                    width: size.width,
+                    height: size.height,
+                    colour: undefined,
+                    secondaryColour: undefined,
+                    tertiaryColour: undefined,
+                    fill: 0,
+                    clear() { ops.push({ op: 'clear', fill: this.fill }); },
+                    measureText(t) { return { width: String(t).length * 6, height: 10 }; },
+                    getImage(srcId) { return { id: srcId, width: 32, height: 24, offset: { x: -16, y: -20 } }; },
+                    text(t, x, y) { ops.push({ op: 'text', text: t, x, y, colour: this.colour }); },
+                    image(srcId, x, y) { ops.push({ op: 'image', srcId, x, y, colour: this.colour }); }
+                };
+                cb(g);
+                drawnImages.set(id, { size, ops });
+            }
+        },
         activateTool(toolDesc) {
             activeTool = {
                 id: toolDesc.id,
@@ -121,6 +164,10 @@ function createHarness(opts) {
         sharedStorage: {
             get(k) { return Object.prototype.hasOwnProperty.call(sharedStore, k) ? sharedStore[k] : undefined; },
             set(k, v) { sharedStore[k] = JSON.parse(JSON.stringify(v)); }
+        },
+        subscribe(hook, cb) {
+            if (hook === 'map.change') mapChangeListeners.push(cb);
+            return { dispose() {} };
         },
         setInterval() { return 1; },
         clearInterval() {},
@@ -163,6 +210,8 @@ function createHarness(opts) {
 
     return {
         ctx, ui, sharedStore, menuItems,
+        allocatedImages, drawnImages,
+        triggerMapChange: () => mapChangeListeners.forEach(fn => fn()),
         getOpenCount: () => openCount
     };
 }
@@ -363,16 +412,20 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(win.findWidget('canalWallStyleButton').isVisible, false);
     assert.equal(win.findWidget('riverwalkPathStyleLabel').isVisible, false);
     assert.equal(win.findWidget('riverwalkPathStyleButton').isVisible, false);
+    assert.equal(win.findWidget('riverwalkFenceStyleLabel').isVisible, false);
+    assert.equal(win.findWidget('riverwalkFenceStyleButton').isVisible, false);
 
-    // Switch Bank to Riverwalk -> auto-selects Pathways and Walls -> Density hides, Wall & Path swatches show
+    // Switch Bank to Riverwalk -> auto-selects Pathways and Walls -> Density hides, Wall, Path & Fence swatches show
     win.findWidget('riverBankTypeDropdown').onChange(1); // Riverwalk
     assert.equal(win.findWidget('landscapingTypeDropdown').selectedIndex, 3, 'Riverwalk must auto-select Pathways and Walls');
     assert.equal(win.findWidget('landscapingDensityLabel').isVisible, false, 'Density label must hide for Pathways and Walls');
     assert.equal(win.findWidget('landscapingDensityDropdown').isVisible, false, 'Density dropdown must hide for Pathways and Walls');
     assert.equal(win.findWidget('canalWallStyleLabel').isVisible, true);
     assert.equal(win.findWidget('riverwalkPathStyleLabel').isVisible, true);
+    assert.equal(win.findWidget('riverwalkFenceStyleLabel').isVisible, true);
     const wallBtn = win.findWidget('canalWallStyleButton');
     const pathBtn = win.findWidget('riverwalkPathStyleButton');
+    const fenceBtn = win.findWidget('riverwalkFenceStyleButton');
     assert.equal(wallBtn.isVisible, true);
     assert.equal(wallBtn.isDisabled, false);
     assert.equal(wallBtn.width, 47);
@@ -383,7 +436,16 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(pathBtn.width, 47);
     assert.equal(pathBtn.height, 36);
     assert.equal(pathBtn.image, 50002, 'Default Path swatch must prefer paved Crazy Paving (50002)');
-    assertNoNonGroupOverlap(win.widgets, 'River tab (Pathways & Walls Wall+Path swatch mode)');
+    assert.equal(fenceBtn.isVisible, true);
+    assert.equal(fenceBtn.isDisabled, false);
+    assert.equal(fenceBtn.width, 47);
+    assert.equal(fenceBtn.height, 36);
+    assert.equal(typeof fenceBtn.image, 'number', 'Default Fence swatch ("None") must render as an image button via imageManager');
+    const noneDraw = h.drawnImages.get(fenceBtn.image);
+    assert(noneDraw && noneDraw.ops.some(o => o.op === 'text' && o.text === 'None'),
+        'Default Fence preview sprite must draw centered "None" text');
+    assert.equal(fenceBtn.tooltip, 'Fence style: None (click to choose canal fence)');
+    assertNoNonGroupOverlap(win.widgets, 'River tab (Pathways & Walls Wall+Path+Fence swatch mode)');
 
     // Clicking Wall swatch opens Canal Wall Style popup (excluding Void)
     wallBtn.onClick();
@@ -425,13 +487,40 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].riverwalkPathSurfaceId,
         'rct2.footpath_surface.dirt');
 
-    // Edge=0 disables Path swatch (no Edge tiles for pathways) while keeping Wall swatch enabled
+    // Clicking Fence swatch opens Fence Style popup: None first, then fences/railings/hedges, then general walls,
+    // excluding waterfall, door, and invisible wall objects.
+    fenceBtn.onClick();
+    const fencePicker = h.ui.getWindow('rwb-visual-object-picker');
+    assert(fencePicker && fencePicker.title === 'Fence Style');
+    const fenceItems = fencePicker.widgets.filter(w => w.type === 'button');
+    assert.deepEqual(Array.from(fenceItems, b => b.tooltip),
+        ['None', 'Wooden Post Fence', 'Railings', 'Hedge', 'Brick Wall'],
+        'Fence popup must put None first, then fences/railings/hedges, then other walls, excluding waterfalls/doors/invisible');
+    assert.equal(fenceItems[0].isPressed, true, 'Default "None" must be pressed');
+    assertNoNonGroupOverlap(fencePicker.widgets, 'Fence Style popup');
+
+    // Selecting Wooden Post Fence (index 1) updates Fence swatch live with centered wall preview and persists
+    const noneImgId = fenceBtn.image;
+    fenceItems[1].onClick();
+    assert.equal(h.ui.getWindow('rwb-visual-object-picker'), null);
+    const woodImgId = win.findWidget('riverwalkFenceStyleButton').image;
+    assert.equal(typeof woodImgId, 'number');
+    assert.notEqual(woodImgId, noneImgId);
+    const woodDraw = h.drawnImages.get(woodImgId);
+    assert(woodDraw && woodDraw.ops.some(o => o.op === 'image' && o.srcId === 60011 && o.x === 21 && o.y === 24),
+        'Fence preview must center negative-offset wall sprite 60011 inside 43x32 canvas');
+    assert.equal(win.findWidget('riverwalkFenceStyleButton').tooltip, 'Fence style: Wooden Post Fence (click to change)');
+    assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].riverwalkFenceId,
+        'rct2.scenery_wall.wallwdps');
+
+    // Edge=0 disables Path swatch (no Edge tiles for pathways) while keeping Wall & Fence swatches enabled
     win.findWidget('landscapingWidthSpinner').onDecrement();
     win.findWidget('landscapingWidthSpinner').onDecrement();
     win.findWidget('landscapingWidthSpinner').onDecrement();
     assert.equal(win.findWidget('landscapingWidthSpinner').text, '0');
     assert.equal(win.findWidget('canalWallStyleButton').isDisabled, false, 'Wall swatch stays enabled when Edge=0');
     assert.equal(win.findWidget('riverwalkPathStyleButton').isDisabled, true, 'Path swatch disables when Edge=0');
+    assert.equal(win.findWidget('riverwalkFenceStyleButton').isDisabled, false, 'Fence swatch stays enabled when Edge=0');
 
     // Toggle check on Wall swatch button
     win.findWidget('canalWallStyleButton').onClick();
@@ -439,13 +528,22 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     win.findWidget('canalWallStyleButton').onClick();
     assert.equal(h.ui.getWindow('rwb-visual-object-picker'), null);
 
-    // Reload persistence check for both Wall and Path styles
+    // Reload persistence check for Wall, Path, and Fence styles
     const hReload = createHarness({ sharedStore });
     hReload.menuItems['Water Wizard']();
     const winReload = hReload.ui.getWindow('river-waterfall-builder');
     assert.equal(winReload.findWidget('canalWallStyleButton').image, 40004, 'Persisted Stone (Grey) wall sprite must reload');
     assert.equal(winReload.findWidget('riverwalkPathStyleButton').image, 50003, 'Persisted Dirt path sprite must reload');
+    assert.equal(winReload.findWidget('riverwalkFenceStyleButton').tooltip, 'Fence style: Wooden Post Fence (click to change)');
     assert.equal(winReload.findWidget('landscapingDensityDropdown').isVisible, false);
+
+    // Switching Fence back to "None" cleanly restores the "None" preview image and clears persisted fence ID
+    winReload.findWidget('riverwalkFenceStyleButton').onClick();
+    const fencePicker2 = hReload.ui.getWindow('rwb-visual-object-picker');
+    const noneBtn2 = fencePicker2.widgets.find(w => w.name === 'visualPickerItem_0');
+    noneBtn2.onClick();
+    assert.equal(winReload.findWidget('riverwalkFenceStyleButton').tooltip, 'Fence style: None (click to choose canal fence)');
+    assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].riverwalkFenceId, '');
 
     // Switching Style away from Pathways & Walls closes any open visual picker and restores Density
     winReload.findWidget('canalWallStyleButton').onClick();
@@ -454,8 +552,57 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(hReload.ui.getWindow('rwb-visual-object-picker'), null);
     assert.equal(winReload.findWidget('canalWallStyleButton').isVisible, false);
     assert.equal(winReload.findWidget('riverwalkPathStyleButton').isVisible, false);
+    assert.equal(winReload.findWidget('riverwalkFenceStyleButton').isVisible, false);
     assert.equal(winReload.findWidget('landscapingDensityLabel').isVisible, true);
     assert.equal(winReload.findWidget('landscapingDensityDropdown').isVisible, true);
+
+    // Map change frees cached imageManager preview allocations
+    assert(hReload.allocatedImages.size > 0);
+    hReload.triggerMapChange();
+    assert.equal(hReload.allocatedImages.size, 0, 'map.change must free all cached fence preview allocations');
 }
 
-console.log('PASS: OpenRCT2-native tabbed UI, colour picker auto-hide, spinners, visual Wall & Path pickers, and auto-save persistence verified');
+// 5. Large park with 35+ wall objects paginates Fence Style picker cleanly (6x5 = 30 per page)
+{
+    const manyWalls = [];
+    for (let i = 0; i < 35; i++) {
+        manyWalls.push({
+            index: i,
+            identifier: 'custom.scenery_wall.fence_' + i,
+            name: 'Fence ' + i,
+            baseImageId: 70000 + i
+        });
+    }
+    const h = createHarness({ walls: manyWalls });
+    h.menuItems['Water Wizard']();
+    const win = h.ui.getWindow('river-waterfall-builder');
+    win.findWidget('riverBankTypeDropdown').onChange(1); // Riverwalk -> Pathways and Walls
+    win.findWidget('riverwalkFenceStyleButton').onClick();
+
+    const p1 = h.ui.getWindow('rwb-visual-object-picker');
+    assert(p1 && p1.title === 'Fence Style');
+    assert.equal(p1.findWidget('visualPickerPageLabel').text, 'Page 1 / 2');
+    assert.equal(p1.findWidget('visualPickerPrevPage').isDisabled, true);
+    assert.equal(p1.findWidget('visualPickerNextPage').isDisabled, false);
+    assert.equal(p1.widgets.filter(w => w.name && w.name.startsWith('visualPickerItem_')).length, 30);
+    assertNoNonGroupOverlap(p1.widgets, 'Fence Style paginated page 1');
+
+    // Navigate to Page 2 -> remaining 6 swatches (36 total including None)
+    p1.findWidget('visualPickerNextPage').onClick();
+    const p2 = h.ui.getWindow('rwb-visual-object-picker');
+    assert.equal(p2.findWidget('visualPickerPageLabel').text, 'Page 2 / 2');
+    assert.equal(p2.findWidget('visualPickerPrevPage').isDisabled, false);
+    assert.equal(p2.findWidget('visualPickerNextPage').isDisabled, true);
+    assert.equal(p2.widgets.filter(w => w.name && w.name.startsWith('visualPickerItem_')).length, 6);
+    assertNoNonGroupOverlap(p2.widgets, 'Fence Style paginated page 2');
+
+    // Pick item 33 on Page 2 -> reopening picker opens directly on Page 2 with item 33 pressed
+    p2.findWidget('visualPickerItem_33').onClick();
+    assert.equal(win.findWidget('riverwalkFenceStyleButton').tooltip, 'Fence style: Fence 32 (click to change)');
+    win.findWidget('riverwalkFenceStyleButton').onClick();
+    const pReopen = h.ui.getWindow('rwb-visual-object-picker');
+    assert.equal(pReopen.findWidget('visualPickerPageLabel').text, 'Page 2 / 2');
+    assert.equal(pReopen.findWidget('visualPickerItem_33').isPressed, true);
+}
+
+console.log('PASS: OpenRCT2-native tabbed UI, colour picker auto-hide, spinners, visual Wall/Path/Fence pickers, pagination, and auto-save persistence verified');

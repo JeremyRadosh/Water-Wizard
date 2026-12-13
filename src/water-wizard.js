@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9127 (Riverwalk Edge footpath construction using selected Path style).
+// Water Wizard — experimental v0.9128 (Visual Fence style swatch button & paginated picker with None option for Pathways and Walls).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9127";
+var PLUGIN_VERSION = "0.9128";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // OpenRCT2 colour index for recolorable waterfall walls (7 = Light blue).
 var WATERFALL_WALL_DEFAULT_COLOUR = 7;
@@ -80,6 +80,7 @@ var LANDSCAPING_DENSITY_TILES_PER_TREE = { low: 15, medium: 10, high: 5 };
 var landscapingDensity = "medium";
 var selectedCanalWallEdgeId = "";
 var selectedRiverwalkPathSurfaceId = "";
+var selectedRiverwalkFenceId = "";
 var waterLevel = 1; // Number of water increments above the flat riverbed.
 var generateWater = true;
 var selectedBankType = "gentle_slope";
@@ -107,6 +108,7 @@ function buildUserSettingsPayload(){
         landscapingDensity:landscapingDensity,
         canalWallEdgeId:selectedCanalWallEdgeId,
         riverwalkPathSurfaceId:selectedRiverwalkPathSurfaceId,
+        riverwalkFenceId:selectedRiverwalkFenceId,
         landscapingOptions:JSON.parse(JSON.stringify(landscapingOptions)),
         waterfallChurnEnabled:!!waterfallChurnEnabled,
         waterfallColour:WATERFALL_WALL_PRIMARY_COLOUR,
@@ -180,6 +182,8 @@ function loadUserSettings(){
             selectedCanalWallEdgeId=p.canalWallEdgeId;
         if(typeof p.riverwalkPathSurfaceId==="string")
             selectedRiverwalkPathSurfaceId=p.riverwalkPathSurfaceId;
+        if(typeof p.riverwalkFenceId==="string")
+            selectedRiverwalkFenceId=p.riverwalkFenceId;
         if(BANK_TYPES.indexOf(p.selectedBankType)>=0)selectedBankType=p.selectedBankType;
         if(p.landscapingOptions&&typeof p.landscapingOptions==="object"){
             for(var k in landscapingOptions)if(Object.prototype.hasOwnProperty.call(landscapingOptions,k)&&
@@ -10870,6 +10874,27 @@ function refreshWindow() {
             ? ("Path style: "+activePath.name+(landscapingWidth<=0?" (set Edge > 0 to enable)":" (click to change)"))
             : "Click to choose path style";
     }
+    var fenceState=riverGetFencePickerStateV09128();
+    var activeFence=fenceState.active;
+    var fencePreviewId=activeFence?riverGetFencePreviewImageIdV09128(activeFence):null;
+    var fenceLabel=win.findWidget("riverwalkFenceStyleLabel");
+    if(fenceLabel){
+        fenceLabel.isVisible=isPathwaysWalls;
+        fenceLabel.isDisabled=generationInProgress;
+    }
+    var fenceBtn=win.findWidget("riverwalkFenceStyleButton");
+    if(fenceBtn){
+        fenceBtn.isVisible=isPathwaysWalls;
+        fenceBtn.isDisabled=generationInProgress;
+        if(typeof fencePreviewId==="number"){
+            fenceBtn.image=fencePreviewId;
+        }else{
+            fenceBtn.text=activeFence?activeFence.name.slice(0,6):"None";
+        }
+        fenceBtn.tooltip=activeFence&&!activeFence.isNone
+            ? ("Fence style: "+activeFence.name+" (click to change)")
+            : "Fence style: None (click to choose canal fence)";
+    }
     if(!isPathwaysWalls)closeVisualObjectPickerV09126();
 
     var selectButton = win.findWidget("selectPathButton");
@@ -11080,6 +11105,16 @@ function setRiverwalkPathSurfaceByIndex(dropdownIndex) {
     refreshWindow();
 }
 
+function setRiverwalkFenceByIndex(dropdownIndex) {
+    var fences = riverGetAvailableFencesV09128();
+    if (!fences.length || dropdownIndex < 0 || dropdownIndex >= fences.length) return;
+    var chosen = fences[dropdownIndex];
+    selectedRiverwalkFenceId = chosen.isNone ? "" : chosen.identifier;
+    log('Fence style set to "' + chosen.name + '"' + (chosen.identifier ? (' (' + chosen.identifier + ')') : '') + '.');
+    maybeAutoSaveUserSettings();
+    refreshWindow();
+}
+
 function closeVisualObjectPickerV09126() {
     try {
         var existing = ui.getWindow(VISUAL_PICKER_WINDOW_CLASS);
@@ -11087,13 +11122,23 @@ function closeVisualObjectPickerV09126() {
     } catch (err) { /* ignore close errors */ }
 }
 
-// Reusable visual swatch-grid picker for terrain_edge walls (and future pathways & fences).
+// Reusable visual swatch-grid picker for canal walls, pathways, and fences (with optional pagination).
 function openVisualObjectPickerV09126(config) {
     if (!config || !config.items || !config.items.length) return null;
     closeVisualObjectPickerV09126();
     var items = config.items;
-    var cols = Math.min(config.maxCols || 5, Math.max(1, items.length));
-    var rows = Math.ceil(items.length / cols);
+    var maxCols = config.maxCols || 5;
+    var maxRows = config.maxRows || 6;
+    var pageSize = maxCols * maxRows;
+    var totalPages = Math.max(1, Math.ceil(items.length / pageSize));
+    var selectedIdx = typeof config.selectedIndex === "number" ? config.selectedIndex : 0;
+    var page = typeof config.page === "number"
+        ? Math.max(0, Math.min(totalPages - 1, config.page))
+        : Math.max(0, Math.min(totalPages - 1, Math.floor(Math.max(0, selectedIdx) / pageSize)));
+    var startIdx = page * pageSize;
+    var pageItems = items.slice(startIdx, startIdx + pageSize);
+    var cols = totalPages > 1 ? maxCols : Math.min(maxCols, Math.max(1, pageItems.length));
+    var rows = totalPages > 1 ? Math.min(maxRows, Math.ceil(pageItems.length / cols)) : Math.ceil(pageItems.length / cols);
     var cellW = config.cellWidth || 47;
     var cellH = config.cellHeight || 36;
     var gap = 2;
@@ -11102,19 +11147,20 @@ function openVisualObjectPickerV09126(config) {
     var gridW = cols * cellW + (cols - 1) * gap;
     var gridH = rows * cellH + (rows - 1) * gap;
     var winW = Math.max(180, gridW + pad * 2);
-    var footerY = topY + gridH + 6;
+    var pagerY = topY + gridH + 5;
+    var footerY = totalPages > 1 ? (pagerY + 20) : (topY + gridH + 6);
     var winH = footerY + 18;
     var widgets = [];
-    var selectedName = "";
-    for (var i = 0; i < items.length; i++) {
-        (function (item, idx) {
-            var col = idx % cols;
-            var row = Math.floor(idx / cols);
-            var isSelected = idx === config.selectedIndex;
-            if (isSelected) selectedName = item.name;
+    var selectedItem = (selectedIdx >= 0 && selectedIdx < items.length) ? items[selectedIdx] : null;
+    var selectedName = selectedItem ? selectedItem.name : "";
+    for (var i = 0; i < pageItems.length; i++) {
+        (function (item, localIdx, globalIdx) {
+            var col = localIdx % cols;
+            var row = Math.floor(localIdx / cols);
+            var isSelected = globalIdx === selectedIdx;
             var btn = {
                 type: "button",
-                name: "visualPickerItem_" + idx,
+                name: "visualPickerItem_" + globalIdx,
                 x: pad + col * (cellW + gap),
                 y: topY + row * (cellH + gap),
                 width: cellW,
@@ -11123,14 +11169,55 @@ function openVisualObjectPickerV09126(config) {
                 isPressed: isSelected,
                 tooltip: item.name,
                 onClick: function () {
-                    if (typeof config.onSelect === "function") config.onSelect(item, idx);
+                    if (typeof config.onSelect === "function") config.onSelect(item, globalIdx);
                     closeVisualObjectPickerV09126();
                 }
             };
-            if (typeof item.baseImageId === "number") btn.image = item.baseImageId;
+            var imgId = typeof config.resolvePreviewImage === "function"
+                ? config.resolvePreviewImage(item)
+                : item.baseImageId;
+            if (typeof imgId === "number") btn.image = imgId;
             else btn.text = String(item.name || "").slice(0, 6);
             widgets.push(btn);
-        })(items[i], i);
+        })(pageItems[i], i, startIdx + i);
+    }
+    if (totalPages > 1) {
+        widgets.push({
+            type: "button",
+            name: "visualPickerPrevPage",
+            x: pad,
+            y: pagerY,
+            width: 52,
+            height: 16,
+            text: "< Prev",
+            isDisabled: page <= 0,
+            onClick: function () {
+                if (page > 0) openVisualObjectPickerV09126(Object.assign({}, config, { page: page - 1 }));
+            }
+        });
+        widgets.push({
+            type: "label",
+            name: "visualPickerPageLabel",
+            x: pad + 56,
+            y: pagerY + 2,
+            width: winW - pad * 2 - 112,
+            height: 14,
+            textAlign: "centred",
+            text: "Page " + (page + 1) + " / " + totalPages
+        });
+        widgets.push({
+            type: "button",
+            name: "visualPickerNextPage",
+            x: winW - pad - 52,
+            y: pagerY,
+            width: 52,
+            height: 16,
+            text: "Next >",
+            isDisabled: page >= totalPages - 1,
+            onClick: function () {
+                if (page < totalPages - 1) openVisualObjectPickerV09126(Object.assign({}, config, { page: page + 1 }));
+            }
+        });
     }
     widgets.push({
         type: "label",
@@ -11203,6 +11290,31 @@ function openPathStylePickerV09126() {
         cellHeight: 36,
         onSelect: function (item, idx) {
             setRiverwalkPathSurfaceByIndex(idx);
+        }
+    });
+}
+
+function openFenceStylePickerV09128() {
+    var existing = ui.getWindow(VISUAL_PICKER_WINDOW_CLASS);
+    if (existing && existing.title === "Fence Style") {
+        closeVisualObjectPickerV09126();
+        return null;
+    }
+    var state = riverGetFencePickerStateV09128();
+    if (!state.fences.length) return null;
+    return openVisualObjectPickerV09126({
+        title: "Fence Style",
+        items: state.fences,
+        selectedIndex: state.selectedIndex,
+        maxCols: 6,
+        maxRows: 5,
+        cellWidth: 47,
+        cellHeight: 36,
+        resolvePreviewImage: function (item) {
+            return riverGetFencePreviewImageIdV09128(item);
+        },
+        onSelect: function (item, idx) {
+            setRiverwalkFenceByIndex(idx);
         }
     });
 }
@@ -13486,6 +13598,143 @@ function riverResolvePathSurfaceV09126() {
     return tier1 || tier2 || available[0];
 }
 
+var riverFencePreviewCacheV09128 = {};
+
+function riverClearFencePreviewCacheV09128() {
+    if (typeof ui !== 'undefined' && ui && ui.imageManager && typeof ui.imageManager.free === 'function') {
+        var keys = Object.keys(riverFencePreviewCacheV09128);
+        for (var i = 0; i < keys.length; i++) {
+            var entry = riverFencePreviewCacheV09128[keys[i]];
+            if (entry && entry.range) {
+                try { ui.imageManager.free(entry.range); } catch (err) { /* ignore free errors */ }
+            }
+        }
+    }
+    riverFencePreviewCacheV09128 = {};
+}
+
+// Renders a centered 43x32 preview sprite via ui.imageManager so both "None" and
+// negative-offset isometric wall/fence sprites fit cleanly inside 47x36 image buttons
+// without ever toggling ButtonWidget between text and image union modes.
+function riverGetFencePreviewImageIdV09128(item) {
+    if (!item) return null;
+    var hasMgr = typeof ui !== 'undefined' && ui && ui.imageManager &&
+        typeof ui.imageManager.allocate === 'function' &&
+        typeof ui.imageManager.draw === 'function';
+    if (!hasMgr) {
+        return (!item.isNone && typeof item.baseImageId === 'number') ? item.baseImageId : null;
+    }
+    var key = item.isNone ? 'none' : ('wall:' + item.baseImageId);
+    if (riverFencePreviewCacheV09128[key]) {
+        return riverFencePreviewCacheV09128[key].id;
+    }
+    if (!item.isNone && typeof item.baseImageId !== 'number') return null;
+    var range = null;
+    try { range = ui.imageManager.allocate(1); } catch (err) { return null; }
+    if (!range || typeof range.start !== 'number') return null;
+    var imgId = range.start;
+    var W = 43, H = 32;
+    try {
+        ui.imageManager.draw(imgId, { width: W, height: H }, function (g) {
+            g.fill = 0;
+            g.clear();
+            if (item.isNone) {
+                g.colour = 0;
+                var sz = typeof g.measureText === 'function' ? g.measureText('None') : { width: 26, height: 10 };
+                var tx = Math.max(0, Math.floor((W - sz.width) / 2));
+                var ty = Math.max(0, Math.floor((H - sz.height) / 2));
+                g.text('None', tx, ty);
+            } else {
+                // Neutral warm wood/white/black defaults so recolorable fences render naturally.
+                g.colour = 24;
+                g.secondaryColour = 2;
+                g.tertiaryColour = 0;
+                var info = typeof g.getImage === 'function' ? g.getImage(item.baseImageId) : null;
+                if (info && info.width > 0 && info.height > 0 && info.offset) {
+                    var dx = Math.floor((W - info.width) / 2) - info.offset.x;
+                    var dy = info.height <= H
+                        ? (Math.floor((H - info.height) / 2) - info.offset.y)
+                        : ((H - info.height) - info.offset.y);
+                    g.image(item.baseImageId, dx, dy);
+                } else {
+                    g.image(item.baseImageId, 22, 26);
+                }
+            }
+        });
+    } catch (drawErr) {
+        try { ui.imageManager.free(range); } catch (ignore) { /* ignore */ }
+        return (!item.isNone && typeof item.baseImageId === 'number') ? item.baseImageId : null;
+    }
+    riverFencePreviewCacheV09128[key] = { id: imgId, range: range };
+    return imgId;
+}
+
+function riverGetAvailableFencesV09128() {
+    var noneItem = { index: -1, identifier: '', name: 'None', isNone: true, baseImageId: null };
+    if (typeof objectManager === 'undefined' || !objectManager ||
+        typeof objectManager.getAllObjects !== 'function') return [noneItem];
+    var all;
+    try { all = objectManager.getAllObjects('wall') || []; }
+    catch (e) { return [noneItem]; }
+    var fencesFirst = [], otherWalls = [];
+    for (var i = 0; i < all.length; i++) {
+        var o = all[i];
+        if (!o) continue;
+        var id = String(o.identifier || '');
+        var idL = id.toLowerCase();
+        var rawName = String(o.name || '').trim();
+        var nameL = rawName.toLowerCase();
+        if (/wallwf|waterfall|invisible|blank|\bvoid\b|banner/.test(idL) ||
+            /\b(waterfall|invisible|blank|void|door|banner|sign)\b/.test(nameL)) continue;
+        var displayName = rawName;
+        if (!displayName) {
+            var tail = id.split('.').pop() || ('Fence ' + i);
+            displayName = tail.replace(/_/g, ' ').replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+        }
+        var entry = {
+            index: typeof o.index === 'number' ? o.index : i,
+            identifier: id,
+            name: displayName,
+            isNone: false,
+            baseImageId: typeof o.baseImageId === 'number' ? o.baseImageId : null
+        };
+        if (/fence|rail|hedge|post|picket|balust|guard|parapet|barricade/.test(idL) ||
+            /\b(fence|railings?|hedge|post|picket|balustrade|guard|parapet)\b/.test(nameL)) {
+            fencesFirst.push(entry);
+        } else {
+            otherWalls.push(entry);
+        }
+    }
+    return [noneItem].concat(fencesFirst, otherWalls);
+}
+
+function riverResolveFenceV09128() {
+    var available = riverGetAvailableFencesV09128();
+    if (!selectedRiverwalkFenceId) return available[0];
+    var target = String(selectedRiverwalkFenceId).toLowerCase();
+    for (var i = 1; i < available.length; i++) {
+        if (available[i].identifier.toLowerCase() === target) return available[i];
+    }
+    return available[0];
+}
+
+function riverGetFencePickerStateV09128() {
+    var fences = riverGetAvailableFencesV09128();
+    var active = riverResolveFenceV09128();
+    var selectedIdx = 0;
+    if (active && !active.isNone) {
+        for (var i = 1; i < fences.length; i++) {
+            if (fences[i].index === active.index && fences[i].identifier === active.identifier) {
+                selectedIdx = i;
+                break;
+            }
+        }
+    }
+    var items = [];
+    for (var j = 0; j < fences.length; j++) items.push(fences[j].name);
+    return { items: items, selectedIndex: selectedIdx, fences: fences, active: fences[selectedIdx], disabled: false };
+}
+
 function riverPaintRiverwalkEdgesV09125(bedTiles) {
     if (!bedTiles || !bedTiles.length) return { painted: 0, edge: null };
     var edgeObj = riverResolveCanalWallEdgeV09126();
@@ -14066,6 +14315,8 @@ function buildRiverTabWidgets() {
     var wallState = riverGetCanalWallDropdownStateV09126();
     var pathState = riverGetPathSurfacePickerStateV09126();
     var pathDisabled = pathState.disabled || landscapingWidth <= 0 || generationInProgress;
+    var fenceState = riverGetFencePickerStateV09128();
+    var fencePreviewId = fenceState.active ? riverGetFencePreviewImageIdV09128(fenceState.active) : null;
     return [
         // Group 1: River Dimensions (flat single-level layout)
         { type:"groupbox", x:8, y:49, width:324, height:84, text:"River Dimensions" },
@@ -14133,16 +14384,28 @@ function buildRiverTabWidgets() {
         }, (wallState.active&&typeof wallState.active.baseImageId==="number")
             ? { image:wallState.active.baseImageId }
             : { text:wallState.active?wallState.active.name.slice(0,6):"Wall" }),
-        { type:"label", name:"riverwalkPathStyleLabel", x:111, y:187, width:34, height:14,
+        { type:"label", name:"riverwalkPathStyleLabel", x:116, y:187, width:34, height:14,
             text:"Path:", isVisible:isPathwaysWalls, isDisabled:pathDisabled },
         Object.assign({
-            type:"button", name:"riverwalkPathStyleButton", x:147, y:175, width:47, height:36,
+            type:"button", name:"riverwalkPathStyleButton", x:152, y:175, width:47, height:36,
             border:true, isVisible:isPathwaysWalls, isDisabled:pathDisabled,
             tooltip:pathState.active?("Path style: "+pathState.active.name+(landscapingWidth<=0?" (set Edge > 0 to enable)":" (click to change)")):"Click to choose path style",
             onClick:function(){openPathStylePickerV09126();}
         }, (pathState.active&&typeof pathState.active.baseImageId==="number")
             ? { image:pathState.active.baseImageId }
             : { text:pathState.active?pathState.active.name.slice(0,6):"Path" }),
+        { type:"label", name:"riverwalkFenceStyleLabel", x:216, y:187, width:42, height:14,
+            text:"Fence:", isVisible:isPathwaysWalls, isDisabled:generationInProgress },
+        Object.assign({
+            type:"button", name:"riverwalkFenceStyleButton", x:260, y:175, width:47, height:36,
+            border:true, isVisible:isPathwaysWalls, isDisabled:generationInProgress,
+            tooltip:(fenceState.active&&!fenceState.active.isNone)
+                ? ("Fence style: "+fenceState.active.name+" (click to change)")
+                : "Fence style: None (click to choose canal fence)",
+            onClick:function(){openFenceStylePickerV09128();}
+        }, (typeof fencePreviewId==="number")
+            ? { image:fencePreviewId }
+            : { text:fenceState.active?fenceState.active.name.slice(0,6):"None" }),
         { type:"checkbox", name:"waterfallChurnOption", x:16, y:219, width:158, height:15,
             text:"Waterfall churn", isChecked:waterfallChurnEnabled,
             tooltip:"Add animated whitewater churn at waterfall drops",
@@ -14207,8 +14470,8 @@ function buildInfoTabWidgets() {
         { type:"label", x:16, y:189, width:308, height:14, text:"3. Click Build River, then configure waterfalls." },
 
         { type:"groupbox", x:8, y:219, width:324, height:64, text:"Latest Changes" },
-        { type:"label", x:16, y:235, width:308, height:14, text:"v"+PLUGIN_VERSION+": Riverwalk Edge footpath building &" },
-        { type:"label", x:16, y:251, width:308, height:14, text:"visual Wall/Path style swatch pickers." },
+        { type:"label", x:16, y:235, width:308, height:14, text:"v"+PLUGIN_VERSION+": Visual Wall/Path/Fence swatch pickers" },
+        { type:"label", x:16, y:251, width:308, height:14, text:"& Riverwalk Edge footpath construction." },
         { type:"label", x:16, y:267, width:308, height:14, text:"See CHANGELOG.md on GitHub for full history." }
     ];
 }
@@ -14307,6 +14570,9 @@ registerPlugin({
         ui.registerMenuItem(PLUGIN_NAME, function () {
             openMainWindow();
         });
+        if (typeof context.subscribe === "function") {
+            context.subscribe("map.change", riverClearFencePreviewCacheV09128);
+        }
         context.setInterval(monitorWindowClose, 250);
         log("Loaded v" + PLUGIN_VERSION + ". Open it from the Map menu.");
     }
