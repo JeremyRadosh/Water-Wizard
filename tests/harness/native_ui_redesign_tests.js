@@ -16,6 +16,13 @@ function createHarness(opts) {
         { index: 3, identifier: 'rct2.scenery_wall.wallwf32' },
         { index: 7, identifier: 'fidwell.v1.scenery_wall.wallwf32' }
     ];
+    const terrainEdges = (opts && opts.terrainEdges) || [
+        { index: 0, identifier: 'rct2.terrain_edge.rock', name: 'Rock' },
+        { index: 1, identifier: 'rct2.terrain_edge.wood_red', name: 'Wood (Red)' },
+        { index: 2, identifier: 'rct1.terrain_edge.brick', name: 'Brick' },
+        { index: 3, identifier: 'rct1ll.terrain_edge.stone_grey', name: 'Stone (Grey)' },
+        { index: 4, identifier: 'official.terrain_edge.void', name: 'Void' }
+    ];
     const windows = new Map();
     const menuItems = {};
     let activeTool = null;
@@ -113,7 +120,13 @@ function createHarness(opts) {
         ui,
         context,
         map,
-        objectManager: { getAllObjects(kind) { return kind === 'wall' ? walls : []; } },
+        objectManager: {
+            getAllObjects(kind) {
+                if (kind === 'wall') return walls;
+                if (kind === 'terrain_edge') return terrainEdges;
+                return [];
+            }
+        },
         console: { log() {} },
         registerPlugin(meta) { registered = meta; }
     };
@@ -311,4 +324,58 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(win2.findWidget('selectPathButton').isPressed, false);
 }
 
-console.log('PASS: OpenRCT2-native tabbed UI, colour picker auto-hide, spinners, and auto-save persistence verified');
+// 4. Pathways & Walls replaces Density with selectable Canal Wall Style dropdown (from loaded terrain_edge, excluding Void)
+{
+    const sharedStore = {};
+    const h = createHarness({ sharedStore });
+    h.menuItems['Water Wizard']();
+    const win = h.ui.getWindow('river-waterfall-builder');
+
+    // Initially Style=None -> Density is visible, Wall style is hidden
+    assert.equal(win.findWidget('landscapingDensityLabel').isVisible, true);
+    assert.equal(win.findWidget('landscapingDensityDropdown').isVisible, true);
+    assert.equal(win.findWidget('canalWallStyleLabel').isVisible, false);
+    assert.equal(win.findWidget('canalWallStyleDropdown').isVisible, false);
+
+    // Switch Bank to Riverwalk -> auto-selects Pathways and Walls -> Density hides, Wall style shows
+    win.findWidget('riverBankTypeDropdown').onChange(1); // Riverwalk
+    assert.equal(win.findWidget('landscapingTypeDropdown').selectedIndex, 3, 'Riverwalk must auto-select Pathways and Walls');
+    assert.equal(win.findWidget('landscapingDensityLabel').isVisible, false, 'Density label must hide for Pathways and Walls');
+    assert.equal(win.findWidget('landscapingDensityDropdown').isVisible, false, 'Density dropdown must hide for Pathways and Walls');
+    assert.equal(win.findWidget('canalWallStyleLabel').isVisible, true, 'Wall style label must show for Pathways and Walls');
+    const wallDd = win.findWidget('canalWallStyleDropdown');
+    assert.equal(wallDd.isVisible, true, 'Wall style dropdown must show for Pathways and Walls');
+    assert.equal(wallDd.isDisabled, false, 'Wall style dropdown must be enabled');
+    assert.deepEqual(Array.from(wallDd.items), ['Rock', 'Wood (Red)', 'Brick', 'Stone (Grey)'],
+        'Wall style dropdown must list loaded terrain_edge styles and exclude Void');
+    assert.equal(wallDd.selectedIndex, 2, 'Default selection should be Brick (index 2 in list)');
+    assertNoNonGroupOverlap(win.widgets, 'River tab (Pathways & Walls mode)');
+
+    // Wall style stays enabled even when Edge is reduced to 0
+    win.findWidget('landscapingWidthSpinner').onDecrement();
+    win.findWidget('landscapingWidthSpinner').onDecrement();
+    win.findWidget('landscapingWidthSpinner').onDecrement();
+    assert.equal(win.findWidget('landscapingWidthSpinner').text, '0');
+    assert.equal(win.findWidget('canalWallStyleDropdown').isDisabled, false, 'Wall style stays enabled when Edge=0');
+
+    // Select Stone (Grey) (index 3) -> auto-saved and persists across restart
+    wallDd.onChange(3);
+    assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].canalWallEdgeId,
+        'rct1ll.terrain_edge.stone_grey');
+
+    const hReload = createHarness({ sharedStore });
+    hReload.menuItems['Water Wizard']();
+    const winReload = hReload.ui.getWindow('river-waterfall-builder');
+    assert.equal(winReload.findWidget('canalWallStyleDropdown').isVisible, true);
+    assert.equal(winReload.findWidget('canalWallStyleDropdown').selectedIndex, 3, 'Persisted Stone (Grey) selection must reload');
+    assert.equal(winReload.findWidget('landscapingDensityDropdown').isVisible, false);
+
+    // Switch Style back to Forest -> Wall style hides, Density returns
+    winReload.findWidget('landscapingTypeDropdown').onChange(1); // Forest
+    assert.equal(winReload.findWidget('canalWallStyleLabel').isVisible, false);
+    assert.equal(winReload.findWidget('canalWallStyleDropdown').isVisible, false);
+    assert.equal(winReload.findWidget('landscapingDensityLabel').isVisible, true);
+    assert.equal(winReload.findWidget('landscapingDensityDropdown').isVisible, true);
+}
+
+console.log('PASS: OpenRCT2-native tabbed UI, colour picker auto-hide, spinners, wall style selector, and auto-save persistence verified');
