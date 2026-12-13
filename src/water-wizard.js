@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9132 (Auto-detected Primary/Secondary/Tertiary Fence color pickers).
+// Water Wizard — experimental v0.9133 (Prune dead-end Riverwalk hillside sloped pathways).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9132";
+var PLUGIN_VERSION = "0.9133";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // OpenRCT2 colour index for recolorable waterfall walls (7 = Light blue).
 var WATERFALL_WALL_DEFAULT_COLOUR = 7;
@@ -14013,9 +14013,99 @@ function riverResolvePathRailingsV09127() {
     return preferred !== null ? preferred : (first !== null ? first : 0);
 }
 
+// OpenRCT2 WallPlaceAction edge directions (matching Footpath DirectionOffsets):
+// edge 0: (-1, 0), edge 1: (0, +1), edge 2: (+1, 0), edge 3: (0, -1).
+var RIVERWALK_FENCE_EDGE_DIRS_V09129 = [
+    { edge: 0, dx: -1, dy: 0 },
+    { edge: 1, dx: 0, dy: 1 },
+    { edge: 2, dx: 1, dy: 0 },
+    { edge: 3, dx: 0, dy: -1 }
+];
+
+// Prunes sloped footpath candidates that do not form a complete, continuous, walkable ramp
+// anchored to a flat footpath (planned or already on the map) at BOTH its uphill and downhill ends.
+// Follows OpenRCT2's FootpathIsZAndDirectionValid rules along DirectionOffsets:
+//   uphill   (+dx, +dy): flat at z + 16, or same-direction slope at z + 16
+//   downhill (-dx, -dy): flat at z,      or same-direction slope at z - 16
+function riverPruneDeadEndSlopedPathsV09133(placements) {
+    if (!placements || !placements.length) {
+        return { placements: [], pruned: 0 };
+    }
+    var byKey = {}, i, job;
+    for (i = 0; i < placements.length; i++) {
+        job = placements[i];
+        byKey[job.x + ',' + job.y] = job;
+    }
+    function hasMatchingPath(x, y, wantSlopeType, wantSlopeDir, wantZ) {
+        var planned = byKey[x + ',' + y];
+        if (planned) {
+            if (planned.z === wantZ && planned.slopeType === wantSlopeType &&
+                (wantSlopeType === 0 || planned.slopeDirection === wantSlopeDir)) {
+                return true;
+            }
+        }
+        if (typeof map === 'undefined' || !map || typeof map.getTile !== 'function') return false;
+        var tile = map.getTile(x, y);
+        if (!tile || !tile.elements) return false;
+        for (var e = 0; e < tile.elements.length; e++) {
+            var el = tile.elements[e];
+            if (!el || el.type !== 'footpath' || el.isGhost) continue;
+            var ez = typeof el.baseZ === 'number' ? el.baseZ : (el.baseHeight * TERRAIN_BASE_STEP_Z);
+            if (ez !== wantZ) continue;
+            var elSloped = typeof el.slopeDirection === 'number';
+            if (wantSlopeType === 0 && !elSloped) return true;
+            if (wantSlopeType === 1 && elSloped && el.slopeDirection === wantSlopeDir) return true;
+        }
+        return false;
+    }
+    var kept = [], pruned = 0;
+    var MAX_RAMP_STEPS = 256;
+    for (i = 0; i < placements.length; i++) {
+        job = placements[i];
+        if (job.slopeType !== 1) {
+            kept.push(job);
+            continue;
+        }
+        var dirVec = RIVERWALK_FENCE_EDGE_DIRS_V09129[job.slopeDirection];
+        if (!dirVec) {
+            pruned++;
+            continue;
+        }
+        var dx = dirVec.dx, dy = dirVec.dy, dir = job.slopeDirection;
+        var upOk = false, cx = job.x, cy = job.y, cz = job.z, step;
+        for (step = 0; step < MAX_RAMP_STEPS; step++) {
+            var ux = cx + dx, uy = cy + dy, uz = cz + WATER_SURFACE_STEP_Z;
+            if (hasMatchingPath(ux, uy, 0, 0, uz)) { upOk = true; break; }
+            if (hasMatchingPath(ux, uy, 1, dir, uz)) { cx = ux; cy = uy; cz = uz; continue; }
+            break;
+        }
+        if (!upOk) {
+            pruned++;
+            continue;
+        }
+        var downOk = false;
+        cx = job.x; cy = job.y; cz = job.z;
+        for (step = 0; step < MAX_RAMP_STEPS; step++) {
+            var lx = cx - dx, ly = cy - dy;
+            if (hasMatchingPath(lx, ly, 0, 0, cz)) { downOk = true; break; }
+            if (hasMatchingPath(lx, ly, 1, dir, cz - WATER_SURFACE_STEP_Z)) {
+                cx = lx; cy = ly; cz -= WATER_SURFACE_STEP_Z;
+                continue;
+            }
+            break;
+        }
+        if (!downOk) {
+            pruned++;
+            continue;
+        }
+        kept.push(job);
+    }
+    return { placements: kept, pruned: pruned };
+}
+
 function riverPlanRiverwalkPathwaysV09127(coreTiles, extraBedTiles) {
     if (landscapingWidth <= 0) {
-        return { placements: [], skippedSlope: 0, skippedOccupied: 0 };
+        return { placements: [], skippedSlope: 0, skippedOccupied: 0, prunedDeadEndSlope: 0 };
     }
     var seen = {}, seenCore = {}, frontier = [], i, p, key, sf, tile;
     for (i = 0; i < (coreTiles || []).length; i++) {
@@ -14079,22 +14169,15 @@ function riverPlanRiverwalkPathwaysV09127(coreTiles, extraBedTiles) {
         for (i = 0; i < ringJobs.length; i++) placements.push(ringJobs[i]);
         frontier = next;
     }
+    var prunedResult = riverPruneDeadEndSlopedPathsV09133(placements);
     return {
-        placements: placements,
+        placements: prunedResult.placements,
         waterCoreSet: seenCore,
         skippedSlope: skippedSlope,
-        skippedOccupied: skippedOccupied
+        skippedOccupied: skippedOccupied,
+        prunedDeadEndSlope: prunedResult.pruned
     };
 }
-
-// OpenRCT2 WallPlaceAction edge directions (matching Footpath DirectionOffsets):
-// edge 0: (-1, 0), edge 1: (0, +1), edge 2: (+1, 0), edge 3: (0, -1).
-var RIVERWALK_FENCE_EDGE_DIRS_V09129 = [
-    { edge: 0, dx: -1, dy: 0 },
-    { edge: 1, dx: 0, dy: 1 },
-    { edge: 2, dx: 1, dy: 0 },
-    { edge: 3, dx: 0, dy: -1 }
-];
 
 function riverPlanRiverwalkFencesV09129(placedPathTiles, waterCoreSet) {
     if (!placedPathTiles || !placedPathTiles.length) return [];
@@ -14224,7 +14307,8 @@ function riverFlushRiverwalkPathwaysV09127(label) {
     var plan = riverPlanRiverwalkPathwaysV09127(coreTiles, extraBed);
     if (!plan.placements.length) {
         addDiagnostic('RIVERWALK PATHWAYS ' + label + ': 0 eligible edge tiles (edge=' + landscapingWidth +
-            ', skippedSlope=' + plan.skippedSlope + ', skippedOccupied=' + plan.skippedOccupied + ').', false);
+            ', skippedSlope=' + plan.skippedSlope + ', prunedSlope=' + (plan.prunedDeadEndSlope || 0) +
+            ', skippedOccupied=' + plan.skippedOccupied + ').', false);
         return;
     }
     if (typeof context === 'undefined' || !context ||
@@ -14255,7 +14339,8 @@ function riverFlushRiverwalkPathwaysV09127(label) {
             ' footpath tile(s) using "' + pathObj.name + '" (' + pathObj.identifier +
             ', index ' + pathObj.index + ', railings ' + railingsIdx + ', edge=' + landscapingWidth +
             ', flat=' + flatCount + ', sloped=' + slopedCount +
-            ', skippedSlope=' + plan.skippedSlope + ', skippedOccupied=' + plan.skippedOccupied +
+            ', skippedSlope=' + plan.skippedSlope + ', prunedSlope=' + (plan.prunedDeadEndSlope || 0) +
+            ', skippedOccupied=' + plan.skippedOccupied +
             ', failed=' + res.failed + (res.firstError ? (' [' + res.firstError + ']') : '') + ').', false);
         riverPlaceRiverwalkFencesV09129(label, placedPathTiles, plan.waterCoreSet);
     });
