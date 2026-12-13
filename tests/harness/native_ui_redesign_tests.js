@@ -256,7 +256,7 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     const win = h.ui.getWindow('river-waterfall-builder');
     assert(win, 'Main window must open');
     assert.equal(win.width, 340);
-    assert.equal(win.height, 420);
+    assert.equal(win.height, 442);
     assert.equal(win.findWidget('riverBankTypeDropdown'), null, 'Redundant Bank dropdown must be removed in unified Style UI');
     assert.deepEqual(Array.from(win.findWidget('landscapingTypeDropdown').items),
         ['Natural (Plain)', 'Forest', 'Rocky Shore', 'Riverwalk', 'Tropical Beach', 'Cliffs']);
@@ -294,6 +294,11 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(colourLabel.text, 'Waterfall color:', 'Waterfall color label must match owner wording');
     assert(colourPicker && colourPicker.type === 'colourpicker' && colourPicker.isVisible === true);
     assert.equal(colourPicker.colour, 7, 'Default waterfall colour must be Light blue (7)');
+    const natDropdown = win.findWidget('waterfallNaturalizeDropdown');
+    assert(natDropdown && natDropdown.type === 'dropdown', 'Waterfall Settings must include Naturalize dropdown');
+    assert.deepEqual(Array.from(natDropdown.items), ['Off', 'Low', 'High']);
+    assert.equal(natDropdown.selectedIndex, 0, 'Naturalize must default to Off');
+    assert.equal(natDropdown.isDisabled, false, 'Naturalize must be enabled for user choice');
 
     // Switch to Info tab natively (no close/reopen) and verify layout
     win.tabIndex = 1;
