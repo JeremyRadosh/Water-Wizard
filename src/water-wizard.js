@@ -10963,11 +10963,6 @@ function refreshWindow() {
     var fenceSlots=(isPathwaysWalls&&activeFence&&!activeFence.isNone)
         ? riverDetectFenceColourSlotsV09132(activeFence)
         : { primary:false, secondary:false, tertiary:false };
-    var fenceColourLabel=win.findWidget("riverwalkFenceColourLabel");
-    if(fenceColourLabel){
-        fenceColourLabel.isVisible=fenceSlots.primary;
-        fenceColourLabel.isDisabled=fenceDisabled;
-    }
     var fenceP1=win.findWidget("riverwalkFencePrimaryColourPicker");
     if(fenceP1){
         fenceP1.isVisible=fenceSlots.primary;
@@ -14685,20 +14680,6 @@ function buildRiverTabWidgets() {
             onChange:function(i){
                 if(i>=0&&i<RIVERWALK_STRAIGHTEN_MODES.length)setRiverwalkStraightenMode(RIVERWALK_STRAIGHTEN_MODES[i]);
             } },
-        { type:"label", name:"riverwalkFenceColourLabel", x:222, y:175, width:38, height:14,
-            text:"Color:", isVisible:fenceSlots.primary, isDisabled:fenceDisabled },
-        { type:"colourpicker", name:"riverwalkFencePrimaryColourPicker", x:264, y:173, width:14, height:14,
-            colour:riverwalkFencePrimaryColour, isVisible:fenceSlots.primary, isDisabled:fenceDisabled,
-            tooltip:"Fence primary color",
-            onChange:function(c){setRiverwalkFenceColour(1,c);} },
-        { type:"colourpicker", name:"riverwalkFenceSecondaryColourPicker", x:282, y:173, width:14, height:14,
-            colour:riverwalkFenceSecondaryColour, isVisible:fenceSlots.secondary, isDisabled:fenceDisabled,
-            tooltip:"Fence secondary color",
-            onChange:function(c){setRiverwalkFenceColour(2,c);} },
-        { type:"colourpicker", name:"riverwalkFenceTertiaryColourPicker", x:300, y:173, width:14, height:14,
-            colour:riverwalkFenceTertiaryColour, isVisible:fenceSlots.tertiary, isDisabled:fenceDisabled,
-            tooltip:"Fence tertiary color",
-            onChange:function(c){setRiverwalkFenceColour(3,c);} },
         { type:"label", name:"riverStyleHintLabel", x:16, y:207, width:308, height:14,
             text:formatRiverStyleHint(), isVisible:!isRiverwalkSelected },
         { type:"label", name:"canalWallStyleLabel", x:16, y:207, width:32, height:14,
@@ -14733,6 +14714,19 @@ function buildRiverTabWidgets() {
         }, (typeof fencePreviewId==="number")
             ? { image:fencePreviewId }
             : { text:fenceState.active?fenceState.active.name.slice(0,6):"None" }),
+        // Native 12x12 stacked colour pickers matching OpenRCT2's Scenery window (3 x 12 = 36px height).
+        { type:"colourpicker", name:"riverwalkFencePrimaryColourPicker", x:310, y:195, width:12, height:12,
+            colour:riverwalkFencePrimaryColour, isVisible:fenceSlots.primary, isDisabled:fenceDisabled,
+            tooltip:"Fence primary color",
+            onChange:function(c){setRiverwalkFenceColour(1,c);} },
+        { type:"colourpicker", name:"riverwalkFenceSecondaryColourPicker", x:310, y:207, width:12, height:12,
+            colour:riverwalkFenceSecondaryColour, isVisible:fenceSlots.secondary, isDisabled:fenceDisabled,
+            tooltip:"Fence secondary color",
+            onChange:function(c){setRiverwalkFenceColour(2,c);} },
+        { type:"colourpicker", name:"riverwalkFenceTertiaryColourPicker", x:310, y:219, width:12, height:12,
+            colour:riverwalkFenceTertiaryColour, isVisible:fenceSlots.tertiary, isDisabled:fenceDisabled,
+            tooltip:"Fence tertiary color",
+            onChange:function(c){setRiverwalkFenceColour(3,c);} },
 
         // Group 3: Waterfall Settings (dedicated section for waterfall options)
         { type:"groupbox", x:8, y:245, width:324, height:40, text:"Waterfall Settings" },

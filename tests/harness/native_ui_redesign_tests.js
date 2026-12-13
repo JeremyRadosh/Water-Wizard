@@ -537,7 +537,7 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assertNoNonGroupOverlap(fencePicker.widgets, 'Fence Style popup');
 
     // Selecting Wooden Post Fence (index 1 -> 1-color RLE) updates Fence swatch live, shows Primary picker ONLY, and persists
-    assert.equal(win.findWidget('riverwalkFenceColourLabel').isVisible, false, 'Fence color label must hide when Fence=None');
+    assert.equal(win.findWidget('riverwalkFenceColourLabel'), null, 'Fence color pickers must sit directly beside Fence button with no "Color:" label');
     assert.equal(win.findWidget('riverwalkFencePrimaryColourPicker').isVisible, false);
     const noneImgId = fenceBtn.image;
     fenceItems[1].onClick();
@@ -548,7 +548,6 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     const woodDraw = h.drawnImages.get(woodImgId);
     assert(woodDraw && woodDraw.ops.some(o => o.op === 'image' && o.srcId === 60011 && o.x === 21 && o.y === 24 && o.colour === 24 && o.secondaryColour === undefined),
         '1-color Fence preview must center sprite 60011 and remap Primary colour only');
-    assert.equal(win.findWidget('riverwalkFenceColourLabel').isVisible, true);
     assert.equal(win.findWidget('riverwalkFencePrimaryColourPicker').isVisible, true, '1-color fence must show Primary picker');
     assert.equal(win.findWidget('riverwalkFenceSecondaryColourPicker').isVisible, false, '1-color fence must hide Secondary picker');
     assert.equal(win.findWidget('riverwalkFenceTertiaryColourPicker').isVisible, false, '1-color fence must hide Tertiary picker');
@@ -562,23 +561,33 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert(h.drawnImages.get(woodImgId).ops.some(o => o.op === 'image' && o.colour === 14));
     assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].riverwalkFencePrimaryColour, 14);
 
-    // Selecting Railings (index 2 -> 3-color RLE) shows ALL 3 pickers (Primary, Secondary, Tertiary) with zero overlaps
+    // Selecting Railings (index 2 -> 3-color RLE) shows ALL 3 pickers stacked vertically beside Fence button (12x12 each)
     win.findWidget('riverwalkFenceStyleButton').onClick();
     h.ui.getWindow('rwb-visual-object-picker').findWidget('visualPickerItem_2').onClick();
-    assert.equal(win.findWidget('riverwalkFencePrimaryColourPicker').isVisible, true);
-    assert.equal(win.findWidget('riverwalkFenceSecondaryColourPicker').isVisible, true, '3-color fence must show Secondary picker');
-    assert.equal(win.findWidget('riverwalkFenceTertiaryColourPicker').isVisible, true, '3-color fence must show Tertiary picker');
+    const fp1 = win.findWidget('riverwalkFencePrimaryColourPicker');
+    const fp2 = win.findWidget('riverwalkFenceSecondaryColourPicker');
+    const fp3 = win.findWidget('riverwalkFenceTertiaryColourPicker');
+    assert.equal(fp1.isVisible, true);
+    assert.equal(fp2.isVisible, true, '3-color fence must show Secondary picker');
+    assert.equal(fp3.isVisible, true, '3-color fence must show Tertiary picker');
+    assert.equal(fp1.x, fp2.x);
+    assert.equal(fp2.x, fp3.x);
+    assert(fp1.x > fenceBtn.x + fenceBtn.width, 'Stacked colour pickers must sit to the right of the Fence button');
+    assert.equal(fp1.y, fenceBtn.y);
+    assert.equal(fp2.y, fenceBtn.y + 12);
+    assert.equal(fp3.y, fenceBtn.y + 24);
     assertNoNonGroupOverlap(win.widgets, 'River tab (Riverwalk 3-color fence)');
-    win.findWidget('riverwalkFenceSecondaryColourPicker').onChange(19);
-    win.findWidget('riverwalkFenceTertiaryColourPicker').onChange(7);
+    fp2.onChange(19);
+    fp3.onChange(7);
     assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].riverwalkFenceSecondaryColour, 19);
     assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].riverwalkFenceTertiaryColour, 7);
 
     // Selecting Hedge (index 3 -> non-colorable) hides ALL 3 pickers and draws native un-remapped sprite
     win.findWidget('riverwalkFenceStyleButton').onClick();
     h.ui.getWindow('rwb-visual-object-picker').findWidget('visualPickerItem_3').onClick();
-    assert.equal(win.findWidget('riverwalkFenceColourLabel').isVisible, false, 'Non-colorable fence must hide Color label');
     assert.equal(win.findWidget('riverwalkFencePrimaryColourPicker').isVisible, false, 'Non-colorable fence must hide Primary picker');
+    assert.equal(win.findWidget('riverwalkFenceSecondaryColourPicker').isVisible, false);
+    assert.equal(win.findWidget('riverwalkFenceTertiaryColourPicker').isVisible, false);
     const hedgeImgId = win.findWidget('riverwalkFenceStyleButton').image;
     assert(h.drawnImages.get(hedgeImgId).ops.some(o => o.op === 'image' && o.srcId === 60013 && o.colour === undefined),
         'Non-colorable fence preview must leave g.colour undefined for native artwork');
@@ -640,7 +649,6 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(winReload.findWidget('canalWallStyleButton').isVisible, false);
     assert.equal(winReload.findWidget('riverwalkPathStyleButton').isVisible, false);
     assert.equal(winReload.findWidget('riverwalkFenceStyleButton').isVisible, false);
-    assert.equal(winReload.findWidget('riverwalkFenceColourLabel').isVisible, false);
     assert.equal(winReload.findWidget('riverwalkFencePrimaryColourPicker').isVisible, false);
     assert.equal(winReload.findWidget('riverwalkStraightenLabel').isVisible, false);
     assert.equal(winReload.findWidget('riverwalkStraightenDropdown').isVisible, false);
