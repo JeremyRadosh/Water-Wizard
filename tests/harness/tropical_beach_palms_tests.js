@@ -146,9 +146,31 @@ function buildSandbox(smallSceneryObjects, W = 50, H = 40) {
     assert.deepEqual(found.map(o => o.index), [10, 11, 13], 'Must fall back to stock palms while ignoring Cabana Porch');
 }
 
-// 3. Clustering (strictly 1, 3, or 5 adjacent tiles), density ratios (1/15, 1/10, 1/5), rotation, colours
+function maxCollinearCount(group) {
+    const xs = new Map(), ys = new Map(), d1 = new Map(), d2 = new Map();
+    let best = 0;
+    for (const p of group) {
+        const cx = (xs.get(p.x) || 0) + 1; xs.set(p.x, cx);
+        const cy = (ys.get(p.y) || 0) + 1; ys.set(p.y, cy);
+        const c1 = (d1.get(p.x - p.y) || 0) + 1; d1.set(p.x - p.y, c1);
+        const c2 = (d2.get(p.x + p.y) || 0) + 1; d2.set(p.x + p.y, c2);
+        best = Math.max(best, cx, cy, c1, c2);
+    }
+    return best;
+}
+
+// 3. Clustering (strictly 1, 3, or 5 adjacent non-linear tiles), density ratios (1/15, 1/10, 1/5), rotation, colours
 {
     const h = buildSandbox([]);
+    // Direct rule checks for anti-line validator
+    assert.equal(h.ctx.riverIsValidPalmClusterV09123([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }]), false, '3 horizontal in a line must be rejected');
+    assert.equal(h.ctx.riverIsValidPalmClusterV09123([{ x: 0, y: 0 }, { x: 0, y: 1 }, { x: 0, y: 2 }]), false, '3 vertical in a line must be rejected');
+    assert.equal(h.ctx.riverIsValidPalmClusterV09123([{ x: 0, y: 0 }, { x: 1, y: 1 }, { x: 2, y: 2 }]), false, '3 diagonal in a line must be rejected');
+    assert.equal(h.ctx.riverIsValidPalmClusterV09123([{ x: 0, y: 2 }, { x: 1, y: 1 }, { x: 2, y: 0 }]), false, '3 anti-diagonal in a line must be rejected');
+    assert.equal(h.ctx.riverIsValidPalmClusterV09123([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }]), true, 'L-shaped 3-cluster must be accepted');
+    assert.equal(h.ctx.riverIsValidPalmClusterV09123([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }, { x: 3, y: 0 }, { x: 1, y: 1 }]), false, '5-cluster with 4 in a line must be rejected');
+    assert.equal(h.ctx.riverIsValidPalmClusterV09123([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }, { x: 1, y: 1 }, { x: 2, y: 1 }]), true, '5-cluster with max 3 in a line must be accepted');
+
     const edgeTiles = [];
     for (let x = 0; x < 30; x++) for (let y = 0; y < 5; y++) edgeTiles.push({ x, y, slope: 0 }); // 150 edge tiles
     const palms = [
@@ -156,49 +178,73 @@ function buildSandbox(smallSceneryObjects, W = 50, H = 40) {
         { index: 8, identifier: 'zeemaji.scenery_small.tpm_remap', fullTile: false, requiresFlat: false }
     ];
 
+    let saw3 = 0, saw5 = 0;
     for (const [density, expectedRatio, expectedTarget] of [
         ['low', 15, 10],
         ['medium', 10, 15],
         ['high', 5, 30]
     ]) {
-        const plan = JSON.parse(JSON.stringify(
-            h.ctx.riverPlanTropicalPalmsV09123(edgeTiles, palms, density, makeDeterministicRng(42 + expectedTarget))
-        ));
-        assert.equal(plan.tilesPerTree, expectedRatio);
-        assert.equal(plan.targetCount, expectedTarget);
-        assert.equal(plan.placements.length, expectedTarget, `Density ${density} should place ${expectedTarget} trees on 150 tiles`);
-        // Every cluster size must be strictly 1, 3, or 5
-        for (const sz of plan.clusters) {
-            assert([1, 3, 5].includes(sz), `Cluster size must be 1, 3, or 5; got ${sz}`);
-        }
-        // Verify each multi-tree cluster is a connected group of adjacent tiles
-        let offset = 0;
-        for (const sz of plan.clusters) {
-            const slice = plan.placements.slice(offset, offset + sz);
-            offset += sz;
-            if (sz > 1) {
-                const visited = new Set([0]);
-                const queue = [0];
-                while (queue.length) {
-                    const cur = slice[queue.shift()];
-                    for (let j = 0; j < slice.length; j++) {
-                        if (visited.has(j)) continue;
-                        if (Math.max(Math.abs(cur.x - slice[j].x), Math.abs(cur.y - slice[j].y)) <= 1) {
-                            visited.add(j);
-                            queue.push(j);
+        for (let seedOffset = 0; seedOffset < 10; seedOffset++) {
+            const plan = JSON.parse(JSON.stringify(
+                h.ctx.riverPlanTropicalPalmsV09123(edgeTiles, palms, density, makeDeterministicRng(42 + expectedTarget + seedOffset * 97))
+            ));
+            assert.equal(plan.tilesPerTree, expectedRatio);
+            assert.equal(plan.targetCount, expectedTarget);
+            assert.equal(plan.placements.length, expectedTarget, `Density ${density} should place ${expectedTarget} trees on 150 tiles`);
+            // Every cluster size must be strictly 1, 3, or 5, connected, and obey anti-line limits
+            let offset = 0;
+            for (const sz of plan.clusters) {
+                assert([1, 3, 5].includes(sz), `Cluster size must be 1, 3, or 5; got ${sz}`);
+                const slice = plan.placements.slice(offset, offset + sz);
+                offset += sz;
+                if (sz === 3) {
+                    saw3++;
+                    assert(maxCollinearCount(slice) <= 2,
+                        `3-tree cluster cannot be 3 in a line; got ${JSON.stringify(slice.map(p => [p.x, p.y]))}`);
+                } else if (sz === 5) {
+                    saw5++;
+                    assert(maxCollinearCount(slice) <= 3,
+                        `5-tree cluster cannot have >3 in a line; got ${JSON.stringify(slice.map(p => [p.x, p.y]))}`);
+                }
+                if (sz > 1) {
+                    const visited = new Set([0]);
+                    const queue = [0];
+                    while (queue.length) {
+                        const cur = slice[queue.shift()];
+                        for (let j = 0; j < slice.length; j++) {
+                            if (visited.has(j)) continue;
+                            if (Math.max(Math.abs(cur.x - slice[j].x), Math.abs(cur.y - slice[j].y)) <= 1) {
+                                visited.add(j);
+                                queue.push(j);
+                            }
                         }
                     }
+                    assert.equal(visited.size, sz, `Cluster of ${sz} must consist of adjacent tiles`);
                 }
-                assert.equal(visited.size, sz, `Cluster of ${sz} must consist of adjacent tiles`);
+            }
+            // Verify natural colours (never black=0) and valid direction/quadrant
+            for (const p of plan.placements) {
+                assert([0, 1, 2, 3].includes(p.direction), 'Direction must be 0..3');
+                assert([13, 15, 16].includes(p.primaryColour), 'Leaf colour must be natural green');
+                assert([23, 24].includes(p.secondaryColour), 'Trunk colour must be natural brown');
+                if (p.objectIndex === 6) assert.equal(p.quadrant, 0, 'Full-tile palm must use quadrant 0');
+                else assert([0, 1, 2, 3].includes(p.quadrant), 'Quarter-tile palm must use quadrant 0..3');
             }
         }
-        // Verify natural colours (never black=0) and valid direction/quadrant
-        for (const p of plan.placements) {
-            assert([0, 1, 2, 3].includes(p.direction), 'Direction must be 0..3');
-            assert([13, 15, 16].includes(p.primaryColour), 'Leaf colour must be natural green');
-            assert([23, 24].includes(p.secondaryColour), 'Trunk colour must be natural brown');
-            if (p.objectIndex === 6) assert.equal(p.quadrant, 0, 'Full-tile palm must use quadrant 0');
-            else assert([0, 1, 2, 3].includes(p.quadrant), 'Quarter-tile palm must use quadrant 0..3');
+    }
+    assert(saw3 > 0 && saw5 > 0, `Expected non-linear 3-clusters (${saw3}) and 5-clusters (${saw5}) on a 2D Edge band`);
+
+    // Narrow 1-tile-wide straight strips (Edge=1): never form illegal 3-in-a-line or 5-in-a-line clusters
+    const straightHorizontal = [];
+    for (let x = 0; x < 30; x++) straightHorizontal.push({ x, y: 0, slope: 0 });
+    const straightDiag = [];
+    for (let i = 0; i < 30; i++) straightDiag.push({ x: i, y: i, slope: 0 });
+    for (const strip of [straightHorizontal, straightDiag]) {
+        const plan = JSON.parse(JSON.stringify(
+            h.ctx.riverPlanTropicalPalmsV09123(strip, palms, 'high', makeDeterministicRng(777))
+        ));
+        for (const sz of plan.clusters) {
+            assert.equal(sz, 1, `1-tile straight strip must fall back to single trees, never straight-line group of ${sz}`);
         }
     }
 }
@@ -257,4 +303,63 @@ function buildSandbox(smallSceneryObjects, W = 50, H = 40) {
     assert.equal(hZero.placedScenery.length, 0, 'Tropical Beach with Edge=0 must place 0 palm trees');
 }
 
-console.log('PASS: Tropical Beach palm detection, 1/3/5 clustering, Low/Medium/High density, rotation, and Edge-only safety verified');
+// 5. Post-waterfall ordering: when a river produces waterfall candidate(s), 0 palms are placed
+//    before Waterfall Wizard finishes, tiles reshaped/occupied during waterfall construction are skipped,
+//    and palms are placed ONLY after Waterfall Wizard completes (Done).
+{
+    const palms = [
+        { index: 6, identifier: 'fidwell.v2.scenery_small.th1', name: 'Canary Palm Tree', flags: FLAG_TREE | FLAG_FULL },
+        { index: 7, identifier: 'fidwell.v2.scenery_small.th2', name: 'Palm Tree', flags: FLAG_TREE | FLAG_FULL }
+    ];
+    const h = buildSandbox(palms, 60, 40);
+    // Two-level terrain with a clean step at x = 30 (upper Z=20 on left, lower Z=12 on right)
+    for (let y = 0; y < 40; y++) {
+        for (let x = 0; x < 60; x++) {
+            h.tiles[y][x].elements[0].baseHeight = x < 30 ? 20 : 12;
+        }
+    }
+    const pts = [];
+    for (let x = 8; x <= 50; x++) pts.push([x, 20]);
+    h.ctx.landscapingDensity = 'high';
+    h.ctx.loadRiverTestSelection({
+        format: 1, mapWidth: 60, mapHeight: 40,
+        points: pts, strokeStarts: [0],
+        riverWidth: 2, riverDepth: 2, waterLevel: 1, landscapingWidth: 3,
+        generateWater: true, selectedBankType: 'gentle_slope',
+        landscapingOptions: { lushVegetation: false, rockyShore: false, pathwaysWalls: false, sandyShore: true, cliffs: false },
+        waterfallSettings: []
+    }, 'Stepped Tropical Beach Waterfall River');
+    h.ctx.riverBuildWithFeedback();
+    h.flush();
+
+    // Waterfall wizard must have detected at least 1 candidate and paused BEFORE placing any palms
+    const candidateCount = h.ctx.riverWaterfallCandidates.length;
+    assert(candidateCount >= 1, `Stepped river must produce >=1 waterfall candidate; got ${candidateCount}`);
+    assert.equal(h.placedScenery.length, 0,
+        'ZERO palm trees may be placed before Waterfall Wizard finishes (prevents blocking waterfall construction)');
+
+    // Pick two recorded Edge tiles and simulate waterfall construction modifying them
+    const pendingKeys = Object.keys(h.ctx.riverPendingTropicalEdgeV09123);
+    assert(pendingKeys.length >= 20, `Expected pending Tropical Beach Edge tiles queued for post-waterfall placement; got ${pendingKeys.length}`);
+    const reshapedKey = pendingKeys[0];
+    const walledKey = pendingKeys[1];
+    const [rx, ry] = reshapedKey.split(',').map(Number);
+    const [wx, wy] = walledKey.split(',').map(Number);
+    h.tiles[ry][rx].elements[0].baseHeight -= 2; // waterfall dug/reshaped this tile
+    h.tiles[wy][wx].elements.push({ type: 'wall', object: 55 }); // waterfall placed a wall here
+    h.tiles[wy][wx].numElements = h.tiles[wy][wx].elements.length;
+
+    // Now finish Waterfall Wizard (Done) -> palms must be placed now, skipping reshaped & walled tiles
+    h.ctx.waterfallWizardFinish();
+    h.flush();
+
+    assert(h.placedScenery.length > 0, 'Palms must be placed once Waterfall Wizard finishes (Done)');
+    for (const sc of h.placedScenery) {
+        assert(!(sc.tx === rx && sc.ty === ry), 'Palm must skip Edge tile reshaped by waterfall construction');
+        assert(!(sc.tx === wx && sc.ty === wy), 'Palm must skip Edge tile occupied by waterfall wall/scenery');
+    }
+    assert(h.logs.some(l => l.indexOf('TROPICAL BEACH PALMS post-waterfall:') >= 0),
+        'Diagnostic log must record post-waterfall Tropical Beach palm placement');
+}
+
+console.log('PASS: Tropical Beach palm detection, non-linear 1/3/5 clustering, density, post-waterfall ordering, and Edge safety verified');

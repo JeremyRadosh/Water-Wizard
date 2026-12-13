@@ -5136,6 +5136,8 @@ function waterfallPreviewOpen(){
         }
         // Done is a silent return to the main Water Wizard page, not an
         // extra work-progress or confirmation dialog.
+        if(typeof riverFlushTropicalPalmsV09123==='function')
+            riverFlushTropicalPalmsV09123('post-waterfall');
         riverWorkClose();
         statusText='';
         refreshWindow();
@@ -10394,8 +10396,6 @@ function riverBuildFromWorkflow(precomputedBumps){
                     // Existing wet lake and river surfaces are excluded.
                     riverLogJoinedSandV09101(
                         riverPaintNewJoinTilesV09101(wjPlan.changes,wjPlan.waters),'water join');
-                    if(typeof riverFlushTropicalPalmsV09123==='function')
-                        riverFlushTropicalPalmsV09123('water join');
                     var m=wjPlan.stats;
                     addDiagnostic('WATER JOIN v0.9012: '+r.terrain+' terrain tiles; '+
                         r.water+' new water tiles; 0 edits outside selection; '+
@@ -10419,6 +10419,8 @@ function riverBuildFromWorkflow(precomputedBumps){
                             ' waterfall candidate(s) prepared.';
                         refreshWindow();
                         if(riverWaterfallCandidates.length)waterfallPreviewOpen();
+                        else if(typeof riverFlushTropicalPalmsV09123==='function')
+                            riverFlushTropicalPalmsV09123('water join');
                     }catch(wjFallError){
                         statusText='River water join complete; waterfall preview needs review: '+String(wjFallError);
                         addDiagnostic(statusText,true);refreshWindow();
@@ -10598,8 +10600,6 @@ function riverBuildFromWorkflow(precomputedBumps){
             riverPaintedBedExclusions=null;riverEnclosedBumpBedSupplement=[];
             if(!tr.success){statusText='Terrace join stopped: '+tr.error;addDiagnostic(statusText,true);refreshWindow();riverWorkClose();return;}
             riverLogJoinedSandV09101(riverPaintNewJoinTilesV09101(tj.edits,[]),'terrace join');
-            if(typeof riverFlushTropicalPalmsV09123==='function')
-                riverFlushTropicalPalmsV09123('terrace join');
             log('TERRACE JOIN v0.9032 APPLY: '+tj.stats.zones+' elevation terraces; '+tj.stats.bed+' painted bed tiles; '+tr.terrain+' terrain, '+tr.water+' new water tiles; '+tj.stats.fullEdges+' independently audited non-cliff edges, physical discrepancy '+tj.stats.fullNonCliffBefore+' -> '+tj.stats.fullNonCliffAfter+'; '+tj.stats.originalCliffs+' original cliff edges protected. 0 terrain GameActions; 0 edits outside highlight.');
             try{
                 riverWorkUpdate('Calculating waterfalls','Tracing actual wet cliff edges');
@@ -10608,7 +10608,10 @@ function riverBuildFromWorkflow(precomputedBumps){
                 if(riverWaterfallCandidates.length)showRiverWaterfallCandidateHighlight();
                 invalidateRiverAnalysis();
                 statusText='River terrace join complete; '+riverWaterfallCandidates.length+' waterfall candidate(s) prepared.';
-                refreshWindow();if(riverWaterfallCandidates.length)waterfallPreviewOpen();
+                refreshWindow();
+                if(riverWaterfallCandidates.length)waterfallPreviewOpen();
+                else if(typeof riverFlushTropicalPalmsV09123==='function')
+                    riverFlushTropicalPalmsV09123('terrace join');
             }catch(terraceWfError){statusText='River terrace join completed; waterfall preview needs review: '+String(terraceWfError);addDiagnostic(statusText,true);refreshWindow();}
             riverWorkClose();
         },30);
@@ -10671,11 +10674,6 @@ function riverBuildFromWorkflow(precomputedBumps){
             phaseV09000("Calculating waterfalls","Detecting upper and lower waterway connections",function(){
                 detectRiverWaterfallCandidates(plan.sections.concat(lakeSectionsForBuild));
             });
-            if(typeof riverFlushTropicalPalmsV09123==='function'){
-                phaseV09000("Landscaping","Placing Tropical Beach palm trees",function(){
-                    riverFlushTropicalPalmsV09123('river');
-                });
-            }
             phaseV09000("Calculating waterfalls","Ordering candidates and restoring drop/pool settings",function(){
                 waterfallWizardOrder();
                 dismissCompletedRiverPreview();
@@ -12575,11 +12573,18 @@ function riverResetPendingTropicalEdgeV09123() {
     riverPendingTropicalStructuralV09123 = {};
 }
 function riverRecordTropicalEdgeV09123(edgeTiles, structuralTiles) {
-    var i, p;
+    var i, p, sf;
     for (i = 0; i < (edgeTiles || []).length; i++) {
         p = edgeTiles[i];
-        if (p && Number.isInteger(p.x) && Number.isInteger(p.y))
-            riverPendingTropicalEdgeV09123[p.x + ',' + p.y] = { x: p.x, y: p.y };
+        if (p && Number.isInteger(p.x) && Number.isInteger(p.y)) {
+            sf = typeof getSurface === 'function' ? getSurface(p.x, p.y) : null;
+            riverPendingTropicalEdgeV09123[p.x + ',' + p.y] = {
+                x: p.x,
+                y: p.y,
+                origBase: sf ? sf.baseHeight : null,
+                origSlope: sf ? sf.slope : null
+            };
+        }
     }
     for (i = 0; i < (structuralTiles || []).length; i++) {
         p = structuralTiles[i];
@@ -12636,6 +12641,29 @@ function riverShuffleArrayV09123(arr, rng) {
     }
     return arr;
 }
+function riverMaxCollinearCountV09123(group) {
+    if (!group || group.length <= 1) return group ? group.length : 0;
+    var xs = {}, ys = {}, d1 = {}, d2 = {}, best = 1;
+    for (var i = 0; i < group.length; i++) {
+        var x = group[i].x, y = group[i].y;
+        xs[x] = (xs[x] || 0) + 1;
+        ys[y] = (ys[y] || 0) + 1;
+        d1[x - y] = (d1[x - y] || 0) + 1;
+        d2[x + y] = (d2[x + y] || 0) + 1;
+        if (xs[x] > best) best = xs[x];
+        if (ys[y] > best) best = ys[y];
+        if (d1[x - y] > best) best = d1[x - y];
+        if (d2[x + y] > best) best = d2[x + y];
+    }
+    return best;
+}
+function riverIsValidPalmClusterV09123(group) {
+    if (!group) return false;
+    if (group.length === 1) return true;
+    if (group.length === 3) return riverMaxCollinearCountV09123(group) <= 2;
+    if (group.length === 5) return riverMaxCollinearCountV09123(group) <= 3;
+    return false;
+}
 function riverPlanTropicalPalmsV09123(edgeTiles, palms, density, rngFn) {
     var rng = typeof rngFn === 'function' ? rngFn : Math.random;
     var tilesPerTree = LANDSCAPING_DENSITY_TILES_PER_TREE[density] || 10;
@@ -12665,11 +12693,30 @@ function riverPlanTropicalPalmsV09123(edgeTiles, palms, density, rngFn) {
         }
         return false;
     }
+    function areAdjacent(a, b) {
+        return Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) <= 1;
+    }
+    function pickValidSubset3(group) {
+        if (group.length < 3) return null;
+        if (riverIsValidPalmClusterV09123(group.slice(0, 3))) return group.slice(0, 3);
+        for (var a = 0; a < group.length; a++) {
+            for (var b = a + 1; b < group.length; b++) {
+                for (var c = b + 1; c < group.length; c++) {
+                    var sub = [group[a], group[b], group[c]];
+                    if (!riverIsValidPalmClusterV09123(sub)) continue;
+                    var adjAB = areAdjacent(sub[0], sub[1]), adjAC = areAdjacent(sub[0], sub[2]), adjBC = areAdjacent(sub[1], sub[2]);
+                    if ((adjAB && (adjAC || adjBC)) || (adjAC && adjBC)) return sub;
+                }
+            }
+        }
+        return null;
+    }
     function growCluster(seed, desiredSize, respectSpacing) {
         var group = [seed], inGroup = {};
         inGroup[seed.x + ',' + seed.y] = true;
+        var maxLine = desiredSize === 3 ? 2 : 3;
         while (group.length < desiredSize) {
-            var cardCands = [], diagCands = [], seenC = {};
+            var prefCard = [], prefDiag = [], okCard = [], okDiag = [], seenC = {};
             for (var g = 0; g < group.length; g++) {
                 var cur = group[g];
                 for (var d = 0; d < dirs8.length; d++) {
@@ -12677,18 +12724,32 @@ function riverPlanTropicalPalmsV09123(edgeTiles, palms, density, rngFn) {
                     if (inGroup[nk] || used[nk] || seenC[nk] || !eligibleMap[nk]) continue;
                     if (respectSpacing && touchesUsed(nx, ny)) continue;
                     seenC[nk] = true;
-                    if (d < dirs4.length) cardCands.push(eligibleMap[nk]);
-                    else diagCands.push(eligibleMap[nk]);
+                    var cand = eligibleMap[nk];
+                    var lineAfter = riverMaxCollinearCountV09123(group.concat([cand]));
+                    if (lineAfter > maxLine) continue;
+                    var isCard = d < dirs4.length;
+                    // When picking the 3rd tile for a 5-cluster, prefer bending immediately so
+                    // even a fallback to 3 is already non-linear.
+                    var preferred = (group.length === 2 && lineAfter <= 2);
+                    if (preferred) {
+                        if (isCard) prefCard.push(cand); else prefDiag.push(cand);
+                    } else {
+                        if (isCard) okCard.push(cand); else okDiag.push(cand);
+                    }
                 }
             }
-            var pool = cardCands.length ? cardCands : diagCands;
+            var pool = prefCard.length ? prefCard
+                : (okCard.length ? okCard
+                : (prefDiag.length ? prefDiag : okDiag));
             if (!pool.length) break;
             var pick = pool[Math.floor(rng() * pool.length)];
             group.push(pick);
             inGroup[pick.x + ',' + pick.y] = true;
         }
-        var finalSize = group.length >= 5 ? 5 : (group.length >= 3 ? 3 : 1);
-        return group.slice(0, finalSize);
+        if (group.length === 5 && riverIsValidPalmClusterV09123(group)) return group;
+        var sub3 = pickValidSubset3(group);
+        if (sub3) return sub3;
+        return [seed];
     }
     for (var pass = 0; pass < 2 && placements.length < targetCount; pass++) {
         var respectSpacing = (pass === 0);
@@ -12751,6 +12812,9 @@ function riverFlushTropicalPalmsV09123(label) {
         var p = pendingMap[k];
         var sf = getSurface(p.x, p.y);
         if (!sf || sf.waterHeight > 0 || (sf.slope & 16) !== 0 || !riverIsOwnedSurface(sf)) continue;
+        // Skip any Edge tile whose terrain was reshaped after river painting (e.g., by waterfall construction).
+        if (p.origBase !== null && p.origBase !== undefined &&
+            (sf.baseHeight !== p.origBase || sf.slope !== p.origSlope)) continue;
         var tile = map.getTile(p.x, p.y);
         if (!tile || !tile.elements || tile.elements.length !== 1 || tile.elements[0].type !== 'surface') continue;
         eligible.push({ x: p.x, y: p.y, slope: sf.slope });
