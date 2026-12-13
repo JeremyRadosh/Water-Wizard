@@ -726,4 +726,180 @@ function buildSandbox(W, H, initCell, edgeObjects) {
         assert(hLong.logs.some(l => l.includes('RIVERWALK FENCES')), 'Must log RIVERWALK FENCES completion');
     }
 
-console.log('PASS: Riverwalk Step 1 + selectable Wall/Path/Fence styles, Edge footpaths & canal fences, O(1) long-river action queue, path straightening, auto-select Pathways & Walls, and stepped/L-turn waterfalls verified');
+    // 13. Dead-end sloped footpath pruning on stepped/offset hillsides (v0.9133):
+    //     Sloped ramps survive ONLY when anchored to a flat walkway (planned or existing) at BOTH ends;
+    //     dangling hillside stubs and their stray perpendicular fences are pruned cleanly.
+    {
+        // 13a. Offset stepped waterfall (upper canal shifted +2 in Y relative to waterfall/lower canal, Edge=2):
+        //      Upper plateau x<=24 (b=20), 4-tile hillside x=25..28 (s=12, b=18,16,14,12), lower plateau x>=29 (b=12).
+        const W = 50, H = 45;
+        const hOff = buildSandbox(W, H, (x, y) => {
+            const isUpperWater = (x >= 10 && x <= 24 && y >= 22 && y <= 25);
+            const isFallWater = (x >= 25 && x <= 28 && y >= 20 && y <= 23);
+            const isLowerWater = (x >= 29 && x <= 40 && y >= 20 && y <= 23);
+            if (isUpperWater) return { b: 14, s: 0, w: 144 };
+            if (isFallWater) return { b: 10, s: 0, w: 112 };
+            if (isLowerWater) return { b: 6, s: 0, w: 80 };
+            if (x <= 24) return { b: 20, s: 0 };
+            if (x === 25) return { b: 18, s: 12 };
+            if (x === 26) return { b: 16, s: 12 };
+            if (x === 27) return { b: 14, s: 12 };
+            if (x === 28) return { b: 12, s: 12 };
+            return { b: 12, s: 0 };
+        });
+        hOff.ctx.landscapingWidth = 2;
+        const coreTiles = [];
+        for (let x = 10; x <= 24; x++) for (let y = 22; y <= 25; y++) coreTiles.push({ x, y });
+        for (let x = 25; x <= 28; x++) for (let y = 20; y <= 23; y++) coreTiles.push({ x, y });
+        for (let x = 29; x <= 40; x++) for (let y = 20; y <= 23; y++) coreTiles.push({ x, y });
+
+        const plan = JSON.parse(JSON.stringify(hOff.ctx.riverPlanRiverwalkPathwaysV09127(coreTiles, [])));
+        const placedMap = new Map(plan.placements.map(p => [`${p.x},${p.y}`, p]));
+
+        assert(plan.prunedDeadEndSlope > 0, 'Must prune dead-end sloped stubs on offset stepped waterfall');
+        // Upper and lower flat promenades stay intact
+        assert(placedMap.has('15,26') && placedMap.get('15,26').slopeType === 0, 'Upper flat promenade must remain');
+        assert(placedMap.has('35,24') && placedMap.get('35,24').slopeType === 0, 'Lower flat promenade must remain');
+        // Foreground dead-end ramps spilling from upper canal into mid-slope grass (y=26,27) must be pruned
+        for (const y of [26, 27]) {
+            for (const x of [25, 26, 27, 28]) {
+                assert(!placedMap.has(`${x},${y}`), `Upper-spilled dead-end slope ${x},${y} must be pruned`);
+            }
+        }
+        // Foreground dead-end ramps climbing from lower canal head-on into upper canal water (y=24,25) must be pruned
+        for (const y of [24, 25]) {
+            for (const x of [25, 26, 27, 28]) {
+                assert(!placedMap.has(`${x},${y}`), `Water-blocked dead-end slope ${x},${y} must be pruned`);
+            }
+        }
+        // Far-side ramps (y=18,19) are anchored at BOTH ends (flat x=24 connected to upper promenade, flat x=29 lower promenade) -> SURVIVE
+        for (const y of [18, 19]) {
+            for (const x of [25, 26, 27, 28]) {
+                assert(placedMap.has(`${x},${y}`) && placedMap.get(`${x},${y}`).slopeType === 1,
+                    `Complete anchored far-side ramp ${x},${y} must survive`);
+            }
+        }
+        // If an upper-corner anchor tile (24,18) is occupied (no flat top connection), the entire sloped lane (25..28,18) must be pruned
+        const hBlockedTop = buildSandbox(W, H, (x, y) => {
+            const isUpperWater = (x >= 10 && x <= 24 && y >= 22 && y <= 25);
+            const isFallWater = (x >= 25 && x <= 28 && y >= 20 && y <= 23);
+            const isLowerWater = (x >= 29 && x <= 40 && y >= 20 && y <= 23);
+            if (isUpperWater) return { b: 14, s: 0, w: 144 };
+            if (isFallWater) return { b: 10, s: 0, w: 112 };
+            if (isLowerWater) return { b: 6, s: 0, w: 80 };
+            if (x === 24 && y === 18) return { b: 20, s: 0, occupied: true };
+            if (x <= 24) return { b: 20, s: 0 };
+            if (x === 25) return { b: 18, s: 12 };
+            if (x === 26) return { b: 16, s: 12 };
+            if (x === 27) return { b: 14, s: 12 };
+            if (x === 28) return { b: 12, s: 12 };
+            return { b: 12, s: 0 };
+        });
+        hBlockedTop.ctx.landscapingWidth = 2;
+        const planBlockedTop = JSON.parse(JSON.stringify(hBlockedTop.ctx.riverPlanRiverwalkPathwaysV09127(coreTiles, [])));
+        const blockedMap = new Map(planBlockedTop.placements.map(p => [`${p.x},${p.y}`, p]));
+        for (const x of [25, 26, 27, 28]) {
+            assert(!blockedMap.has(`${x},18`), `Unanchored far-side slope ${x},18 (missing flat top) must be pruned`);
+            assert(blockedMap.has(`${x},19`), `Anchored far-side slope ${x},19 must still survive`);
+        }
+        // Fence jobs built from surviving placements must have ZERO fences on any pruned tile
+        // and ZERO fences blocking uphill/downhill travel of any surviving sloped tile.
+        const fenceJobs = JSON.parse(JSON.stringify(hOff.ctx.riverPlanRiverwalkFencesV09129(plan.placements, plan.waterCoreSet)));
+        for (const fj of fenceJobs) {
+            const p = placedMap.get(`${fj.x},${fj.y}`);
+            assert(p, `Fence at ${fj.x},${fj.y} must sit on a surviving pathway tile`);
+            if (p.slopeType === 1) {
+                assert(fj.edge !== p.slopeDirection && fj.edge !== ((p.slopeDirection + 2) & 3),
+                    `Surviving sloped tile ${fj.x},${fj.y} must never get a perpendicular blocking fence on edge ${fj.edge}`);
+            }
+        }
+
+        // 13b. 1-tile offset waterfall (upper canal y=21..24, waterfall/lower y=20..23, Edge=2):
+        //      Complete ramp on y=25 (upper flat 24,25 -> sloped 25..28,25 -> lower flat 29,25) MUST SURVIVE,
+        //      while water-blocked ramp on y=24 (hits upper water 24,24) and upper-spilled stub y=26 MUST BE PRUNED.
+        const hShift1 = buildSandbox(W, H, (x, y) => {
+            const isUpperWater = (x >= 10 && x <= 24 && y >= 21 && y <= 24);
+            const isFallWater = (x >= 25 && x <= 28 && y >= 20 && y <= 23);
+            const isLowerWater = (x >= 29 && x <= 40 && y >= 20 && y <= 23);
+            if (isUpperWater) return { b: 14, s: 0, w: 144 };
+            if (isFallWater) return { b: 10, s: 0, w: 112 };
+            if (isLowerWater) return { b: 6, s: 0, w: 80 };
+            if (x <= 24) return { b: 20, s: 0 };
+            if (x === 25) return { b: 18, s: 12 };
+            if (x === 26) return { b: 16, s: 12 };
+            if (x === 27) return { b: 14, s: 12 };
+            if (x === 28) return { b: 12, s: 12 };
+            return { b: 12, s: 0 };
+        });
+        hShift1.ctx.landscapingWidth = 2;
+        const core1 = [];
+        for (let x = 10; x <= 24; x++) for (let y = 21; y <= 24; y++) core1.push({ x, y });
+        for (let x = 25; x <= 28; x++) for (let y = 20; y <= 23; y++) core1.push({ x, y });
+        for (let x = 29; x <= 40; x++) for (let y = 20; y <= 23; y++) core1.push({ x, y });
+
+        const plan1 = JSON.parse(JSON.stringify(hShift1.ctx.riverPlanRiverwalkPathwaysV09127(core1, [])));
+        const map1 = new Map(plan1.placements.map(p => [`${p.x},${p.y}`, p]));
+        for (const x of [25, 26, 27, 28]) {
+            assert(map1.has(`${x},25`) && map1.get(`${x},25`).slopeType === 1,
+                `Complete foreground ramp tile ${x},25 must survive`);
+            assert(map1.has(`${x},19`) && map1.get(`${x},19`).slopeType === 1,
+                `Complete far-side ramp tile ${x},19 must survive`);
+            assert(!map1.has(`${x},24`), `Water-blocked ramp tile ${x},24 must be pruned`);
+            assert(!map1.has(`${x},26`), `Grass dead-end stub ${x},26 must be pruned`);
+        }
+
+        // 13c. Direct unit checks across ALL 4 OpenRCT2 slope directions, cliff height mismatches,
+        //      and anchoring against an already-existing park footpath on the map.
+        const hUnit = buildSandbox(20, 20, () => ({ b: 10 }));
+        const dirs = [
+            { dir: 0, dx: -1, dy: 0 }, // mask 12
+            { dir: 1, dx: 0, dy: 1 },  // mask 9
+            { dir: 2, dx: 1, dy: 0 },  // mask 3
+            { dir: 3, dx: 0, dy: -1 }  // mask 6
+        ];
+        for (const d of dirs) {
+            const cx = 10, cy = 10;
+            // Complete 2-tile ramp: flat(top) -> slope(z+16) -> slope(z) -> flat(bottom)
+            const full = [
+                { x: cx + 2 * d.dx, y: cy + 2 * d.dy, z: 128, slopeType: 0, slopeDirection: 0 },
+                { x: cx + d.dx, y: cy + d.dy, z: 112, slopeType: 1, slopeDirection: d.dir },
+                { x: cx, y: cy, z: 96, slopeType: 1, slopeDirection: d.dir },
+                { x: cx - d.dx, y: cy - d.dy, z: 96, slopeType: 0, slopeDirection: 0 }
+            ];
+            const resFull = JSON.parse(JSON.stringify(hUnit.ctx.riverPruneDeadEndSlopedPathsV09133(full)));
+            assert.equal(resFull.pruned, 0, `dir=${d.dir}: complete ramp must prune 0 tiles`);
+            assert.equal(resFull.placements.length, 4, `dir=${d.dir}: complete ramp must keep all 4 tiles`);
+
+            // Missing top flat -> both sloped tiles pruned, bottom flat kept
+            const noTop = full.slice(1);
+            const resNoTop = JSON.parse(JSON.stringify(hUnit.ctx.riverPruneDeadEndSlopedPathsV09133(noTop)));
+            assert.equal(resNoTop.pruned, 2, `dir=${d.dir}: ramp missing top flat must prune both sloped tiles`);
+            assert.equal(resNoTop.placements.length, 1, `dir=${d.dir}: bottom flat tile must remain`);
+
+            // Missing bottom flat -> both sloped tiles pruned, top flat kept
+            const noBot = full.slice(0, 3);
+            const resNoBot = JSON.parse(JSON.stringify(hUnit.ctx.riverPruneDeadEndSlopedPathsV09133(noBot)));
+            assert.equal(resNoBot.pruned, 2, `dir=${d.dir}: ramp missing bottom flat must prune both sloped tiles`);
+            assert.equal(resNoBot.placements.length, 1, `dir=${d.dir}: top flat tile must remain`);
+
+            // Cliff height mismatch at top (z=144 instead of 128) -> both sloped tiles pruned
+            const cliffTop = full.map((item, idx) => idx === 0 ? Object.assign({}, item, { z: 144 }) : item);
+            const resCliff = JSON.parse(JSON.stringify(hUnit.ctx.riverPruneDeadEndSlopedPathsV09133(cliffTop)));
+            assert.equal(resCliff.pruned, 2, `dir=${d.dir}: ramp ending at cliff height mismatch must be pruned`);
+        }
+
+        // Pre-existing flat footpath already on the map at top (8,10, z=128) anchors a dir=0 ramp cleanly
+        hUnit.ctx.context.executeAction('footpathplace', {
+            x: 8 * 32, y: 10 * 32, z: 128, direction: 0xFF, object: 0, railingsObject: 4, slopeType: 0, slopeDirection: 0
+        });
+        const anchoredExisting = [
+            { x: 9, y: 10, z: 112, slopeType: 1, slopeDirection: 0 },
+            { x: 10, y: 10, z: 96, slopeType: 1, slopeDirection: 0 },
+            { x: 11, y: 10, z: 96, slopeType: 0, slopeDirection: 0 }
+        ];
+        const resExisting = JSON.parse(JSON.stringify(hUnit.ctx.riverPruneDeadEndSlopedPathsV09133(anchoredExisting)));
+        assert.equal(resExisting.pruned, 0, 'Ramp anchored to an existing flat park footpath at top must survive');
+        assert.equal(resExisting.placements.length, 3);
+    }
+
+console.log('PASS: Riverwalk Step 1 + selectable Wall/Path/Fence styles, Edge footpaths & dead-end ramp pruning, canal fences, O(1) long-river action queue, path straightening, auto-select Pathways & Walls, and stepped/L-turn waterfalls verified');
