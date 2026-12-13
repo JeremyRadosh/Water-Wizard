@@ -200,7 +200,7 @@ function buildRiverWithHill(W, H, hillFn, opts) {
         if (diff > 0) lowMoved++;
         assert(diff <= 1, `Low must never shift a column by more than 1 tile (y=${y}, diff=${diff})`);
     }
-    assert(lowMoved >= 1 && lowMoved <= 2, `Low on 5-wide waterfall must stay restrained (1-2 moved tiles, got ${lowMoved})`);
+    assert(lowMoved >= 1 && lowMoved <= 3, `Low on 5-bed (9-wet) waterfall must place 1 cohesive 1-3 tile group (got ${lowMoved})`);
     assert(planLow.dropTiles.some(t => t.edges.includes(1) || t.edges.includes(3)),
         'Naturalized drop must include perpendicular 90-degree side-drop wall edges');
 
@@ -232,7 +232,32 @@ function buildRiverWithHill(W, H, hillFn, opts) {
         assert(diff <= 2, `High must never shift a column by more than 2 tiles (diff=${diff})`);
     }
     assert.equal(highMaxAbs, 2, 'High should use a 2-tile offset when hillside room allows');
-    assert(highMoved >= 1 && highMoved <= 2, `High on 5-wide waterfall must stay restrained (1-2 moved tiles, got ${highMoved})`);
+    assert(highMoved >= 1 && highMoved <= 3, `High on 5-bed (9-wet) waterfall must stay restrained (1-3 moved tiles in 1 cohesive group, got ${highMoved})`);
+
+    // Verify across multiple seeds (on unbuilt hOff switched to Low) that contiguous group sizes of 1, 2, and 3
+    // all occur naturally and that every shifted group has uniform depth across its contiguous tiles.
+    hOff.ctx.setWaterfallNaturalizeMode('low');
+    const seenGroupSizes = new Set();
+    for (let seed = 101; seed <= 140; seed++) {
+        hOff.ctx.waterfallWizardSelections[0].naturalizeSeed = seed;
+        const pSeed = JSON.parse(JSON.stringify(hOff.ctx.waterfallWizardPlan()));
+        const byY = new Map();
+        for (const t of pSeed.dropTiles) if (t.edges.includes(0)) byY.set(t.y, t.x - baseDropX);
+        let runLen = 0, runVal = 0;
+        for (let y = minY; y <= maxY; y++) {
+            const d = byY.get(y) || 0;
+            if (d !== 0) {
+                if (runLen === 0) { runVal = d; runLen = 1; }
+                else { assert.equal(d, runVal, `Contiguous group must share uniform depth (seed=${seed})`); runLen++; }
+            } else if (runLen > 0) {
+                assert(runLen >= 1 && runLen <= 3, `Group size must be 1..3 (got ${runLen})`);
+                seenGroupSizes.add(runLen);
+                runLen = 0; runVal = 0;
+            }
+        }
+    }
+    assert(seenGroupSizes.has(1) && seenGroupSizes.has(2) && seenGroupSizes.has(3),
+        `Wide waterfall must produce groups of 1, 2, and 3 across seeds (saw: ${[...seenGroupSizes].join(',')})`);
     hHigh.getWfWin().widgets.find(w => w.type === 'button' && w.text === 'Build').onClick();
     assert.equal(JSON.parse(JSON.stringify(hHigh.ctx.waterfallWizardSelections))[0].state, 'built', 'High naturalized waterfall must build cleanly');
 }
