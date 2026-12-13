@@ -150,7 +150,7 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     const win = h.ui.getWindow('river-waterfall-builder');
     assert(win, 'Main window must open');
     assert.equal(win.width, 340);
-    assert.equal(win.height, 346);
+    assert.equal(win.height, 366);
     assert.equal(win.tabs.length, 2);
     assert.equal(win.tabs[0].image, 'water');
     assert.deepEqual(JSON.parse(JSON.stringify(win.tabs[1].image)), { frameBase: 5367, frameCount: 8, frameDuration: 4 });
@@ -222,13 +222,16 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(autoBox.isChecked, true, 'Auto-save defaults ON');
     assert.equal(saveBtn.isDisabled, true, 'Save Now is disabled while Auto-save is ON');
 
-    // Style defaults to None -> Edge label & spinner must be disabled/grayed out
+    // Style defaults to None -> Edge & Density controls must be disabled/grayed out
     assert.equal(win.findWidget('landscapingTypeDropdown').selectedIndex, 0);
     assert.equal(win.findWidget('landscapingWidthLabel').isDisabled, true, 'Edge label disabled when Style is None');
     assert.equal(win.findWidget('landscapingWidthSpinner').isDisabled, true, 'Edge spinner disabled when Style is None');
+    assert.equal(win.findWidget('landscapingDensityLabel').isDisabled, true, 'Density label disabled when Style is None');
+    assert.equal(win.findWidget('landscapingDensityDropdown').isDisabled, true, 'Density dropdown disabled when Style is None');
+    assert.equal(win.findWidget('landscapingDensityDropdown').selectedIndex, 1, 'Density defaults to Medium');
     assert.equal(win.findWidget('landscapingTotalLabel').text, 'Edge: off');
 
-    // Increment width (4 -> 5), switch Style to Forest -> Edge enables & footprint includes Edge
+    // Increment width (4 -> 5), switch Style to Forest -> Edge & Density enable & footprint includes Edge
     win.findWidget('riverWidthSpinner').onIncrement();
     assert.equal(win.findWidget('riverWidthSpinner').text, '5');
     assert.equal(win.findWidget('totalWidthLabel').text, 'Footprint: 9 tiles wide');
@@ -237,7 +240,12 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     win.findWidget('landscapingTypeDropdown').onChange(1); // Forest
     assert.equal(win.findWidget('landscapingWidthLabel').isDisabled, false, 'Edge label enabled when Style is Forest');
     assert.equal(win.findWidget('landscapingWidthSpinner').isDisabled, false, 'Edge spinner enabled when Style is Forest');
+    assert.equal(win.findWidget('landscapingDensityLabel').isDisabled, false, 'Density label enabled when Style!=None & Edge>0');
+    assert.equal(win.findWidget('landscapingDensityDropdown').isDisabled, false, 'Density dropdown enabled when Style!=None & Edge>0');
     assert.equal(win.findWidget('landscapingTotalLabel').text, 'With edge: 15 tiles');
+
+    win.findWidget('landscapingDensityDropdown').onChange(2); // High
+    assert.equal(win.findWidget('landscapingDensityDropdown').selectedIndex, 2);
 
     win.findWidget('waterfallColourPicker').onChange(9);
     assert.equal(h.ctx.WATERFALL_WALL_PRIMARY_COLOUR, 9);
@@ -249,13 +257,16 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(savedAuto.waterfallColour, 9);
     assert.equal(savedAuto.autoSaveSettings, true);
     assert.equal(savedAuto.landscapingOptions.lushVegetation, true);
+    assert.equal(savedAuto.landscapingDensity, 'high');
 
-    // Switching Style back to None disables Edge again without erasing stored Edge width
+    // Switching Style back to None disables Edge & Density again without erasing stored values
     win.findWidget('landscapingTypeDropdown').onChange(0); // None
     assert.equal(win.findWidget('landscapingWidthSpinner').isDisabled, true);
+    assert.equal(win.findWidget('landscapingDensityDropdown').isDisabled, true);
     assert.equal(win.findWidget('landscapingTotalLabel').text, 'Edge: off');
     win.findWidget('landscapingTypeDropdown').onChange(1); // Back to Forest for Edge=0 test below
     assert.equal(win.findWidget('landscapingWidthSpinner').isDisabled, false);
+    assert.equal(win.findWidget('landscapingDensityDropdown').isDisabled, false);
 
     // Turn Auto-save OFF -> Save Now becomes enabled, subsequent tweaks do NOT overwrite stored defaults
     autoBox.onChange(false);
@@ -270,6 +281,7 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     win.findWidget('landscapingWidthSpinner').onDecrement();
     win.findWidget('landscapingWidthSpinner').onDecrement();
     assert.equal(win.findWidget('landscapingWidthSpinner').text, '0');
+    assert.equal(win.findWidget('landscapingDensityDropdown').isDisabled, true, 'Density disables when Edge drops to 0');
     assert.equal(win.findWidget('landscapingTotalLabel').text, 'No edge halo');
     assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].riverWidth, 5,
         'Manual changes must NOT overwrite stored defaults when Auto-save is OFF');

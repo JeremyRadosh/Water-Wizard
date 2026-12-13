@@ -11,7 +11,7 @@ const cp = require("child_process");
 const { ESLint } = require("eslint");
 
 const globals = [
-  "context", "ui", "map", "park", "network", "scenario", "date", "cheats",
+  "context", "ui", "map", "park", "network", "scenario", "date", "cheats", "objectManager",
   "console", "global", "require", "module", "exports", "process",
   "setTimeout", "clearTimeout", "setInterval", "clearInterval",
   "TextEncoder", "TextDecoder"
