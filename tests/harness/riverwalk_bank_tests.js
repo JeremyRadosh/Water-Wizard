@@ -38,6 +38,7 @@ function buildSandbox(W, H, initCell, edgeObjects) {
     const wallsPlaced = [];
     const footpathsPlaced = [];
     let wfWin = null;
+    let actionDepth = 0, maxActionDepth = 0;
     const map = {
         size: { x: W, y: H },
         getTile(x, y) {
@@ -63,37 +64,50 @@ function buildSandbox(W, H, initCell, edgeObjects) {
             clearInterval() {},
             getRandom() { return 0.5; },
             sharedStorage: { get() { return undefined; }, set() {} },
-            queryAction(n, a, cb) { if (cb) cb({ error: 0 }); },
+            queryAction(n, a, cb) {
+                actionDepth++;
+                if (actionDepth > maxActionDepth) maxActionDepth = actionDepth;
+                if (actionDepth > 64) { actionDepth--; throw new RangeError('Maximum call stack size exceeded (simulated QuickJS limit)'); }
+                try { if (cb) cb({ error: 0 }); }
+                finally { actionDepth--; }
+            },
             executeAction(action, args, cb) {
-                if (action === 'landsetheight') {
-                    const tx = Math.floor(args.x / 32), ty = Math.floor(args.y / 32);
-                    const c = (tx >= 0 && ty >= 0 && tx < W && ty < H) ? cells[ty * W + tx] : null;
-                    if (c) { c.baseHeight = args.height; c.baseZ = args.height * 8; c.slope = args.style; }
-                } else if (action === 'watersetheight') {
-                    const tx = Math.floor(args.x / 32), ty = Math.floor(args.y / 32);
-                    const c = (tx >= 0 && ty >= 0 && tx < W && ty < H) ? cells[ty * W + tx] : null;
-                    if (c) { c.waterHeight = args.height * 8; }
-                } else if (action === 'wallplace') {
-                    wallsPlaced.push(args);
-                    const tx = Math.floor(args.x / 32), ty = Math.floor(args.y / 32);
-                    if (tx >= 0 && ty >= 0 && tx < W && ty < H) {
-                        tileExtras[ty * W + tx].push({ type: 'wall', baseHeight: Math.floor((args.z || 0) / 8) });
+                actionDepth++;
+                if (actionDepth > maxActionDepth) maxActionDepth = actionDepth;
+                if (actionDepth > 64) { actionDepth--; throw new RangeError('Maximum call stack size exceeded (simulated QuickJS limit)'); }
+                try {
+                    if (action === 'landsetheight') {
+                        const tx = Math.floor(args.x / 32), ty = Math.floor(args.y / 32);
+                        const c = (tx >= 0 && ty >= 0 && tx < W && ty < H) ? cells[ty * W + tx] : null;
+                        if (c) { c.baseHeight = args.height; c.baseZ = args.height * 8; c.slope = args.style; }
+                    } else if (action === 'watersetheight') {
+                        const tx = Math.floor(args.x / 32), ty = Math.floor(args.y / 32);
+                        const c = (tx >= 0 && ty >= 0 && tx < W && ty < H) ? cells[ty * W + tx] : null;
+                        if (c) { c.waterHeight = args.height * 8; }
+                    } else if (action === 'wallplace') {
+                        wallsPlaced.push(args);
+                        const tx = Math.floor(args.x / 32), ty = Math.floor(args.y / 32);
+                        if (tx >= 0 && ty >= 0 && tx < W && ty < H) {
+                            tileExtras[ty * W + tx].push({ type: 'wall', baseHeight: Math.floor((args.z || 0) / 8) });
+                        }
+                    } else if (action === 'footpathplace') {
+                        footpathsPlaced.push(args);
+                        const tx = Math.floor(args.x / 32), ty = Math.floor(args.y / 32);
+                        if (tx >= 0 && ty >= 0 && tx < W && ty < H) {
+                            tileExtras[ty * W + tx].push({
+                                type: 'footpath',
+                                baseHeight: Math.floor(args.z / 8),
+                                baseZ: args.z,
+                                surfaceObject: args.object,
+                                railingsObject: args.railingsObject,
+                                slopeDirection: args.slopeType === 1 ? args.slopeDirection : null
+                            });
+                        }
                     }
-                } else if (action === 'footpathplace') {
-                    footpathsPlaced.push(args);
-                    const tx = Math.floor(args.x / 32), ty = Math.floor(args.y / 32);
-                    if (tx >= 0 && ty >= 0 && tx < W && ty < H) {
-                        tileExtras[ty * W + tx].push({
-                            type: 'footpath',
-                            baseHeight: Math.floor(args.z / 8),
-                            baseZ: args.z,
-                            surfaceObject: args.object,
-                            railingsObject: args.railingsObject,
-                            slopeDirection: args.slopeType === 1 ? args.slopeDirection : null
-                        });
-                    }
+                    if (cb) cb({ error: 0 });
+                } finally {
+                    actionDepth--;
                 }
-                if (cb) cb({ error: 0 });
             }
         },
         ui: {
@@ -116,7 +130,11 @@ function buildSandbox(W, H, initCell, edgeObjects) {
                     { index: 3, identifier: 'rct1ll.terrain_edge.stone_grey', name: 'Stone (Grey)' },
                     { index: 4, identifier: 'official.terrain_edge.void', name: 'Void' }
                 ];
-                if (kind === 'wall') return [{ index: 0, identifier: 'rct2.scenery_wall.wallwf32' }];
+                if (kind === 'wall') return [
+                    { index: 0, identifier: 'rct2.scenery_wall.wallwf32', name: 'Waterfall', baseImageId: 60001 },
+                    { index: 9, identifier: 'rct2.scenery_wall.wallwdps', name: 'Wooden Post Fence', baseImageId: 60011 },
+                    { index: 10, identifier: 'rct2.scenery_wall.wsw', name: 'Railings', baseImageId: 60012 }
+                ];
                 if (kind === 'footpath_surface') return [
                     { index: 0, identifier: 'rct2.footpath_surface.tarmac', name: 'Tarmac', flags: 0, baseImageId: 3001 },
                     { index: 1, identifier: 'rct2.footpath_surface.queue_blue', name: 'Blue Queue', flags: 1, baseImageId: 3002 },
@@ -135,7 +153,7 @@ function buildSandbox(W, H, initCell, edgeObjects) {
     };
     const ctx = vm.createContext(sandbox);
     new vm.Script(source, { filename: pluginPath }).runInContext(ctx, { timeout: 25000 });
-    return { ctx, cells, logs, wallsPlaced, footpathsPlaced, getWfWin: () => wfWin };
+    return { ctx, cells, logs, wallsPlaced, footpathsPlaced, getWfWin: () => wfWin, getMaxActionDepth: () => maxActionDepth };
 }
 
 // 1. Auto-select Pathways and Walls + exact footprint width calculations + manual Style override
@@ -527,4 +545,136 @@ function buildSandbox(W, H, initCell, edgeObjects) {
         }
     }
 
-console.log('PASS: Riverwalk Step 1 + selectable Wall/Path styles, Edge footpath building, path straightening, auto-select Pathways & Walls, and stepped/L-turn waterfalls verified');
+    // 11. Canal-edge fence placement: ONLY along water-facing edges of placed pathways,
+    //     never when Fence=None, never on Ring 2 / outer corners / unowned / occupied tiles,
+    //     and works across both flat terraces and sloped waterfall flanks.
+    {
+        // 11a. Default Fence = None places 0 fences even when Edge=2 builds pathways
+        const hNone = buildSandbox(40, 30, () => ({ b: 14 }));
+        const pts = [];
+        for (let x = 10; x <= 20; x++) pts.push({ x, y: 15 });
+        hNone.ctx.riverPoints = pts;
+        hNone.ctx.riverStrokeStarts = [0];
+        hNone.ctx.riverWidth = 2;
+        hNone.ctx.riverDepth = 3;
+        hNone.ctx.waterLevel = 2;
+        hNone.ctx.landscapingWidth = 2;
+        hNone.ctx.generateWater = true;
+        hNone.ctx.selectBankType('riverwalk');
+        hNone.ctx.riverBuildWithFeedback();
+        assert(hNone.footpathsPlaced.length > 0, 'Edge=2 must place pathways');
+        assert.equal(hNone.wallsPlaced.length, 0, 'Default Fence=None must place 0 fences');
+
+        // 11b. Selected Fence (Wooden Post Fence, index 9) with Edge=2, 1 unowned + 1 occupied Ring-1 tile
+        const hFence = buildSandbox(40, 30, (x, y) => ({
+            b: 14,
+            unowned: (x === 14 && y === 14),
+            occupied: (x === 18 && y === 14)
+        }));
+        hFence.ctx.riverPoints = pts.slice();
+        hFence.ctx.riverStrokeStarts = [0];
+        hFence.ctx.riverWidth = 2;
+        hFence.ctx.riverDepth = 3;
+        hFence.ctx.waterLevel = 2;
+        hFence.ctx.landscapingWidth = 2;
+        hFence.ctx.generateWater = true;
+        hFence.ctx.selectBankType('riverwalk');
+        // Available fences: [0: None, 1: Wooden Post Fence (idx 9), 2: Railings (idx 10)]
+        hFence.ctx.setRiverwalkFenceByIndex(1);
+        hFence.ctx.riverBuildWithFeedback();
+
+        // Canal is x=10..21 (12 tiles) x y=15..16 (2 tiles).
+        // Cardinal water-bordering tiles = 12 (north) + 12 (south) + 2 (west) + 2 (east) = 28,
+        // minus 2 skipped Ring-1 tiles (14,14 unowned; 18,14 occupied) = 26 fence segments!
+        assert.equal(hFence.wallsPlaced.length, 26, 'Expected exact 26 canal-facing fence segments (28 minus 2 non-pathway tiles)');
+        const fenceKeys = new Set();
+        for (const w of hFence.wallsPlaced) {
+            const tx = w.x / 32, ty = w.y / 32;
+            fenceKeys.add(`${tx},${ty}:${w.edge}`);
+            assert.equal(w.z, 0, 'Fence wallplace must use z=0 for automatic terrain height & slope matching');
+            assert.equal(w.object, 9, 'Fence must use user-selected Wooden Post Fence index 9');
+            // Ring-2 tiles must NEVER receive fences
+            assert(tx >= 9 && tx <= 22 && ty >= 14 && ty <= 17, `Ring-2 tile ${tx},${ty} must not get a canal fence`);
+            // Outer diagonal corners must NEVER receive fences
+            assert(!((tx === 9 || tx === 22) && (ty === 14 || ty === 17)), `Outer diagonal corner ${tx},${ty} must not get a fence`);
+        }
+        assert(fenceKeys.has('15,14:1'), 'North walkway 15,14 must place fence on edge 1 (facing south into canal)');
+        assert(fenceKeys.has('15,17:3'), 'South walkway 15,17 must place fence on edge 3 (facing north into canal)');
+        assert(fenceKeys.has('9,15:2'), 'West walkway 9,15 must place fence on edge 2 (facing east into canal)');
+        assert(fenceKeys.has('22,15:0'), 'East walkway 22,15 must place fence on edge 0 (facing west into canal)');
+        assert(!fenceKeys.has('14,14:1'), 'Must not place fence where unowned tile had no pathway');
+        assert(!fenceKeys.has('18,14:1'), 'Must not place fence where occupied tile had no pathway');
+
+        // 11c. Future side-selection compatibility: passing only North-side pathway tiles places fences ONLY on North side
+        const northOnly = [{ x: 10, y: 14 }, { x: 11, y: 14 }, { x: 12, y: 14 }];
+        const partialJobs = JSON.parse(JSON.stringify(hFence.ctx.riverPlanRiverwalkFencesV09129(northOnly, {})));
+        assert.deepEqual(partialJobs, [
+            { x: 10, y: 14, edge: 1 },
+            { x: 11, y: 14, edge: 1 },
+            { x: 12, y: 14, edge: 1 }
+        ], 'Fence planner must place fences ONLY on provided pathway tiles');
+
+        // 11d. Stepped Riverwalk with waterfall: fences wait until after Waterfall Wizard Done,
+        //      and place cleanly on both flat terraces and sloped hillside waterfall flanks.
+        const hStep = buildSandbox(60, 40, (x) => {
+            if (x <= 24) return { b: 20, s: 0 };
+            if (x === 25) return { b: 18, s: 12 };
+            if (x === 26) return { b: 16, s: 12 };
+            if (x === 27) return { b: 14, s: 12 };
+            return { b: 14, s: 0 };
+        });
+        const stepPts = [];
+        for (let x = 10; x <= 45; x++) stepPts.push({ x, y: 20 });
+        hStep.ctx.riverPoints = stepPts;
+        hStep.ctx.riverStrokeStarts = [0];
+        hStep.ctx.riverWidth = 2;
+        hStep.ctx.riverDepth = 3;
+        hStep.ctx.waterLevel = 2;
+        hStep.ctx.landscapingWidth = 1;
+        hStep.ctx.generateWater = true;
+        hStep.ctx.selectBankType('riverwalk');
+        hStep.ctx.setRiverwalkFenceByIndex(2); // Railings (index 10)
+        hStep.ctx.riverBuildWithFeedback();
+
+        assert.equal(hStep.wallsPlaced.filter(w => w.object === 10).length, 0, 'Must defer fences until after Waterfall Wizard finishes');
+        hStep.getWfWin().widgets.find(w => w.type === 'button' && w.text === 'Build').onClick();
+        assert.equal(hStep.wallsPlaced.filter(w => w.object === 10).length, 0, 'Must wait for Waterfall Wizard Done before fences');
+
+        hStep.ctx.waterfallWizardFinish();
+        const stepFences = new Set(hStep.wallsPlaced.filter(w => w.object === 10).map(w => `${w.x / 32},${w.y / 32}:${w.edge}`));
+        assert(stepFences.has('15,19:1') && stepFences.has('35,19:1'), 'Flat upper/lower terrace north walkways must get canal fences');
+        assert(stepFences.has('25,19:1') && stepFences.has('26,19:1') && stepFences.has('27,19:1'),
+            'Sloped north waterfall-flank walkways must get canal fences on edge 1');
+        assert(stepFences.has('25,22:3') && stepFences.has('26,22:3') && stepFences.has('27,22:3'),
+            'Sloped south waterfall-flank walkways must get canal fences on edge 3');
+    }
+
+    // 12. Long flatland Riverwalk stress test (460-tile canal, Edge=2 -> ~500 footpaths + ~240 fences):
+    //     Must complete ALL footpaths AND ALL fences at O(1) stack depth (<= 2 nested action frames)
+    //     without overflowing QuickJS's call stack on synchronous single-player callbacks.
+    {
+        const hLong = buildSandbox(140, 30, () => ({ b: 14 }));
+        const longPts = [];
+        for (let x = 10; x <= 121; x++) longPts.push({ x, y: 15 });
+        hLong.ctx.riverPoints = longPts;
+        hLong.ctx.riverStrokeStarts = [0];
+        hLong.ctx.riverWidth = 4;
+        hLong.ctx.riverDepth = 3;
+        hLong.ctx.waterLevel = 2;
+        hLong.ctx.landscapingWidth = 2;
+        hLong.ctx.generateWater = true;
+        hLong.ctx.selectBankType('riverwalk');
+        hLong.ctx.setRiverwalkFenceByIndex(1); // Wooden Post Fence
+        hLong.ctx.riverBuildWithFeedback();
+
+        // Canal: 115 x 4 = 460 tiles -> Ring 1+2 (Edge=2) = (119*8 - 115*4) = 492 footpaths;
+        // Ring 1 water-facing edges = 115*2 + 4*2 = 238 fence segments!
+        assert.equal(hLong.footpathsPlaced.length, 492, 'Long 460-tile Edge=2 Riverwalk must place all 492 footpaths');
+        assert.equal(hLong.wallsPlaced.length, 238, 'Long 460-tile Edge=2 Riverwalk must place all 238 canal fences');
+        assert(hLong.getMaxActionDepth() <= 2,
+            `Action callback nesting depth must stay O(1) <= 2, got ${hLong.getMaxActionDepth()}`);
+        assert(hLong.logs.some(l => l.includes('RIVERWALK PATHWAYS')), 'Must log RIVERWALK PATHWAYS completion');
+        assert(hLong.logs.some(l => l.includes('RIVERWALK FENCES')), 'Must log RIVERWALK FENCES completion');
+    }
+
+console.log('PASS: Riverwalk Step 1 + selectable Wall/Path/Fence styles, Edge footpaths & canal fences, O(1) long-river action queue, path straightening, auto-select Pathways & Walls, and stepped/L-turn waterfalls verified');

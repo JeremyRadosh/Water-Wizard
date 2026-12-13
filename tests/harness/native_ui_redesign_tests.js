@@ -513,14 +513,18 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].riverwalkFenceId,
         'rct2.scenery_wall.wallwdps');
 
-    // Edge=0 disables Path swatch (no Edge tiles for pathways) while keeping Wall & Fence swatches enabled
+    // Edge=0 disables both Path and Fence swatches (fences only appear along pathways) while keeping Wall enabled
     win.findWidget('landscapingWidthSpinner').onDecrement();
     win.findWidget('landscapingWidthSpinner').onDecrement();
     win.findWidget('landscapingWidthSpinner').onDecrement();
     assert.equal(win.findWidget('landscapingWidthSpinner').text, '0');
     assert.equal(win.findWidget('canalWallStyleButton').isDisabled, false, 'Wall swatch stays enabled when Edge=0');
     assert.equal(win.findWidget('riverwalkPathStyleButton').isDisabled, true, 'Path swatch disables when Edge=0');
-    assert.equal(win.findWidget('riverwalkFenceStyleButton').isDisabled, false, 'Fence swatch stays enabled when Edge=0');
+    assert.equal(win.findWidget('riverwalkFenceStyleButton').isDisabled, true, 'Fence swatch disables when Edge=0');
+
+    // Restore Edge=1 so Fence swatch is clickable after reload
+    win.findWidget('landscapingWidthSpinner').onIncrement();
+    assert.equal(win.findWidget('riverwalkFenceStyleButton').isDisabled, false, 'Fence swatch re-enables when Edge > 0');
 
     // Toggle check on Wall swatch button
     win.findWidget('canalWallStyleButton').onClick();
