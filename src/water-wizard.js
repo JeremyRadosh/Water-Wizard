@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9135 (Fix curved hybrid mouth-join bank corner clipping for smooth hill-to-river joins).
+// Water Wizard — experimental v0.9136 (Waterfall Settings Naturalize option: Off / Low / High).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9135";
+var PLUGIN_VERSION = "0.9136";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // OpenRCT2 colour index for recolorable waterfall walls (7 = Light blue).
 var WATERFALL_WALL_DEFAULT_COLOUR = 7;
@@ -12,7 +12,7 @@ var waterfallBuildBusy = false;
 var WINDOW_CLASS = "river-waterfall-builder";
 var TOOL_ID = "river-waterfall-builder-draw";
 var MAIN_WINDOW_WIDTH = 340;
-var MAIN_WINDOW_RIVER_HEIGHT = 420;
+var MAIN_WINDOW_RIVER_HEIGHT = 442;
 var MAIN_WINDOW_INFO_HEIGHT = 293;
 var VISUAL_PICKER_WINDOW_CLASS = "rwb-visual-object-picker";
 var activeTab = "river";
@@ -94,6 +94,8 @@ var selectedBankType = "gentle_slope";
 var BANK_TYPES = ["gentle_slope", "riverwalk", "cliffs", "beach"];
 var RIVERWALK_STRAIGHTEN_MODES = ["strong", "medium", "low", "off"];
 var riverwalkStraightenMode = "medium";
+var WATERFALL_NATURALIZE_MODES = ["off", "low", "high"];
+var waterfallNaturalizeMode = "off";
 var landscapingOptions = {
     lushVegetation: false,
     rockyShore: false,
@@ -124,6 +126,7 @@ function buildUserSettingsPayload(){
         riverwalkFenceTertiaryColour:riverwalkFenceTertiaryColour,
         landscapingOptions:JSON.parse(JSON.stringify(landscapingOptions)),
         waterfallChurnEnabled:!!waterfallChurnEnabled,
+        waterfallNaturalizeMode:waterfallNaturalizeMode,
         waterfallColour:WATERFALL_WALL_PRIMARY_COLOUR,
         autoSaveSettings:!!autoSaveSettings};
 }
@@ -243,6 +246,8 @@ function loadUserSettings(){
             selectedBankType="gentle_slope";
         }
         if(typeof p.waterfallChurnEnabled==="boolean")waterfallChurnEnabled=p.waterfallChurnEnabled;
+        if(WATERFALL_NATURALIZE_MODES.indexOf(p.waterfallNaturalizeMode)>=0)
+            waterfallNaturalizeMode=p.waterfallNaturalizeMode;
         if(isValidWaterfallColour(p.waterfallColour)){
             WATERFALL_WALL_PRIMARY_COLOUR=p.waterfallColour;
             WATERFALL_WALL_SECONDARY_COLOUR=p.waterfallColour;
@@ -4812,8 +4817,377 @@ function waterfallWizardOrder(){
     waterfallWizardIndex=0;waterfallWizardSelections=[];
     waterfallWizardBatchActive=false;waterfallWizardBatchQueue=[];
     waterfallWizardDone=false;waterfallWizardRefreshClosing=false;waterfallWizardLastPosition=null;
-    for(var i=0;i<riverWaterfallCandidates.length;i++)waterfallWizardSelections.push({steps:0,poolExtra:0,state:'pending'});
+    for(var i=0;i<riverWaterfallCandidates.length;i++){
+        var natSeed = Math.floor(Math.random() * 2147483646) + 1;
+        waterfallWizardSelections.push({steps:0,poolExtra:0,state:'pending',naturalizeSeed:natSeed});
+    }
     waterfallRestoreTestSettings();
+}
+
+// Naturalizes straight waterfall drop lips by randomly indenting or protruding interior tiles
+// (up to 1 tile on "low", up to 2 tiles on "high") independently per step while anchoring far ends.
+// For 2-tile-wide waterfalls, 1 tile may adjust only if it does not protrude past the adjacent
+// ground slope (zero exposed water edges). Never blocks a build: gracefully scales back or
+// falls back to the straight plan if space or flanking ground is too tight.
+function waterfallApplyNaturalizeV09136(candidate, plan, setting) {
+    if (waterfallNaturalizeMode !== 'low' && waterfallNaturalizeMode !== 'high') return plan;
+    if (!plan || !plan.valid || plan.directWet || plan.shoreAnchored || plan.routed) return plan;
+    if (!plan.rows || !plan.rows.length || !plan.stages || !plan.stages.length) return plan;
+    var g = candidate && candidate.geometry;
+    if (!g || !g.upperMouth || !g.lowerMouth) return plan;
+    var axis = g.axis;
+    var upperLong = g.upperMouth.long, lowerLong = g.lowerMouth.long;
+    var sign = lowerLong >= upperLong ? 1 : -1;
+    var innerRows = Math.abs(lowerLong - upperLong) - 1;
+    if (innerRows < 2) return plan;
+
+    var maxShift = waterfallNaturalizeMode === 'high' ? 2 : 1;
+    var steps = plan.steps;
+    var waterOffset = (waterLevel - riverDepth) * 16;
+    var dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    var edges = [2, 0, 1, 3];
+    // Shared physical corners on the neighbor tile facing back toward (x, y) for each dirs[d]:
+    // d=0 (+1,0): west edge [0,1]; d=1 (-1,0): east edge [3,2];
+    // d=2 (0,+1): north edge [0,3]; d=3 (0,-1): south edge [1,2].
+    var neighborSharedCorners = [[0, 1], [3, 2], [0, 3], [1, 2]];
+
+    function key(x, y) { return x + ',' + y; }
+    function toXY(r, c) {
+        return axis === 'x' ? { x: upperLong + sign * r, y: c } : { x: c, y: upperLong + sign * r };
+    }
+    function toRC(pt) {
+        return axis === 'x'
+            ? { r: (pt.x - upperLong) * sign, c: pt.y }
+            : { r: (pt.y - upperLong) * sign, c: pt.x };
+    }
+
+    var dropStages = [];
+    var i, j, s, d;
+    for (i = 0; i < plan.stages.length; i++) {
+        if (plan.stages[i].type === 'drop') dropStages.push(plan.stages[i]);
+    }
+    if (dropStages.length !== steps) return plan;
+
+    var stageWaterZ = [dropStages[0].fromZ];
+    for (s = 0; s < steps; s++) stageWaterZ.push(dropStages[s].toZ);
+
+    var tileSet = {}, grid = {}, origZone = {};
+    var dropRow = new Array(steps + 1);
+    var dropCols = new Array(steps + 1);
+    for (s = 1; s <= steps; s++) dropCols[s] = [];
+
+    for (i = 0; i < plan.rows.length; i++) {
+        var row = plan.rows[i];
+        var stageIdx = row.type === 'approach' ? 0
+            : (row.type === 'runout' ? steps : (row.stageIndex + 1));
+        for (j = 0; j < row.tiles.length; j++) {
+            var pt = row.tiles[j];
+            var rc = toRC(pt);
+            if (rc.r < 1 || rc.r > innerRows) return plan;
+            var id = key(pt.x, pt.y);
+            tileSet[id] = { x: pt.x, y: pt.y, r: rc.r, c: rc.c, origStage: stageIdx };
+            grid[rc.r + ',' + rc.c] = tileSet[id];
+            origZone[id] = stageIdx;
+            if (row.type === 'drop') {
+                var ds = row.stageIndex + 1;
+                if (dropRow[ds] === undefined) dropRow[ds] = rc.r;
+                if (dropCols[ds].indexOf(rc.c) < 0) dropCols[ds].push(rc.c);
+            }
+        }
+    }
+    for (s = 1; s <= steps; s++) {
+        if (dropRow[s] === undefined || !dropCols[s].length) return plan;
+        dropCols[s].sort(function (a, b) { return a - b; });
+    }
+
+    function tileFlankContained(x, y, newWaterZ) {
+        for (var fd = 0; fd < 4; fd++) {
+            var nx = x + dirs[fd][0], ny = y + dirs[fd][1];
+            if (tileSet[key(nx, ny)]) continue;
+            var ns = getSurface(nx, ny);
+            if (!ns) return false;
+            if (ns.waterHeight > 0) {
+                if (ns.waterHeight < newWaterZ) return false;
+                continue;
+            }
+            var corners = neighborSharedCorners[fd];
+            var hA = rwbWJCorner(ns.baseHeight, ns.slope, corners[0]) * TERRAIN_BASE_STEP_Z;
+            var hB = rwbWJCorner(ns.baseHeight, ns.slope, corners[1]) * TERRAIN_BASE_STEP_Z;
+            if (Math.min(hA, hB) < newWaterZ) return false;
+        }
+        return true;
+    }
+
+    // Deterministic per-candidate PRNG so preview, build, and pre-build recheck agree identically.
+    var baseSeed = (setting && typeof setting.naturalizeSeed === 'number' && setting.naturalizeSeed > 0)
+        ? setting.naturalizeSeed
+        : ((((upperLong * 73856093) ^ (lowerLong * 19349663) ^ ((g.upperMouth.left || 0) * 83492791) ^ (candidate.upper.z * 2654435761)) >>> 0) || 1337);
+    if (setting && !setting.naturalizeSeed) setting.naturalizeSeed = baseSeed;
+    var rngState = (baseSeed ^ (steps * 1013904223) ^ (maxShift * 1664525)) >>> 0;
+    if (rngState === 0) rngState = 1337;
+    function nextRand() {
+        rngState = (rngState ^ (rngState << 13)) >>> 0;
+        rngState = (rngState ^ (rngState >>> 17)) >>> 0;
+        rngState = (rngState ^ (rngState << 5)) >>> 0;
+        return (rngState >>> 0) / 4294967296;
+    }
+
+    var chosenPos = new Array(steps + 1);
+    var totalMoved = 0;
+    var prevPosByCol = null;
+
+    for (s = 1; s <= steps; s++) {
+        var cols = dropCols[s], W = cols.length, r0 = dropRow[s];
+        var nextDropR = s < steps ? dropRow[s + 1] : (innerRows + 2);
+        var validDeltas = new Array(W);
+        var ci, col, delta;
+
+        for (ci = 0; ci < W; ci++) {
+            col = cols[ci];
+            var list = [0];
+            var allowMove = W >= 3 ? (ci > 0 && ci < W - 1) : (W === 2);
+            if (allowMove) {
+                for (delta = -maxShift; delta <= maxShift; delta++) {
+                    if (delta === 0) continue;
+                    var pos = r0 + delta;
+                    if (pos < 1 || pos > innerRows) continue;
+                    if (s < steps && pos > nextDropR - 2) continue;
+                    if (prevPosByCol) {
+                        var minPrev = -1;
+                        if (prevPosByCol[col] !== undefined) minPrev = Math.max(minPrev, prevPosByCol[col] + 2);
+                        if (prevPosByCol[col - 1] !== undefined) minPrev = Math.max(minPrev, prevPosByCol[col - 1] + 1);
+                        if (prevPosByCol[col + 1] !== undefined) minPrev = Math.max(minPrev, prevPosByCol[col + 1] + 1);
+                        if (minPrev >= 0 && pos < minPrev) continue;
+                    }
+                    if (!grid[pos + ',' + col]) continue;
+                    var ok = true;
+                    if (delta > 0) {
+                        // Protruding forward raises tiles r0 .. pos-1 to upper water stageZ[s - 1].
+                        for (var rp = r0; rp < pos; rp++) {
+                            var gt = grid[rp + ',' + col];
+                            if (!gt || !tileFlankContained(gt.x, gt.y, stageWaterZ[s - 1])) { ok = false; break; }
+                        }
+                    } else {
+                        // Indenting backward drops tiles pos .. r0-1 to lower water stageZ[s].
+                        for (var ri = pos; ri < r0; ri++) {
+                            if (!grid[ri + ',' + col]) { ok = false; break; }
+                        }
+                        if (ok && pos === 1 && s === 1) {
+                            var upXY = toXY(0, col), upSurf = getSurface(upXY.x, upXY.y);
+                            if (!upSurf || upSurf.waterHeight !== stageWaterZ[0]) ok = false;
+                        }
+                    }
+                    if (ok) list.push(delta);
+                }
+            }
+            validDeltas[ci] = list;
+        }
+
+        var chosen = new Array(W);
+        for (ci = 0; ci < W; ci++) chosen[ci] = 0;
+
+        if (W === 2) {
+            var eligibleTwo = [];
+            for (ci = 0; ci < 2; ci++) {
+                if (validDeltas[ci].length > 1) eligibleTwo.push(ci);
+            }
+            if (eligibleTwo.length) {
+                var pickIdx = eligibleTwo[Math.floor(nextRand() * eligibleTwo.length)];
+                var nonZero = validDeltas[pickIdx].filter(function (v) { return v !== 0; });
+                chosen[pickIdx] = nonZero[Math.floor(nextRand() * nonZero.length)];
+            }
+        } else if (W >= 3) {
+            var maxStepJump = maxShift;
+            for (ci = 1; ci < W - 1; ci++) {
+                var prevD = chosen[ci - 1];
+                var opts = validDeltas[ci].filter(function (v) {
+                    if (Math.abs(v - prevD) > maxStepJump) return false;
+                    if (ci === W - 2 && Math.abs(v) > maxStepJump) return false;
+                    return true;
+                });
+                if (!opts.length) opts = validDeltas[ci];
+                chosen[ci] = opts[Math.floor(nextRand() * opts.length)];
+            }
+            var movedHere = 0, hasTwo = false;
+            for (ci = 1; ci < W - 1; ci++) {
+                if (chosen[ci] !== 0) movedHere++;
+                if (Math.abs(chosen[ci]) >= 2) hasTwo = true;
+            }
+            // Ensure visible naturalization when room exists rather than randomly rolling all zeros.
+            if (movedHere === 0) {
+                var movable = [];
+                for (ci = 1; ci < W - 1; ci++) if (validDeltas[ci].length > 1) movable.push(ci);
+                if (movable.length) {
+                    var mci = movable[Math.floor(nextRand() * movable.length)];
+                    var nz = validDeltas[mci].filter(function (v) { return v !== 0; });
+                    chosen[mci] = nz[Math.floor(nextRand() * nz.length)];
+                }
+            }
+            if (maxShift >= 2 && !hasTwo) {
+                var twoEligible = [];
+                for (ci = 1; ci < W - 1; ci++) {
+                    if (validDeltas[ci].indexOf(2) >= 0 || validDeltas[ci].indexOf(-2) >= 0) twoEligible.push(ci);
+                }
+                if (twoEligible.length) {
+                    var tci = twoEligible[Math.floor(nextRand() * twoEligible.length)];
+                    var twos = validDeltas[tci].filter(function (v) { return Math.abs(v) === 2; });
+                    chosen[tci] = twos[Math.floor(nextRand() * twos.length)];
+                }
+            }
+        }
+
+        var posMap = {};
+        for (ci = 0; ci < W; ci++) {
+            if (chosen[ci] !== 0) totalMoved++;
+            posMap[cols[ci]] = r0 + chosen[ci];
+        }
+        chosenPos[s] = chosen;
+        prevPosByCol = posMap;
+    }
+
+    if (totalMoved === 0) return plan;
+
+    // Build updated zone assignment from the chosen per-step drop offsets.
+    var zone = {};
+    var tileKeys = Object.keys(origZone);
+    for (i = 0; i < tileKeys.length; i++) zone[tileKeys[i]] = origZone[tileKeys[i]];
+
+    for (s = 1; s <= steps; s++) {
+        var sCols = dropCols[s], sR0 = dropRow[s], sDeltas = chosenPos[s];
+        for (var sc = 0; sc < sCols.length; sc++) {
+            var dVal = sDeltas[sc];
+            if (dVal > 0) {
+                for (var rUp = sR0; rUp < sR0 + dVal; rUp++) {
+                    var gtUp = grid[rUp + ',' + sCols[sc]];
+                    if (gtUp) zone[key(gtUp.x, gtUp.y)] = s - 1;
+                }
+            } else if (dVal < 0) {
+                for (var rDn = sR0 + dVal; rDn < sR0; rDn++) {
+                    var gtDn = grid[rDn + ',' + sCols[sc]];
+                    if (gtDn) zone[key(gtDn.x, gtDn.y)] = s;
+                }
+            }
+        }
+    }
+
+    // Re-verify bank containment on every tile whose water level rose above its straight-plan elevation.
+    for (i = 0; i < tileKeys.length; i++) {
+        var tk = tileKeys[i];
+        var tRec = tileSet[tk];
+        if (stageWaterZ[zone[tk]] > stageWaterZ[tRec.origStage]) {
+            if (!tileFlankContained(tRec.x, tRec.y, stageWaterZ[zone[tk]])) return plan;
+        }
+    }
+
+    // Reconstruct rows, stages, and exact multi-edge drop faces from the naturalized zone map.
+    var byStage = new Array(steps + 1);
+    var byStageFaces = new Array(steps + 1);
+    var byStageRest = new Array(steps + 1);
+    for (s = 0; s <= steps; s++) { byStage[s] = []; byStageFaces[s] = []; byStageRest[s] = []; }
+    for (i = 0; i < tileKeys.length; i++) {
+        var rec = tileSet[tileKeys[i]];
+        byStage[zone[tileKeys[i]]].push({ x: rec.x, y: rec.y });
+    }
+
+    var totalEdges = 0;
+    for (s = 1; s <= steps; s++) {
+        for (j = 0; j < byStage[s].length; j++) {
+            var cell = byStage[s][j], hit = [];
+            for (d = 0; d < 4; d++) {
+                var nx = cell.x + dirs[d][0], ny = cell.y + dirs[d][1], nid = key(nx, ny);
+                if (zone[nid] !== undefined) {
+                    var srcStage = zone[nid];
+                    if (srcStage === s - 1) hit.push(edges[d]);
+                    else if (srcStage < s - 1) return plan; // Stage jump -> safe fallback to straight
+                } else if (s === 1) {
+                    var sf = getSurface(nx, ny);
+                    if (sf && sf.waterHeight === stageWaterZ[0]) hit.push(edges[d]);
+                }
+            }
+            if (hit.length) {
+                byStageFaces[s].push({ x: cell.x, y: cell.y, edges: hit, edge: hit[0] });
+                totalEdges += hit.length;
+            } else {
+                byStageRest[s].push({ x: cell.x, y: cell.y });
+            }
+        }
+        if (!byStageFaces[s].length) return plan;
+        if (s < steps && !byStageRest[s].length) return plan;
+    }
+
+    // Ensure bottom stage still touches lower river water cleanly.
+    var lowerTouchCount = 0;
+    for (j = 0; j < byStage[steps].length; j++) {
+        var bpt = byStage[steps][j];
+        for (d = 0; d < 4; d++) {
+            var lsf = getSurface(bpt.x + dirs[d][0], bpt.y + dirs[d][1]);
+            if (lsf && lsf.waterHeight === stageWaterZ[steps]) { lowerTouchCount++; break; }
+        }
+    }
+    if (!lowerTouchCount) return plan;
+
+    var rows = [], stages = [], dropTiles = [], poolTiles = [], approachTiles = [], allTiles = [];
+    if (byStage[0].length) {
+        rows.push({ index: 0, type: 'approach', stageIndex: 0, tiles: byStage[0], waterZ: stageWaterZ[0] });
+        for (j = 0; j < byStage[0].length; j++) {
+            approachTiles.push(byStage[0][j]);
+            allTiles.push(byStage[0][j]);
+        }
+    }
+    for (s = 1; s <= steps; s++) {
+        var fromZ = stageWaterZ[s - 1], toZ = stageWaterZ[s];
+        var face = byStageFaces[s], rest = byStageRest[s];
+        rows.push({ index: s, type: 'drop', stageIndex: s - 1, tiles: face, fromZ: fromZ, toZ: toZ });
+        stages.push({
+            type: 'drop', index: s, tiles: face, width: face.length,
+            fromZ: fromZ, toZ: toZ, heightLevels: (fromZ - toZ) / TERRAIN_BASE_STEP_Z
+        });
+        for (j = 0; j < face.length; j++) { dropTiles.push(face[j]); allTiles.push(face[j]); }
+        if (rest.length) {
+            var kind = s === steps ? 'runout' : 'pool';
+            rows.push({ index: s, type: kind, stageIndex: s - 1, tiles: rest, waterZ: toZ });
+            if (kind === 'pool') {
+                for (j = 0; j < rest.length; j++) poolTiles.push(rest[j]);
+                stages.push({ type: 'pool', index: s, tiles: rest, rows: 1, waterZ: toZ });
+            } else {
+                for (j = 0; j < rest.length; j++) approachTiles.push(rest[j]);
+            }
+            for (j = 0; j < rest.length; j++) allTiles.push(rest[j]);
+        }
+    }
+
+    var topologyWater = [];
+    for (s = 0; s <= steps; s++) topologyWater.push(stageWaterZ[s] - waterOffset);
+
+    var natPlan = {
+        routed: true,
+        topology: true,
+        naturalized: true,
+        naturalizeMode: waterfallNaturalizeMode,
+        naturalizeMovedCols: totalMoved,
+        naturalizeSummary: 'WATERFALL NATURALIZE (' + waterfallNaturalizeMode + '): adjusted ' +
+            totalMoved + ' column(s) across ' + steps + ' drop step(s); falling edges=' + totalEdges + '.',
+        steps: steps,
+        maxSteps: plan.maxSteps,
+        dropTiles: dropTiles,
+        poolTiles: poolTiles,
+        approachTiles: approachTiles,
+        allTiles: allTiles,
+        rows: rows,
+        stages: stages,
+        heightLevels: plan.heightLevels,
+        span: plan.span,
+        overlapWidth: plan.overlapWidth,
+        topologyZone: zone,
+        topologyWater: topologyWater,
+        topologyEdges: totalEdges,
+        valid: true,
+        warnings: plan.warnings.slice()
+    };
+
+    waterfallValidateTopologyFaces(candidate, natPlan);
+    if (!natPlan.valid) return plan;
+    return natPlan;
 }
 function waterfallWizardPlan(){
     if(waterfallWizardIndex>=riverWaterfallCandidates.length)return null;
@@ -4935,6 +5309,9 @@ function waterfallWizardPlan(){
                 ' falling edge(s). Skipped to protect adjacent peninsula land.');
         }
     }
+    if(p.valid&&!p.directWet&&!p.routed&&waterfallNaturalizeMode!=='off'){
+        p=waterfallApplyNaturalizeV09136(c,p,setting);
+    }
     if(p.valid){
         if(p.directWet)waterfallValidateWetEdgeFaces(c,p);
         else if(p.topology)waterfallValidateTopologyFaces(c,p);
@@ -5040,6 +5417,7 @@ function waterfallWizardLog(plan){
     log('WATERFALL WIZARD '+(waterfallWizardIndex+1)+': upper Z='+c.upper.z+' lower Z='+c.lower.z+
         '; drops='+p.steps+'; pool count='+(p.steps-1)+'; pool width extra='+waterfallWizardSelections[waterfallWizardIndex].poolExtra+
         '; footprint='+p.allTiles.length+' cells; valid='+p.valid);
+    if(p.naturalizeSummary)log(p.naturalizeSummary);
     if(p.routed){
         var ri=p.routeInfo||{},first=ri.first||{},last=ri.last||{};
         log('WATERFALL ROUTED GEOMETRY: '+ri.pathLength+' centreline tiles; turns='+ri.turns+
@@ -11035,6 +11413,11 @@ function refreshWindow() {
 
     var churnCheckbox = win.findWidget("waterfallChurnOption");
     if(churnCheckbox)churnCheckbox.isChecked=waterfallChurnEnabled;
+    var naturalizeDropdown = win.findWidget("waterfallNaturalizeDropdown");
+    if(naturalizeDropdown){
+        naturalizeDropdown.selectedIndex=Math.max(0,WATERFALL_NATURALIZE_MODES.indexOf(waterfallNaturalizeMode));
+        naturalizeDropdown.isDisabled=generationInProgress||waterfallBuildBusy||waterfallWizardBusy;
+    }
     var colorable=isWaterfallColorable();
     var colourLabel = win.findWidget("waterfallColourLabel");
     if(colourLabel)colourLabel.isVisible=colorable;
@@ -11235,6 +11618,17 @@ function setRiverwalkStraightenMode(mode) {
     log("Riverwalk auto-straighten set to " + mode + ".");
     maybeAutoSaveUserSettings();
     refreshWindow();
+}
+
+function setWaterfallNaturalizeMode(mode) {
+    if (WATERFALL_NATURALIZE_MODES.indexOf(mode) < 0) return;
+    waterfallNaturalizeMode = mode;
+    log("Waterfall naturalize set to " + mode + ".");
+    maybeAutoSaveUserSettings();
+    refreshWindow();
+    if (ui.getWindow(waterfallPreviewWindowClass) && !waterfallWizardBusy && !waterfallBuildBusy) {
+        waterfallPreviewOpen();
+    }
 }
 
 function getLandscapingDropdownIndex() {
@@ -14892,7 +15286,7 @@ function buildRiverTabWidgets() {
             onChange:function(c){setRiverwalkFenceColour(3,c);} },
 
         // Group 3: Waterfall Settings (dedicated section for waterfall options)
-        { type:"groupbox", x:8, y:245, width:324, height:40, text:"Waterfall Settings" },
+        { type:"groupbox", x:8, y:245, width:324, height:62, text:"Waterfall Settings" },
         { type:"checkbox", name:"waterfallChurnOption", x:16, y:262, width:158, height:15,
             text:"Waterfall churn", isChecked:waterfallChurnEnabled,
             tooltip:"Add animated whitewater churn at waterfall drops",
@@ -14908,34 +15302,44 @@ function buildRiverTabWidgets() {
             colour:WATERFALL_WALL_PRIMARY_COLOUR, isVisible:colorable,
             tooltip:"Waterfall color (used by colorable waterfall objects)",
             onChange:function(colour){setWaterfallWallColour(colour);} },
+        { type:"label", name:"waterfallNaturalizeLabel", x:16, y:283, width:66, height:14,
+            text:"Naturalize:" },
+        { type:"dropdown", name:"waterfallNaturalizeDropdown", x:84, y:281, width:88, height:15,
+            items:["Off","Low","High"],
+            selectedIndex:Math.max(0,WATERFALL_NATURALIZE_MODES.indexOf(waterfallNaturalizeMode)),
+            isDisabled:generationInProgress||waterfallBuildBusy||waterfallWizardBusy,
+            tooltip:"Randomly indent/protrude interior waterfall tiles (Low: 1 tile, High: up to 2 tiles)",
+            onChange:function(i){
+                if(i>=0&&i<WATERFALL_NATURALIZE_MODES.length)setWaterfallNaturalizeMode(WATERFALL_NATURALIZE_MODES[i]);
+            } },
 
         // Group 4: Build Waterway
-        { type:"groupbox", x:8, y:291, width:324, height:94, text:"Build Waterway" },
-        { type:"button", name:"selectPathButton", x:16, y:307, width:184, height:22,
+        { type:"groupbox", x:8, y:313, width:324, height:94, text:"Build Waterway" },
+        { type:"button", name:"selectPathButton", x:16, y:329, width:184, height:22,
             text:"Select River Path", isPressed:isDrawing, isDisabled:generationInProgress,
             tooltip:"Toggle map drawing tool to drag a river path",
             onClick:toggleDrawingTool },
-        { type:"button", name:"undoButton", x:206, y:307, width:56, height:22,
+        { type:"button", name:"undoButton", x:206, y:329, width:56, height:22,
             text:"Undo", isDisabled:riverPoints.length===0||generationInProgress,
             tooltip:"Remove the last drawn stroke",
             onClick:undoPoint },
-        { type:"button", name:"clearButton", x:268, y:307, width:56, height:22,
+        { type:"button", name:"clearButton", x:268, y:329, width:56, height:22,
             text:"Clear", isDisabled:riverPoints.length===0||generationInProgress,
             tooltip:"Clear the entire selected river path",
             onClick:clearPath },
-        { type:"button", name:"generateButton", x:16, y:335, width:308, height:24,
+        { type:"button", name:"generateButton", x:16, y:357, width:308, height:24,
             text:"Build River", isDisabled:riverPoints.length<2||generationInProgress,
             tooltip:"Build the river terrain, water, banks, and waterfalls",
             onClick:riverBuildWithFeedback },
-        { type:"label", name:"statusLabel", x:16, y:364, width:308, height:14,
+        { type:"label", name:"statusLabel", x:16, y:386, width:308, height:14,
             text:statusText },
 
         // Bottom settings persistence row (River tab only)
-        { type:"checkbox", name:"autoSaveSettingsCheckbox", x:10, y:394, width:200, height:15,
+        { type:"checkbox", name:"autoSaveSettingsCheckbox", x:10, y:416, width:200, height:15,
             text:"Auto-save settings", isChecked:autoSaveSettings,
             tooltip:"Automatically remember your options whenever you change them",
             onChange:function(checked){setAutoSaveSettings(checked);} },
-        { type:"button", name:"saveUserSettingsButton", x:246, y:391, width:86, height:20,
+        { type:"button", name:"saveUserSettingsButton", x:246, y:413, width:86, height:20,
             text:"Save Now",
             isDisabled:autoSaveSettings||generationInProgress||waterfallBuildBusy||waterfallWizardBusy,
             tooltip:"Save current options as your default settings",
