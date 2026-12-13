@@ -335,4 +335,34 @@ function buildSandbox(W, H, initCell, edgeObjects) {
     }
 }
 
-console.log('PASS: Riverwalk Step 1 vertical walls, path straightening, retaining-wall edges, auto-select Pathways & Walls, and stepped/L-turn waterfalls verified');
+// 7. User-selected canal wall style (e.g., Stone (Grey) or Wood (Red)) paints that exact edgeStyle,
+//    and gracefully falls back when a previously saved edge is absent in another park.
+{
+    const h = buildSandbox(40, 30, () => ({ b: 14 }));
+    const pts = [];
+    for (let x = 10; x <= 24; x++) pts.push({ x, y: 15 });
+    h.ctx.riverPoints = pts;
+    h.ctx.riverStrokeStarts = [0];
+    h.ctx.riverWidth = 2;
+    h.ctx.riverDepth = 3;
+    h.ctx.waterLevel = 2;
+    h.ctx.generateWater = true;
+    h.ctx.selectBankType('riverwalk');
+    // Available list (excluding Void): [0:Rock(idx 0), 1:Wood(Red)(idx 1), 2:Brick(idx 2), 3:Stone(Grey)(idx 3)]
+    h.ctx.setCanalWallEdgeByIndex(3); // Choose Stone (Grey), index 3
+    h.ctx.riverBuildWithFeedback();
+
+    assert.equal(h.cells[14 * 40 + 15].edgeStyle, 3, 'Canal wall border must use user-selected Stone (Grey) edgeStyle=3');
+    assert.equal(h.cells[17 * 40 + 15].edgeStyle, 3, 'Opposite canal wall border must use user-selected Stone (Grey) edgeStyle=3');
+
+    // Saved custom wall style missing from a stock-only park -> falls back cleanly to Wood (Red)
+    const hFallback = buildSandbox(20, 20, () => ({ b: 14 }), [
+        { index: 0, identifier: 'rct2.terrain_edge.rock', name: 'Rock' },
+        { index: 7, identifier: 'rct2.terrain_edge.wood_red', name: 'Wood (Red)' }
+    ]);
+    hFallback.ctx.selectedCanalWallEdgeId = 'rct1ll.terrain_edge.stone_grey';
+    const resolved = JSON.parse(JSON.stringify(hFallback.ctx.riverResolveCanalWallEdgeV09126()));
+    assert.equal(resolved.index, 7, 'Missing saved wall style must fall back cleanly to available retaining wall');
+}
+
+console.log('PASS: Riverwalk Step 1 + selectable canal wall style, path straightening, auto-select Pathways & Walls, and stepped/L-turn waterfalls verified');
