@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9134 (Clear completed river selection after build).
+// Water Wizard — experimental v0.9135 (Fix curved hybrid mouth-join bank corner clipping for smooth hill-to-river joins).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9134";
+var PLUGIN_VERSION = "0.9135";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // OpenRCT2 colour index for recolorable waterfall walls (7 = Light blue).
 var WATERFALL_WALL_DEFAULT_COLOUR = 7;
@@ -9733,6 +9733,28 @@ function rwbHybridPartitionV09038(allowed){
         m=mouths[i];m.allowed={};m.bed=[];
         for(k in indexOf)if(indexOf[k]>=m.lo&&indexOf[k]<=m.hi)m.allowed[k]=true;
         for(var b=0;b<bed.length;b++){var p=bed[b],ix=closest(p.x,p.y);if(ix>=m.lo&&ix<=m.hi)m.bed.push({x:p.x,y:p.y});}
+        // Stage 1 generateRiver expands 8-neighbor Chebyshev bank rings up to riverDepth
+        // around every bed tile, whereas the circular highlight brush can clip diagonal outer
+        // corners on a bend. Ensure m.allowed covers the matching Chebyshev bank halo within
+        // [m.lo..m.hi] on owned, non-steep, non-higher-elevation tiles so Stage 2 can taper
+        // smoothly to surrounding ground without tripping impossible no-raise corners.
+        var expectedBankBase=m.waterZ/8+(riverDepth-waterLevel)*2;
+        for(var b2=0;b2<m.bed.length;b2++){
+            var bp=m.bed[b2];
+            for(var bdy=-riverDepth;bdy<=riverDepth;bdy++){
+                for(var bdx=-riverDepth;bdx<=riverDepth;bdx++){
+                    var bx=bp.x+bdx,by=bp.y+bdy,bk=bx+','+by;
+                    if(m.allowed[bk]||!isInsideMap(bx,by))continue;
+                    var cix=closest(bx,by);
+                    if(cix<m.lo||cix>m.hi)continue;
+                    var bs=getSurface(bx,by);
+                    if(!bs||!riverIsOwnedSurface(bs)||(bs.slope&16)!==0)continue;
+                    if(bs.waterHeight!==0&&bs.waterHeight!==m.waterZ)continue;
+                    if(bs.baseHeight>expectedBankBase)continue;
+                    m.allowed[bk]=true;
+                }
+            }
+        }
     }
     return {analysis:a,mask:mask,mouths:mouths,route:pts.slice(),selectedBed:bed,
         description:mouths.map(function(m){return m.name+' ['+m.lo+'..'+m.hi+']'}).join('; ')};
