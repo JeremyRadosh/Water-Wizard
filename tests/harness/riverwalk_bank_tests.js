@@ -38,6 +38,7 @@ function buildSandbox(W, H, initCell, edgeObjects) {
     const wallsPlaced = [];
     const footpathsPlaced = [];
     let wfWin = null;
+    let actionDepth = 0, maxActionDepth = 0;
     const map = {
         size: { x: W, y: H },
         getTile(x, y) {
@@ -63,37 +64,50 @@ function buildSandbox(W, H, initCell, edgeObjects) {
             clearInterval() {},
             getRandom() { return 0.5; },
             sharedStorage: { get() { return undefined; }, set() {} },
-            queryAction(n, a, cb) { if (cb) cb({ error: 0 }); },
+            queryAction(n, a, cb) {
+                actionDepth++;
+                if (actionDepth > maxActionDepth) maxActionDepth = actionDepth;
+                if (actionDepth > 64) { actionDepth--; throw new RangeError('Maximum call stack size exceeded (simulated QuickJS limit)'); }
+                try { if (cb) cb({ error: 0 }); }
+                finally { actionDepth--; }
+            },
             executeAction(action, args, cb) {
-                if (action === 'landsetheight') {
-                    const tx = Math.floor(args.x / 32), ty = Math.floor(args.y / 32);
-                    const c = (tx >= 0 && ty >= 0 && tx < W && ty < H) ? cells[ty * W + tx] : null;
-                    if (c) { c.baseHeight = args.height; c.baseZ = args.height * 8; c.slope = args.style; }
-                } else if (action === 'watersetheight') {
-                    const tx = Math.floor(args.x / 32), ty = Math.floor(args.y / 32);
-                    const c = (tx >= 0 && ty >= 0 && tx < W && ty < H) ? cells[ty * W + tx] : null;
-                    if (c) { c.waterHeight = args.height * 8; }
-                } else if (action === 'wallplace') {
-                    wallsPlaced.push(args);
-                    const tx = Math.floor(args.x / 32), ty = Math.floor(args.y / 32);
-                    if (tx >= 0 && ty >= 0 && tx < W && ty < H) {
-                        tileExtras[ty * W + tx].push({ type: 'wall', baseHeight: Math.floor((args.z || 0) / 8) });
+                actionDepth++;
+                if (actionDepth > maxActionDepth) maxActionDepth = actionDepth;
+                if (actionDepth > 64) { actionDepth--; throw new RangeError('Maximum call stack size exceeded (simulated QuickJS limit)'); }
+                try {
+                    if (action === 'landsetheight') {
+                        const tx = Math.floor(args.x / 32), ty = Math.floor(args.y / 32);
+                        const c = (tx >= 0 && ty >= 0 && tx < W && ty < H) ? cells[ty * W + tx] : null;
+                        if (c) { c.baseHeight = args.height; c.baseZ = args.height * 8; c.slope = args.style; }
+                    } else if (action === 'watersetheight') {
+                        const tx = Math.floor(args.x / 32), ty = Math.floor(args.y / 32);
+                        const c = (tx >= 0 && ty >= 0 && tx < W && ty < H) ? cells[ty * W + tx] : null;
+                        if (c) { c.waterHeight = args.height * 8; }
+                    } else if (action === 'wallplace') {
+                        wallsPlaced.push(args);
+                        const tx = Math.floor(args.x / 32), ty = Math.floor(args.y / 32);
+                        if (tx >= 0 && ty >= 0 && tx < W && ty < H) {
+                            tileExtras[ty * W + tx].push({ type: 'wall', baseHeight: Math.floor((args.z || 0) / 8) });
+                        }
+                    } else if (action === 'footpathplace') {
+                        footpathsPlaced.push(args);
+                        const tx = Math.floor(args.x / 32), ty = Math.floor(args.y / 32);
+                        if (tx >= 0 && ty >= 0 && tx < W && ty < H) {
+                            tileExtras[ty * W + tx].push({
+                                type: 'footpath',
+                                baseHeight: Math.floor(args.z / 8),
+                                baseZ: args.z,
+                                surfaceObject: args.object,
+                                railingsObject: args.railingsObject,
+                                slopeDirection: args.slopeType === 1 ? args.slopeDirection : null
+                            });
+                        }
                     }
-                } else if (action === 'footpathplace') {
-                    footpathsPlaced.push(args);
-                    const tx = Math.floor(args.x / 32), ty = Math.floor(args.y / 32);
-                    if (tx >= 0 && ty >= 0 && tx < W && ty < H) {
-                        tileExtras[ty * W + tx].push({
-                            type: 'footpath',
-                            baseHeight: Math.floor(args.z / 8),
-                            baseZ: args.z,
-                            surfaceObject: args.object,
-                            railingsObject: args.railingsObject,
-                            slopeDirection: args.slopeType === 1 ? args.slopeDirection : null
-                        });
-                    }
+                    if (cb) cb({ error: 0 });
+                } finally {
+                    actionDepth--;
                 }
-                if (cb) cb({ error: 0 });
             }
         },
         ui: {
@@ -139,7 +153,7 @@ function buildSandbox(W, H, initCell, edgeObjects) {
     };
     const ctx = vm.createContext(sandbox);
     new vm.Script(source, { filename: pluginPath }).runInContext(ctx, { timeout: 25000 });
-    return { ctx, cells, logs, wallsPlaced, footpathsPlaced, getWfWin: () => wfWin };
+    return { ctx, cells, logs, wallsPlaced, footpathsPlaced, getWfWin: () => wfWin, getMaxActionDepth: () => maxActionDepth };
 }
 
 // 1. Auto-select Pathways and Walls + exact footprint width calculations + manual Style override
@@ -635,4 +649,32 @@ function buildSandbox(W, H, initCell, edgeObjects) {
             'Sloped south waterfall-flank walkways must get canal fences on edge 3');
     }
 
-console.log('PASS: Riverwalk Step 1 + selectable Wall/Path/Fence styles, Edge footpaths & canal fences, path straightening, auto-select Pathways & Walls, and stepped/L-turn waterfalls verified');
+    // 12. Long flatland Riverwalk stress test (460-tile canal, Edge=2 -> ~500 footpaths + ~240 fences):
+    //     Must complete ALL footpaths AND ALL fences at O(1) stack depth (<= 2 nested action frames)
+    //     without overflowing QuickJS's call stack on synchronous single-player callbacks.
+    {
+        const hLong = buildSandbox(140, 30, () => ({ b: 14 }));
+        const longPts = [];
+        for (let x = 10; x <= 121; x++) longPts.push({ x, y: 15 });
+        hLong.ctx.riverPoints = longPts;
+        hLong.ctx.riverStrokeStarts = [0];
+        hLong.ctx.riverWidth = 4;
+        hLong.ctx.riverDepth = 3;
+        hLong.ctx.waterLevel = 2;
+        hLong.ctx.landscapingWidth = 2;
+        hLong.ctx.generateWater = true;
+        hLong.ctx.selectBankType('riverwalk');
+        hLong.ctx.setRiverwalkFenceByIndex(1); // Wooden Post Fence
+        hLong.ctx.riverBuildWithFeedback();
+
+        // Canal: 115 x 4 = 460 tiles -> Ring 1+2 (Edge=2) = (119*8 - 115*4) = 492 footpaths;
+        // Ring 1 water-facing edges = 115*2 + 4*2 = 238 fence segments!
+        assert.equal(hLong.footpathsPlaced.length, 492, 'Long 460-tile Edge=2 Riverwalk must place all 492 footpaths');
+        assert.equal(hLong.wallsPlaced.length, 238, 'Long 460-tile Edge=2 Riverwalk must place all 238 canal fences');
+        assert(hLong.getMaxActionDepth() <= 2,
+            `Action callback nesting depth must stay O(1) <= 2, got ${hLong.getMaxActionDepth()}`);
+        assert(hLong.logs.some(l => l.includes('RIVERWALK PATHWAYS')), 'Must log RIVERWALK PATHWAYS completion');
+        assert(hLong.logs.some(l => l.includes('RIVERWALK FENCES')), 'Must log RIVERWALK FENCES completion');
+    }
+
+console.log('PASS: Riverwalk Step 1 + selectable Wall/Path/Fence styles, Edge footpaths & canal fences, O(1) long-river action queue, path straightening, auto-select Pathways & Walls, and stepped/L-turn waterfalls verified');

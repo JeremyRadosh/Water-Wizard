@@ -13393,21 +13393,13 @@ function riverFlushTropicalPalmsV09123(label) {
         typeof context.queryAction !== 'function' || typeof context.executeAction !== 'function') {
         return;
     }
-    var jobs = plan.placements, placed = 0, failed = 0;
+    var jobs = plan.placements;
     var clusterCounts = { 1: 0, 3: 0, 5: 0 };
     for (i = 0; i < plan.clusters.length; i++) {
         clusterCounts[plan.clusters[i]] = (clusterCounts[plan.clusters[i]] || 0) + 1;
     }
-    function nextPalm(n) {
-        if (n >= jobs.length) {
-            addDiagnostic('TROPICAL BEACH PALMS ' + label + ': placed ' + placed + '/' + jobs.length +
-                ' palm trees across ' + plan.eligibleCount + ' edge tiles (density=' + landscapingDensity +
-                ' 1/' + plan.tilesPerTree + ', clusters=[1:' + clusterCounts[1] + ', 3:' + clusterCounts[3] +
-                ', 5:' + clusterCounts[5] + '], objects=' + palms.length + ', failed=' + failed + ').', false);
-            return;
-        }
-        var job = jobs[n];
-        var args = {
+    riverRunQueuedActionsV09129(jobs, 'smallsceneryplace', function (job) {
+        return {
             x: job.x * TILE_SIZE,
             y: job.y * TILE_SIZE,
             z: 0,
@@ -13418,21 +13410,13 @@ function riverFlushTropicalPalmsV09123(label) {
             secondaryColour: job.secondaryColour,
             tertiaryColour: job.tertiaryColour
         };
-        try {
-            context.queryAction('smallsceneryplace', args, function (q) {
-                if (!waterfallActionOK(q)) { failed++; nextPalm(n + 1); return; }
-                context.executeAction('smallsceneryplace', args, function (r) {
-                    if (waterfallActionOK(r)) placed++;
-                    else failed++;
-                    nextPalm(n + 1);
-                });
-            });
-        } catch (err) {
-            failed++;
-            nextPalm(n + 1);
-        }
-    }
-    nextPalm(0);
+    }, null, function (res) {
+        addDiagnostic('TROPICAL BEACH PALMS ' + label + ': placed ' + res.placed + '/' + res.total +
+            ' palm trees across ' + plan.eligibleCount + ' edge tiles (density=' + landscapingDensity +
+            ' 1/' + plan.tilesPerTree + ', clusters=[1:' + clusterCounts[1] + ', 3:' + clusterCounts[3] +
+            ', 5:' + clusterCounts[5] + '], objects=' + palms.length + ', failed=' + res.failed +
+            (res.firstError ? (' [' + res.firstError + ']') : '') + ').', false);
+    });
 }
 
 function riverFindRetainingWallEdgeStyleV09125() {
@@ -13927,6 +13911,63 @@ function riverPlanRiverwalkFencesV09129(placedPathTiles, waterCoreSet) {
     return jobs;
 }
 
+// Executes a queue of queryAction -> executeAction jobs iteratively with O(1) call-stack depth.
+// In single-player OpenRCT2, queryAction/executeAction invoke callbacks synchronously inside C++;
+// recursive next(n + 1) chains blow QuickJS's call stack on long rivers (100+ edge tiles).
+function riverRunQueuedActionsV09129(jobs, actionName, buildArgs, onSuccess, onComplete) {
+    var n = 0, placed = 0, failed = 0, firstError = '';
+    function formatErr(res) {
+        if (!res) return 'no result';
+        return String(res.errorMessage || res.errorTitle || ('error ' + res.error));
+    }
+    function pump() {
+        while (n < jobs.length) {
+            var job = jobs[n];
+            var args = buildArgs(job);
+            var doneSync = false;
+            var waitingAsync = false;
+            var finishItem = function (ok, errText) {
+                if (ok) {
+                    placed++;
+                    if (typeof onSuccess === 'function') onSuccess(job);
+                } else {
+                    failed++;
+                    if (!firstError && errText) firstError = errText;
+                }
+                n++;
+                if (waitingAsync) pump();
+                else doneSync = true;
+            };
+            try {
+                context.queryAction(actionName, args, function (q) {
+                    if (!waterfallActionOK(q)) {
+                        finishItem(false, 'query: ' + formatErr(q));
+                        return;
+                    }
+                    try {
+                        context.executeAction(actionName, args, function (r) {
+                            if (waterfallActionOK(r)) finishItem(true, '');
+                            else finishItem(false, 'execute: ' + formatErr(r));
+                        });
+                    } catch (execErr) {
+                        finishItem(false, 'execute exception: ' + String(execErr));
+                    }
+                });
+            } catch (queryErr) {
+                finishItem(false, 'query exception: ' + String(queryErr));
+            }
+            if (!doneSync) {
+                waitingAsync = true;
+                return;
+            }
+        }
+        if (typeof onComplete === 'function') {
+            onComplete({ placed: placed, failed: failed, total: jobs.length, firstError: firstError });
+        }
+    }
+    pump();
+}
+
 function riverPlaceRiverwalkFencesV09129(label, placedPathTiles, waterCoreSet) {
     var fenceObj = typeof riverResolveFenceV09128 === 'function' ? riverResolveFenceV09128() : null;
     if (!fenceObj || fenceObj.isNone || typeof fenceObj.index !== 'number' || fenceObj.index < 0) return;
@@ -13941,16 +13982,8 @@ function riverPlaceRiverwalkFencesV09129(label, placedPathTiles, waterCoreSet) {
         addDiagnostic('RIVERWALK FENCES ' + label + ': 0 water-facing pathway edges found.', false);
         return;
     }
-    var placed = 0, failed = 0;
-    function nextFence(n) {
-        if (n >= jobs.length) {
-            addDiagnostic('RIVERWALK FENCES ' + label + ': placed ' + placed + '/' + jobs.length +
-                ' fence segment(s) using "' + fenceObj.name + '" (' + fenceObj.identifier +
-                ', index ' + fenceObj.index + ', failed=' + failed + ').', false);
-            return;
-        }
-        var job = jobs[n];
-        var args = {
+    riverRunQueuedActionsV09129(jobs, 'wallplace', function (job) {
+        return {
             x: job.x * TILE_SIZE,
             y: job.y * TILE_SIZE,
             z: 0,
@@ -13960,21 +13993,12 @@ function riverPlaceRiverwalkFencesV09129(label, placedPathTiles, waterCoreSet) {
             secondaryColour: 2,
             tertiaryColour: 0
         };
-        try {
-            context.queryAction('wallplace', args, function (q) {
-                if (!waterfallActionOK(q)) { failed++; nextFence(n + 1); return; }
-                context.executeAction('wallplace', args, function (r) {
-                    if (waterfallActionOK(r)) placed++;
-                    else failed++;
-                    nextFence(n + 1);
-                });
-            });
-        } catch (err) {
-            failed++;
-            nextFence(n + 1);
-        }
-    }
-    nextFence(0);
+    }, null, function (res) {
+        addDiagnostic('RIVERWALK FENCES ' + label + ': placed ' + res.placed + '/' + res.total +
+            ' fence segment(s) using "' + fenceObj.name + '" (' + fenceObj.identifier +
+            ', index ' + fenceObj.index + ', failed=' + res.failed +
+            (res.firstError ? (' [' + res.firstError + ']') : '') + ').', false);
+    });
 }
 
 function riverFlushRiverwalkPathwaysV09127(label) {
@@ -14002,21 +14026,10 @@ function riverFlushRiverwalkPathwaysV09127(label) {
         return;
     }
     var railingsIdx = riverResolvePathRailingsV09127();
-    var jobs = plan.placements, placed = 0, failed = 0, flatCount = 0, slopedCount = 0;
+    var jobs = plan.placements, flatCount = 0, slopedCount = 0;
     var placedPathTiles = [];
-    function nextPath(n) {
-        if (n >= jobs.length) {
-            addDiagnostic('RIVERWALK PATHWAYS ' + label + ': placed ' + placed + '/' + jobs.length +
-                ' footpath tile(s) using "' + pathObj.name + '" (' + pathObj.identifier +
-                ', index ' + pathObj.index + ', railings ' + railingsIdx + ', edge=' + landscapingWidth +
-                ', flat=' + flatCount + ', sloped=' + slopedCount +
-                ', skippedSlope=' + plan.skippedSlope + ', skippedOccupied=' + plan.skippedOccupied +
-                ', failed=' + failed + ').', false);
-            riverPlaceRiverwalkFencesV09129(label, placedPathTiles, plan.waterCoreSet);
-            return;
-        }
-        var job = jobs[n];
-        var args = {
+    riverRunQueuedActionsV09129(jobs, 'footpathplace', function (job) {
+        return {
             x: job.x * TILE_SIZE,
             y: job.y * TILE_SIZE,
             z: job.z,
@@ -14027,27 +14040,19 @@ function riverFlushRiverwalkPathwaysV09127(label) {
             slopeDirection: job.slopeDirection,
             constructFlags: 0
         };
-        try {
-            context.queryAction('footpathplace', args, function (q) {
-                if (!waterfallActionOK(q)) { failed++; nextPath(n + 1); return; }
-                context.executeAction('footpathplace', args, function (r) {
-                    if (waterfallActionOK(r)) {
-                        placed++;
-                        placedPathTiles.push(job);
-                        if (job.slopeType === 1) slopedCount++;
-                        else flatCount++;
-                    } else {
-                        failed++;
-                    }
-                    nextPath(n + 1);
-                });
-            });
-        } catch (err) {
-            failed++;
-            nextPath(n + 1);
-        }
-    }
-    nextPath(0);
+    }, function (job) {
+        placedPathTiles.push(job);
+        if (job.slopeType === 1) slopedCount++;
+        else flatCount++;
+    }, function (res) {
+        addDiagnostic('RIVERWALK PATHWAYS ' + label + ': placed ' + res.placed + '/' + res.total +
+            ' footpath tile(s) using "' + pathObj.name + '" (' + pathObj.identifier +
+            ', index ' + pathObj.index + ', railings ' + railingsIdx + ', edge=' + landscapingWidth +
+            ', flat=' + flatCount + ', sloped=' + slopedCount +
+            ', skippedSlope=' + plan.skippedSlope + ', skippedOccupied=' + plan.skippedOccupied +
+            ', failed=' + res.failed + (res.firstError ? (' [' + res.firstError + ']') : '') + ').', false);
+        riverPlaceRiverwalkFencesV09129(label, placedPathTiles, plan.waterCoreSet);
+    });
 }
 
 function generateRiver(overrideTiles, completedCallback, constructionOptions) {
