@@ -126,6 +126,18 @@ function createHarness(opts) {
                     allocatedImages.delete(range.start);
                 }
             },
+            getPixelData(id) {
+                // Helper to build a valid 1-row RCT2 RLE pixel buffer: [rowOffLo, rowOffHi, len|0x80, xOff, ...pixels]
+                const makeRle = (pixels) => ({
+                    type: 'rle', width: pixels.length, height: 1,
+                    data: new Uint8Array([2, 0, 0x80 | pixels.length, 0, ...pixels])
+                });
+                if (id === 60011) return makeRle([100, 245, 246]);          // Wooden Post Fence: 1 color (Primary)
+                if (id === 60012) return makeRle([245, 205, 50, 100]);      // Railings: 3 colors (Primary + Secondary + Tertiary)
+                if (id === 60010) return { type: 'raw', width: 2, height: 1, data: new Uint8Array([245, 206]) }; // Brick Wall: 2 colors
+                if (id === 60013) return { type: 'raw', width: 2, height: 1, data: new Uint8Array([120, 121]) }; // Hedge: non-colorable (0 colors)
+                return { type: 'raw', width: 1, height: 1, data: new Uint8Array([120]) };
+            },
             draw(id, size, cb) {
                 const ops = [];
                 const g = {
@@ -139,7 +151,14 @@ function createHarness(opts) {
                     measureText(t) { return { width: String(t).length * 6, height: 10 }; },
                     getImage(srcId) { return { id: srcId, width: 32, height: 24, offset: { x: -16, y: -20 } }; },
                     text(t, x, y) { ops.push({ op: 'text', text: t, x, y, colour: this.colour }); },
-                    image(srcId, x, y) { ops.push({ op: 'image', srcId, x, y, colour: this.colour }); }
+                    image(srcId, x, y) {
+                        ops.push({
+                            op: 'image', srcId, x, y,
+                            colour: this.colour,
+                            secondaryColour: this.secondaryColour,
+                            tertiaryColour: this.tertiaryColour
+                        });
+                    }
                 };
                 cb(g);
                 drawnImages.set(id, { size, ops });
@@ -517,7 +536,9 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(fenceItems[0].isPressed, true, 'Default "None" must be pressed');
     assertNoNonGroupOverlap(fencePicker.widgets, 'Fence Style popup');
 
-    // Selecting Wooden Post Fence (index 1) updates Fence swatch live with centered wall preview and persists
+    // Selecting Wooden Post Fence (index 1 -> 1-color RLE) updates Fence swatch live, shows Primary picker ONLY, and persists
+    assert.equal(win.findWidget('riverwalkFenceColourLabel').isVisible, false, 'Fence color label must hide when Fence=None');
+    assert.equal(win.findWidget('riverwalkFencePrimaryColourPicker').isVisible, false);
     const noneImgId = fenceBtn.image;
     fenceItems[1].onClick();
     assert.equal(h.ui.getWindow('rwb-visual-object-picker'), null);
@@ -525,8 +546,46 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(typeof woodImgId, 'number');
     assert.notEqual(woodImgId, noneImgId);
     const woodDraw = h.drawnImages.get(woodImgId);
-    assert(woodDraw && woodDraw.ops.some(o => o.op === 'image' && o.srcId === 60011 && o.x === 21 && o.y === 24),
-        'Fence preview must center negative-offset wall sprite 60011 inside 43x32 canvas');
+    assert(woodDraw && woodDraw.ops.some(o => o.op === 'image' && o.srcId === 60011 && o.x === 21 && o.y === 24 && o.colour === 24 && o.secondaryColour === undefined),
+        '1-color Fence preview must center sprite 60011 and remap Primary colour only');
+    assert.equal(win.findWidget('riverwalkFenceColourLabel').isVisible, true);
+    assert.equal(win.findWidget('riverwalkFencePrimaryColourPicker').isVisible, true, '1-color fence must show Primary picker');
+    assert.equal(win.findWidget('riverwalkFenceSecondaryColourPicker').isVisible, false, '1-color fence must hide Secondary picker');
+    assert.equal(win.findWidget('riverwalkFenceTertiaryColourPicker').isVisible, false, '1-color fence must hide Tertiary picker');
+    assertNoNonGroupOverlap(win.widgets, 'River tab (Riverwalk 1-color fence)');
+
+    // Changing Primary colour redraws preview in-place (zero new allocations) and persists
+    const allocBeforeColour = h.allocatedImages.size;
+    win.findWidget('riverwalkFencePrimaryColourPicker').onChange(14);
+    assert.equal(h.allocatedImages.size, allocBeforeColour, 'Changing fence colour must redraw in-place without leaking image slots');
+    assert.equal(win.findWidget('riverwalkFenceStyleButton').image, woodImgId);
+    assert(h.drawnImages.get(woodImgId).ops.some(o => o.op === 'image' && o.colour === 14));
+    assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].riverwalkFencePrimaryColour, 14);
+
+    // Selecting Railings (index 2 -> 3-color RLE) shows ALL 3 pickers (Primary, Secondary, Tertiary) with zero overlaps
+    win.findWidget('riverwalkFenceStyleButton').onClick();
+    h.ui.getWindow('rwb-visual-object-picker').findWidget('visualPickerItem_2').onClick();
+    assert.equal(win.findWidget('riverwalkFencePrimaryColourPicker').isVisible, true);
+    assert.equal(win.findWidget('riverwalkFenceSecondaryColourPicker').isVisible, true, '3-color fence must show Secondary picker');
+    assert.equal(win.findWidget('riverwalkFenceTertiaryColourPicker').isVisible, true, '3-color fence must show Tertiary picker');
+    assertNoNonGroupOverlap(win.widgets, 'River tab (Riverwalk 3-color fence)');
+    win.findWidget('riverwalkFenceSecondaryColourPicker').onChange(19);
+    win.findWidget('riverwalkFenceTertiaryColourPicker').onChange(7);
+    assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].riverwalkFenceSecondaryColour, 19);
+    assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].riverwalkFenceTertiaryColour, 7);
+
+    // Selecting Hedge (index 3 -> non-colorable) hides ALL 3 pickers and draws native un-remapped sprite
+    win.findWidget('riverwalkFenceStyleButton').onClick();
+    h.ui.getWindow('rwb-visual-object-picker').findWidget('visualPickerItem_3').onClick();
+    assert.equal(win.findWidget('riverwalkFenceColourLabel').isVisible, false, 'Non-colorable fence must hide Color label');
+    assert.equal(win.findWidget('riverwalkFencePrimaryColourPicker').isVisible, false, 'Non-colorable fence must hide Primary picker');
+    const hedgeImgId = win.findWidget('riverwalkFenceStyleButton').image;
+    assert(h.drawnImages.get(hedgeImgId).ops.some(o => o.op === 'image' && o.srcId === 60013 && o.colour === undefined),
+        'Non-colorable fence preview must leave g.colour undefined for native artwork');
+
+    // Switch back to Wooden Post Fence for Edge=0 and reload persistence checks
+    win.findWidget('riverwalkFenceStyleButton').onClick();
+    h.ui.getWindow('rwb-visual-object-picker').findWidget('visualPickerItem_1').onClick();
     assert.equal(win.findWidget('riverwalkFenceStyleButton').tooltip, 'Fence style: Wooden Post Fence (click to change)');
     assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].riverwalkFenceId,
         'rct2.scenery_wall.wallwdps');
@@ -539,6 +598,7 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(win.findWidget('canalWallStyleButton').isDisabled, false, 'Wall swatch stays enabled when Edge=0');
     assert.equal(win.findWidget('riverwalkPathStyleButton').isDisabled, true, 'Path swatch disables when Edge=0');
     assert.equal(win.findWidget('riverwalkFenceStyleButton').isDisabled, true, 'Fence swatch disables when Edge=0');
+    assert.equal(win.findWidget('riverwalkFencePrimaryColourPicker').isDisabled, true, 'Fence colour picker disables when Edge=0');
 
     // Restore Edge=1 so Fence swatch is clickable after reload
     win.findWidget('landscapingWidthSpinner').onIncrement();
@@ -557,6 +617,9 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(winReload.findWidget('canalWallStyleButton').image, 40004, 'Persisted Stone (Grey) wall sprite must reload');
     assert.equal(winReload.findWidget('riverwalkPathStyleButton').image, 50003, 'Persisted Dirt path sprite must reload');
     assert.equal(winReload.findWidget('riverwalkFenceStyleButton').tooltip, 'Fence style: Wooden Post Fence (click to change)');
+    assert.equal(winReload.findWidget('riverwalkFencePrimaryColourPicker').colour, 14, 'Persisted fence primary colour must reload');
+    assert.equal(hReload.ctx.riverwalkFenceSecondaryColour, 19, 'Persisted fence secondary colour must reload');
+    assert.equal(hReload.ctx.riverwalkFenceTertiaryColour, 7, 'Persisted fence tertiary colour must reload');
     assert.equal(winReload.findWidget('riverwalkStraightenDropdown').isVisible, true);
     assert.equal(winReload.findWidget('riverwalkStraightenDropdown').selectedIndex, 2, 'Persisted Auto-straighten Low must reload');
     assert.equal(winReload.findWidget('landscapingDensityDropdown').isVisible, false);
@@ -577,6 +640,8 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(winReload.findWidget('canalWallStyleButton').isVisible, false);
     assert.equal(winReload.findWidget('riverwalkPathStyleButton').isVisible, false);
     assert.equal(winReload.findWidget('riverwalkFenceStyleButton').isVisible, false);
+    assert.equal(winReload.findWidget('riverwalkFenceColourLabel').isVisible, false);
+    assert.equal(winReload.findWidget('riverwalkFencePrimaryColourPicker').isVisible, false);
     assert.equal(winReload.findWidget('riverwalkStraightenLabel').isVisible, false);
     assert.equal(winReload.findWidget('riverwalkStraightenDropdown').isVisible, false);
     assert.equal(winReload.findWidget('landscapingDensityLabel').isVisible, true);

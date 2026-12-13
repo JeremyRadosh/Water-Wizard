@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9131 (Unified River Style combining Bank & Landscaping with reorganized UI).
+// Water Wizard — experimental v0.9132 (Auto-detected Primary/Secondary/Tertiary Fence color pickers).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9131";
+var PLUGIN_VERSION = "0.9132";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // OpenRCT2 colour index for recolorable waterfall walls (7 = Light blue).
 var WATERFALL_WALL_DEFAULT_COLOUR = 7;
@@ -81,6 +81,12 @@ var landscapingDensity = "medium";
 var selectedCanalWallEdgeId = "";
 var selectedRiverwalkPathSurfaceId = "";
 var selectedRiverwalkFenceId = "";
+var RIVERWALK_FENCE_DEFAULT_PRIMARY = 24;   // Dark Brown
+var RIVERWALK_FENCE_DEFAULT_SECONDARY = 2;  // White
+var RIVERWALK_FENCE_DEFAULT_TERTIARY = 0;   // Black
+var riverwalkFencePrimaryColour = RIVERWALK_FENCE_DEFAULT_PRIMARY;
+var riverwalkFenceSecondaryColour = RIVERWALK_FENCE_DEFAULT_SECONDARY;
+var riverwalkFenceTertiaryColour = RIVERWALK_FENCE_DEFAULT_TERTIARY;
 var waterLevel = 1; // Number of water increments above the flat riverbed.
 var generateWater = true;
 var selectedBankType = "gentle_slope";
@@ -112,6 +118,9 @@ function buildUserSettingsPayload(){
         canalWallEdgeId:selectedCanalWallEdgeId,
         riverwalkPathSurfaceId:selectedRiverwalkPathSurfaceId,
         riverwalkFenceId:selectedRiverwalkFenceId,
+        riverwalkFencePrimaryColour:riverwalkFencePrimaryColour,
+        riverwalkFenceSecondaryColour:riverwalkFenceSecondaryColour,
+        riverwalkFenceTertiaryColour:riverwalkFenceTertiaryColour,
         landscapingOptions:JSON.parse(JSON.stringify(landscapingOptions)),
         waterfallChurnEnabled:!!waterfallChurnEnabled,
         waterfallColour:WATERFALL_WALL_PRIMARY_COLOUR,
@@ -168,6 +177,16 @@ function setWaterfallWallColour(colour){
     maybeAutoSaveUserSettings();
     refreshWindow();
 }
+function setRiverwalkFenceColour(slot, colour){
+    if(!isValidWaterfallColour(colour))return;
+    if(slot===1)riverwalkFencePrimaryColour=colour;
+    else if(slot===2)riverwalkFenceSecondaryColour=colour;
+    else if(slot===3)riverwalkFenceTertiaryColour=colour;
+    else return;
+    log("Fence colour slot "+slot+" set to palette index "+colour+".");
+    maybeAutoSaveUserSettings();
+    refreshWindow();
+}
 function loadUserSettings(){
     try{
         var p=context.sharedStorage.get(USER_SETTINGS_KEY);
@@ -187,6 +206,12 @@ function loadUserSettings(){
             selectedRiverwalkPathSurfaceId=p.riverwalkPathSurfaceId;
         if(typeof p.riverwalkFenceId==="string")
             selectedRiverwalkFenceId=p.riverwalkFenceId;
+        if(isValidWaterfallColour(p.riverwalkFencePrimaryColour))
+            riverwalkFencePrimaryColour=p.riverwalkFencePrimaryColour;
+        if(isValidWaterfallColour(p.riverwalkFenceSecondaryColour))
+            riverwalkFenceSecondaryColour=p.riverwalkFenceSecondaryColour;
+        if(isValidWaterfallColour(p.riverwalkFenceTertiaryColour))
+            riverwalkFenceTertiaryColour=p.riverwalkFenceTertiaryColour;
         if(BANK_TYPES.indexOf(p.selectedBankType)>=0)selectedBankType=p.selectedBankType;
         if(RIVERWALK_STRAIGHTEN_MODES.indexOf(p.riverwalkStraightenMode)>=0)
             riverwalkStraightenMode=p.riverwalkStraightenMode;
@@ -10935,6 +10960,32 @@ function refreshWindow() {
             ? ("Fence style: "+activeFence.name+(landscapingWidth<=0?" (set Edge > 0 to enable)":" (click to change)"))
             : ("Fence style: None"+(landscapingWidth<=0?" (set Edge > 0 to enable)":" (click to choose canal fence)"));
     }
+    var fenceSlots=(isPathwaysWalls&&activeFence&&!activeFence.isNone)
+        ? riverDetectFenceColourSlotsV09132(activeFence)
+        : { primary:false, secondary:false, tertiary:false };
+    var fenceColourLabel=win.findWidget("riverwalkFenceColourLabel");
+    if(fenceColourLabel){
+        fenceColourLabel.isVisible=fenceSlots.primary;
+        fenceColourLabel.isDisabled=fenceDisabled;
+    }
+    var fenceP1=win.findWidget("riverwalkFencePrimaryColourPicker");
+    if(fenceP1){
+        fenceP1.isVisible=fenceSlots.primary;
+        fenceP1.isDisabled=fenceDisabled;
+        fenceP1.colour=riverwalkFencePrimaryColour;
+    }
+    var fenceP2=win.findWidget("riverwalkFenceSecondaryColourPicker");
+    if(fenceP2){
+        fenceP2.isVisible=fenceSlots.secondary;
+        fenceP2.isDisabled=fenceDisabled;
+        fenceP2.colour=riverwalkFenceSecondaryColour;
+    }
+    var fenceP3=win.findWidget("riverwalkFenceTertiaryColourPicker");
+    if(fenceP3){
+        fenceP3.isVisible=fenceSlots.tertiary;
+        fenceP3.isDisabled=fenceDisabled;
+        fenceP3.colour=riverwalkFenceTertiaryColour;
+    }
     if(!isPathwaysWalls)closeVisualObjectPickerV09126();
 
     var selectButton = win.findWidget("selectPathButton");
@@ -13666,6 +13717,7 @@ function riverResolvePathSurfaceV09126() {
 }
 
 var riverFencePreviewCacheV09128 = {};
+var riverFenceColourSlotsCacheV09132 = {};
 
 function riverClearFencePreviewCacheV09128() {
     if (typeof ui !== 'undefined' && ui && ui.imageManager && typeof ui.imageManager.free === 'function') {
@@ -13678,6 +13730,69 @@ function riverClearFencePreviewCacheV09128() {
         }
     }
     riverFencePreviewCacheV09128 = {};
+    riverFenceColourSlotsCacheV09132 = {};
+}
+
+// Inspects a wall/fence sprite's 8bpp palette pixels via ui.imageManager.getPixelData
+// to detect Primary (243..254), Secondary (202..213), and Tertiary (46..57) remap slots,
+// because OpenRCT2's WallObject API does not expose WallSceneryFlag directly.
+function riverDetectFenceColourSlotsV09132(item) {
+    if (!item || item.isNone || typeof item.baseImageId !== 'number') {
+        return { primary: false, secondary: false, tertiary: false };
+    }
+    var cacheKey = String(item.baseImageId);
+    if (riverFenceColourSlotsCacheV09132[cacheKey]) {
+        return riverFenceColourSlotsCacheV09132[cacheKey];
+    }
+    var hasGetPixelData = typeof ui !== 'undefined' && ui && ui.imageManager &&
+        typeof ui.imageManager.getPixelData === 'function';
+    if (!hasGetPixelData) {
+        return { primary: false, secondary: false, tertiary: false };
+    }
+    var hasP = false, hasS = false, hasT = false;
+    function scanByte(b) {
+        if (b >= 243 && b <= 254) hasP = true;
+        else if (b >= 202 && b <= 213) hasS = true;
+        else if (b >= 46 && b <= 57) hasT = true;
+    }
+    try {
+        var maxScan = (typeof item.numImages === 'number' && item.numImages >= 2) ? 2 : 1;
+        for (var off = 0; off < maxScan; off++) {
+            var pd = ui.imageManager.getPixelData(item.baseImageId + off);
+            if (!pd || !pd.data || !pd.data.length) continue;
+            var data = pd.data;
+            if (pd.type === 'raw') {
+                for (var i = 0; i < data.length; i++) scanByte(data[i]);
+            } else if (pd.type === 'rle') {
+                var h = pd.height || 0;
+                if (h <= 0 || data.length < h * 2) continue;
+                for (var row = 0; row < h; row++) {
+                    var pos = data[row * 2] | (data[row * 2 + 1] << 8);
+                    var guard = 0;
+                    while (pos + 1 < data.length && guard < 256) {
+                        guard++;
+                        var hdr = data[pos];
+                        var len = hdr & 0x7F;
+                        pos += 2;
+                        for (var k = 0; k < len && pos < data.length; k++) {
+                            scanByte(data[pos++]);
+                        }
+                        if ((hdr & 0x80) !== 0) break;
+                    }
+                }
+            }
+        }
+    } catch (err) {
+        return { primary: false, secondary: false, tertiary: false };
+    }
+    // Mirror OpenRCT2 Scenery.cpp colour hierarchy: Secondary requires Primary; Tertiary requires both.
+    var slots = {
+        primary: hasP,
+        secondary: hasP && hasS,
+        tertiary: hasP && hasS && hasT
+    };
+    riverFenceColourSlotsCacheV09132[cacheKey] = slots;
+    return slots;
 }
 
 // Renders a centered 43x32 preview sprite via ui.imageManager so both "None" and
@@ -13692,14 +13807,25 @@ function riverGetFencePreviewImageIdV09128(item) {
         return (!item.isNone && typeof item.baseImageId === 'number') ? item.baseImageId : null;
     }
     var key = item.isNone ? 'none' : ('wall:' + item.baseImageId);
-    if (riverFencePreviewCacheV09128[key]) {
-        return riverFencePreviewCacheV09128[key].id;
+    var slots = item.isNone ? null : riverDetectFenceColourSlotsV09132(item);
+    var colourSig = item.isNone
+        ? 'none'
+        : (slots.primary
+            ? (riverwalkFencePrimaryColour + ',' + (slots.secondary ? riverwalkFenceSecondaryColour : '-') + ',' +
+                (slots.tertiary ? riverwalkFenceTertiaryColour : '-'))
+            : 'native');
+    var cached = riverFencePreviewCacheV09128[key];
+    if (cached && cached.colourSig === colourSig) {
+        return cached.id;
     }
     if (!item.isNone && typeof item.baseImageId !== 'number') return null;
-    var range = null;
-    try { range = ui.imageManager.allocate(1); } catch (err) { return null; }
-    if (!range || typeof range.start !== 'number') return null;
-    var imgId = range.start;
+    var range = cached ? cached.range : null;
+    var imgId = cached ? cached.id : null;
+    if (!cached) {
+        try { range = ui.imageManager.allocate(1); } catch (err) { return null; }
+        if (!range || typeof range.start !== 'number') return null;
+        imgId = range.start;
+    }
     var W = 43, H = 32;
     try {
         ui.imageManager.draw(imgId, { width: W, height: H }, function (g) {
@@ -13712,10 +13838,10 @@ function riverGetFencePreviewImageIdV09128(item) {
                 var ty = Math.max(0, Math.floor((H - sz.height) / 2));
                 g.text('None', tx, ty);
             } else {
-                // Neutral warm wood/white/black defaults so recolorable fences render naturally.
-                g.colour = 24;
-                g.secondaryColour = 2;
-                g.tertiaryColour = 0;
+                // Only apply colour remapping for detected colour slots so non-colorable walls render natively.
+                g.colour = slots.primary ? riverwalkFencePrimaryColour : undefined;
+                g.secondaryColour = slots.secondary ? riverwalkFenceSecondaryColour : undefined;
+                g.tertiaryColour = slots.tertiary ? riverwalkFenceTertiaryColour : undefined;
                 var info = typeof g.getImage === 'function' ? g.getImage(item.baseImageId) : null;
                 if (info && info.width > 0 && info.height > 0 && info.offset) {
                     var dx = Math.floor((W - info.width) / 2) - info.offset.x;
@@ -13729,10 +13855,12 @@ function riverGetFencePreviewImageIdV09128(item) {
             }
         });
     } catch (drawErr) {
-        try { ui.imageManager.free(range); } catch (ignore) { /* ignore */ }
+        if (!cached) {
+            try { ui.imageManager.free(range); } catch (ignore) { /* ignore */ }
+        }
         return (!item.isNone && typeof item.baseImageId === 'number') ? item.baseImageId : null;
     }
-    riverFencePreviewCacheV09128[key] = { id: imgId, range: range };
+    riverFencePreviewCacheV09128[key] = { id: imgId, range: range, colourSig: colourSig };
     return imgId;
 }
 
@@ -13763,7 +13891,8 @@ function riverGetAvailableFencesV09128() {
             identifier: id,
             name: displayName,
             isNone: false,
-            baseImageId: typeof o.baseImageId === 'number' ? o.baseImageId : null
+            baseImageId: typeof o.baseImageId === 'number' ? o.baseImageId : null,
+            numImages: typeof o.numImages === 'number' ? o.numImages : 1
         };
         if (/fence|rail|hedge|post|picket|balust|guard|parapet|barricade/.test(idL) ||
             /\b(fence|railings?|hedge|post|picket|balustrade|guard|parapet)\b/.test(nameL)) {
@@ -14071,9 +14200,9 @@ function riverPlaceRiverwalkFencesV09129(label, placedPathTiles, waterCoreSet) {
             z: 0,
             object: fenceObj.index,
             edge: job.edge,
-            primaryColour: 24,
-            secondaryColour: 2,
-            tertiaryColour: 0
+            primaryColour: riverwalkFencePrimaryColour,
+            secondaryColour: riverwalkFenceSecondaryColour,
+            tertiaryColour: riverwalkFenceTertiaryColour
         };
     }, null, function (res) {
         addDiagnostic('RIVERWALK FENCES ' + label + ': placed ' + res.placed + '/' + res.total +
@@ -14492,6 +14621,9 @@ function buildRiverTabWidgets() {
     var fenceState = riverGetFencePickerStateV09128();
     var fenceDisabled = landscapingWidth <= 0 || generationInProgress;
     var fencePreviewId = fenceState.active ? riverGetFencePreviewImageIdV09128(fenceState.active) : null;
+    var fenceSlots = (isPathwaysWalls && fenceState.active && !fenceState.active.isNone)
+        ? riverDetectFenceColourSlotsV09132(fenceState.active)
+        : { primary: false, secondary: false, tertiary: false };
     return [
         // Group 1: River Dimensions (pure waterway geometry + combined footprint readouts)
         { type:"groupbox", x:8, y:49, width:324, height:82, text:"River Dimensions" },
@@ -14553,6 +14685,20 @@ function buildRiverTabWidgets() {
             onChange:function(i){
                 if(i>=0&&i<RIVERWALK_STRAIGHTEN_MODES.length)setRiverwalkStraightenMode(RIVERWALK_STRAIGHTEN_MODES[i]);
             } },
+        { type:"label", name:"riverwalkFenceColourLabel", x:222, y:175, width:38, height:14,
+            text:"Color:", isVisible:fenceSlots.primary, isDisabled:fenceDisabled },
+        { type:"colourpicker", name:"riverwalkFencePrimaryColourPicker", x:264, y:173, width:14, height:14,
+            colour:riverwalkFencePrimaryColour, isVisible:fenceSlots.primary, isDisabled:fenceDisabled,
+            tooltip:"Fence primary color",
+            onChange:function(c){setRiverwalkFenceColour(1,c);} },
+        { type:"colourpicker", name:"riverwalkFenceSecondaryColourPicker", x:282, y:173, width:14, height:14,
+            colour:riverwalkFenceSecondaryColour, isVisible:fenceSlots.secondary, isDisabled:fenceDisabled,
+            tooltip:"Fence secondary color",
+            onChange:function(c){setRiverwalkFenceColour(2,c);} },
+        { type:"colourpicker", name:"riverwalkFenceTertiaryColourPicker", x:300, y:173, width:14, height:14,
+            colour:riverwalkFenceTertiaryColour, isVisible:fenceSlots.tertiary, isDisabled:fenceDisabled,
+            tooltip:"Fence tertiary color",
+            onChange:function(c){setRiverwalkFenceColour(3,c);} },
         { type:"label", name:"riverStyleHintLabel", x:16, y:207, width:308, height:14,
             text:formatRiverStyleHint(), isVisible:!isRiverwalkSelected },
         { type:"label", name:"canalWallStyleLabel", x:16, y:207, width:32, height:14,
@@ -14654,8 +14800,8 @@ function buildInfoTabWidgets() {
         { type:"label", x:16, y:189, width:308, height:14, text:"3. Click Build River, then configure waterfalls." },
 
         { type:"groupbox", x:8, y:219, width:324, height:64, text:"Latest Changes" },
-        { type:"label", x:16, y:235, width:308, height:14, text:"v"+PLUGIN_VERSION+": Unified River Style dropdown &" },
-        { type:"label", x:16, y:251, width:308, height:14, text:"streamlined Riverwalk/Landscaping UI." },
+        { type:"label", x:16, y:235, width:308, height:14, text:"v"+PLUGIN_VERSION+": Auto-detected Fence color pickers (1-3" },
+        { type:"label", x:16, y:251, width:308, height:14, text:"color slots) & unified River Style UI." },
         { type:"label", x:16, y:267, width:308, height:14, text:"See CHANGELOG.md on GitHub for full history." }
     ];
 }
