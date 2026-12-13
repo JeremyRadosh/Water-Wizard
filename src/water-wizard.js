@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9123 (Add Tropical Beach clustered palm tree placement and Density dropdown).
+// Water Wizard — experimental v0.9124 (Fix hybrid exit-from-water join failing on curved or short exit stretches).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9123";
+var PLUGIN_VERSION = "0.9124";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // OpenRCT2 colour index for recolorable waterfall walls (7 = Light blue).
 var WATERFALL_WALL_DEFAULT_COLOUR = 7;
@@ -9611,16 +9611,18 @@ function rwbHybridPartitionV09038(allowed){
             }
         }
         if(first<0||last-first<2)return null;
-        return onLeft?Math.min(last-1,first+1):Math.max(first+1,last-1);
+        return {cut:onLeft?Math.min(last-1,first+1):Math.max(first+1,last-1),first:first,last:last};
     }
     for(i=0;i<runs.length;i++){
         var r=runs[i];if(r.type!=='existing_water')continue;
         var left=i>0&&runs[i-1].type==='new_channel'?runs[i-1]:null;
         var right=i+1<runs.length&&runs[i+1].type==='new_channel'?runs[i+1]:null;
-        if(left){var cut=findCut(r,left,false);if(cut===null)return null;
-            mouths.push({name:'entry-to-water-'+i,lo:Math.max(left.startIndex,cut-4),hi:Math.min(pts.length-1,r.endIndex),maskStart:cut,maskEnd:r.endIndex,waterZ:r.waterZ});}
-        if(right){cut=findCut(r,right,true);if(cut===null)return null;
-            mouths.push({name:'exit-from-water-'+i,lo:r.startIndex,hi:Math.min(right.endIndex,cut+2),maskStart:r.startIndex,maskEnd:cut,waterZ:r.waterZ});}
+        if(left){var lc=findCut(r,left,false);if(lc===null)return null;
+            var safeLo=(lc.first>left.startIndex&&lc.first+1<lc.cut)?lc.first+1:lc.first;
+            mouths.push({name:'entry-to-water-'+i,lo:Math.max(safeLo,lc.cut-4),hi:Math.min(pts.length-1,r.endIndex),maskStart:lc.cut,maskEnd:r.endIndex,waterZ:r.waterZ});}
+        if(right){var rc=findCut(r,right,true);if(rc===null)return null;
+            var safeHi=(rc.last<right.endIndex&&rc.last-1>rc.cut)?rc.last-1:rc.last;
+            mouths.push({name:'exit-from-water-'+i,lo:r.startIndex,hi:Math.min(safeHi,rc.cut+4),maskStart:r.startIndex,maskEnd:rc.cut,waterZ:r.waterZ});}
     }
     if(!mouths.length)return null;
     function closest(x,y){var best=1e9,idx=0;for(var q=0;q<pts.length;q++){
@@ -10242,8 +10244,8 @@ function rwbHybridFinishMouthsV09038(){
                 hybridMinorSeam:true,hybridShorelineWaterlineCap:false,hybridMouthBankRadius:adjustedRadius};
             var firstPt=riverPoints[0],lastPt=riverPoints[riverPoints.length-1];
             var firstSurf=firstPt?getSurface(firstPt.x,firstPt.y):null,lastSurf=lastPt?getSurface(lastPt.x,lastPt.y):null;
-            if(m.name.indexOf('entry-to-water-')===0&&lastSurf&&lastSurf.waterHeight===m.waterZ)wjOpts.virtualEndWater=m.waterZ;
-            if(m.name.indexOf('exit-from-water-')===0&&firstSurf&&firstSurf.waterHeight===m.waterZ)wjOpts.virtualStartWater=m.waterZ;
+            if(firstSurf&&firstSurf.waterHeight===m.waterZ)wjOpts.virtualStartWater=m.waterZ;
+            if(lastSurf&&lastSurf.waterHeight===m.waterZ)wjOpts.virtualEndWater=m.waterZ;
             log('HYBRID MOUTH BANK v0.9039: '+m.name+' radius='+adjustedRadius+'; configured river depth='+riverDepth+' (preserved).');
             var p=rwbWaterJoinV9012Plan(m.bed,wjOpts);
             if((!p||p.error)&&adjustedRadius<riverDepth){
@@ -13331,8 +13333,8 @@ function buildInfoTabWidgets() {
         { type:"label", x:16, y:189, width:308, height:14, text:"3. Click Build River, then configure waterfalls." },
 
         { type:"groupbox", x:8, y:219, width:324, height:64, text:"Latest Changes" },
-        { type:"label", x:16, y:235, width:308, height:14, text:"v"+PLUGIN_VERSION+": Tropical Beach palm tree clusters &" },
-        { type:"label", x:16, y:251, width:308, height:14, text:"Density selector, smooth river intersections." },
+        { type:"label", x:16, y:235, width:308, height:14, text:"v"+PLUGIN_VERSION+": Fix hybrid river exit-join rollback" },
+        { type:"label", x:16, y:251, width:308, height:14, text:"and Tropical Beach palm tree clusters." },
         { type:"label", x:16, y:267, width:308, height:14, text:"See CHANGELOG.md on GitHub for full history." }
     ];
 }
