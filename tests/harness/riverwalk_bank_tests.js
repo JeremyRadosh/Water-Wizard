@@ -902,4 +902,90 @@ function buildSandbox(W, H, initCell, edgeObjects) {
         assert.equal(resExisting.placements.length, 3);
     }
 
-console.log('PASS: Riverwalk Step 1 + selectable Wall/Path/Fence styles, Edge footpaths & dead-end ramp pruning, canal fences, O(1) long-river action queue, path straightening, auto-select Pathways & Walls, and stepped/L-turn waterfalls verified');
+    // 14. Post-build selection clearing (Issue #53 / v0.9134):
+    //     Completed river selection is cleared after build (and after Waterfall Wizard Done),
+    //     so changing Style/Edge/Bed Width/Depth/Auto-straighten never re-displays the old highlight,
+    //     while Water Wizard Tester's captureRiverTestFixture() still captures the last built route.
+    {
+        // 14a. Flat build (0 waterfalls): clears selection immediately after completion
+        const hFlat = buildSandbox(40, 30, () => ({ b: 14 }));
+        const pts = [];
+        for (let x = 10; x <= 20; x++) pts.push({ x, y: 15 });
+        hFlat.ctx.riverPoints = pts;
+        hFlat.ctx.riverStrokeStarts = [0];
+        hFlat.ctx.riverWidth = 2;
+        hFlat.ctx.riverDepth = 3;
+        hFlat.ctx.waterLevel = 2;
+        hFlat.ctx.landscapingWidth = 2;
+        hFlat.ctx.generateWater = true;
+        hFlat.ctx.selectBankType('riverwalk');
+        hFlat.ctx.riverBuildWithFeedback();
+
+        assert.equal(hFlat.ctx.riverPoints.length, 0, 'Flat build must clear riverPoints after completion');
+        assert.equal(hFlat.ctx.riverStrokeStarts.length, 0, 'Flat build must clear riverStrokeStarts after completion');
+        assert.equal(hFlat.ctx.ui.tileSelection.tiles.length, 0, 'Flat build must leave tileSelection empty');
+
+        // Changing Style, Auto-straighten, Bank, Edge, or calling refreshPathPreview must NOT re-highlight
+        hFlat.ctx.setLandscapingOption('lushVegetation', true);
+        hFlat.ctx.setLandscapingOption('sandyShore', true);
+        hFlat.ctx.setLandscapingOption('pathwaysWalls', true);
+        hFlat.ctx.setRiverwalkStraightenMode('low');
+        hFlat.ctx.landscapingWidth = 3;
+        hFlat.ctx.refreshPathPreview();
+        assert.equal(hFlat.ctx.ui.tileSelection.tiles.length, 0,
+            'Changing Style/Edge/Straighten after completed build must NOT re-highlight the old river');
+
+        // Water Wizard Tester captureRiverTestFixture() still succeeds using last built snapshot
+        const snap = JSON.parse(JSON.stringify(hFlat.ctx.captureRiverTestFixture()));
+        assert.equal(snap.ok, true, 'captureRiverTestFixture must still capture the last completed river');
+        assert.equal(snap.fixture.points.length, pts.length, 'Captured fixture must preserve all built points');
+        assert.equal(snap.fixture.riverWidth, 2, 'Captured fixture must preserve built riverWidth');
+
+        // Explicit Clear drops the backup snapshot as well
+        hFlat.ctx.clearPath();
+        const afterClear = JSON.parse(JSON.stringify(hFlat.ctx.captureRiverTestFixture()));
+        assert.equal(afterClear.ok, false, 'clearPath must clear the post-build fixture snapshot');
+
+        // 14b. Stepped build (with Waterfall Wizard): keeps riverPoints until Done, then clears cleanly
+        const hStep = buildSandbox(60, 40, (x) => {
+            if (x <= 24) return { b: 20, s: 0 };
+            if (x === 25) return { b: 18, s: 12 };
+            if (x === 26) return { b: 16, s: 12 };
+            if (x === 27) return { b: 14, s: 12 };
+            return { b: 14, s: 0 };
+        });
+        const stepPts = [];
+        for (let x = 10; x <= 45; x++) stepPts.push({ x, y: 20 });
+        hStep.ctx.riverPoints = stepPts;
+        hStep.ctx.riverStrokeStarts = [0];
+        hStep.ctx.riverWidth = 2;
+        hStep.ctx.riverDepth = 3;
+        hStep.ctx.waterLevel = 2;
+        hStep.ctx.landscapingWidth = 1;
+        hStep.ctx.generateWater = true;
+        hStep.ctx.selectBankType('riverwalk');
+        hStep.ctx.riverBuildWithFeedback();
+
+        assert(hStep.getWfWin(), 'Stepped build must open Waterfall Wizard');
+        assert(hStep.ctx.riverPoints.length > 0, 'riverPoints must stay available until Waterfall Wizard finishes');
+        // Changing Style while Waterfall Wizard is open must NOT clobber highlight with old river preview
+        hStep.ctx.ui.tileSelection.tiles = [];
+        hStep.ctx.setLandscapingOption('pathwaysWalls', true);
+        assert.equal(hStep.ctx.ui.tileSelection.tiles.length, 0,
+            'Changing Style while Waterfall Wizard is active must not re-display old river preview');
+
+        hStep.getWfWin().widgets.find(w => w.type === 'button' && w.text === 'Build').onClick();
+        hStep.ctx.waterfallWizardFinish();
+
+        assert.equal(hStep.ctx.riverPoints.length, 0, 'Completing Waterfall Wizard must clear riverPoints');
+        assert.equal(hStep.ctx.riverStrokeStarts.length, 0, 'Completing Waterfall Wizard must clear riverStrokeStarts');
+        assert.equal(hStep.ctx.ui.tileSelection.tiles.length, 0, 'Completing Waterfall Wizard must clear tileSelection');
+        hStep.ctx.setLandscapingOption('lushVegetation', true);
+        assert.equal(hStep.ctx.ui.tileSelection.tiles.length, 0,
+            'Changing Style after Waterfall Wizard Done must NOT re-highlight the old river');
+        const stepSnap = JSON.parse(JSON.stringify(hStep.ctx.captureRiverTestFixture()));
+        assert.equal(stepSnap.ok, true, 'captureRiverTestFixture must work after Waterfall Wizard Done');
+        assert.equal(stepSnap.fixture.points.length, stepPts.length);
+    }
+
+console.log('PASS: Riverwalk Step 1 + selectable Wall/Path/Fence styles, Edge footpaths & dead-end ramp pruning, post-build selection clear, canal fences, O(1) long-river action queue, path straightening, auto-select Pathways & Walls, and stepped/L-turn waterfalls verified');
