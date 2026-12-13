@@ -624,6 +624,9 @@ function buildSandbox(W, H, initCell, edgeObjects) {
         hFence.ctx.selectBankType('riverwalk');
         // Available fences: [0: None, 1: Wooden Post Fence (idx 9), 2: Railings (idx 10)]
         hFence.ctx.setRiverwalkFenceByIndex(1);
+        hFence.ctx.setRiverwalkFenceColour(1, 14);
+        hFence.ctx.setRiverwalkFenceColour(2, 19);
+        hFence.ctx.setRiverwalkFenceColour(3, 7);
         hFence.ctx.riverBuildWithFeedback();
 
         // Canal is x=10..21 (12 tiles) x y=15..16 (2 tiles).
@@ -636,6 +639,9 @@ function buildSandbox(W, H, initCell, edgeObjects) {
             fenceKeys.add(`${tx},${ty}:${w.edge}`);
             assert.equal(w.z, 0, 'Fence wallplace must use z=0 for automatic terrain height & slope matching');
             assert.equal(w.object, 9, 'Fence must use user-selected Wooden Post Fence index 9');
+            assert.equal(w.primaryColour, 14, 'Fence must use chosen primary colour 14');
+            assert.equal(w.secondaryColour, 19, 'Fence must use chosen secondary colour 19');
+            assert.equal(w.tertiaryColour, 7, 'Fence must use chosen tertiary colour 7');
             // Ring-2 tiles must NEVER receive fences
             assert(tx >= 9 && tx <= 22 && ty >= 14 && ty <= 17, `Ring-2 tile ${tx},${ty} must not get a canal fence`);
             // Outer diagonal corners must NEVER receive fences
