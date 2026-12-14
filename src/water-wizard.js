@@ -15050,6 +15050,7 @@ function riverPartitionBoardwalkSectionsV09138(placements, strokes, canalWidth, 
 
     var allSegs = [];
     var macroSegsByStroke = {};
+    var maxLegByStroke = {};
     for (var si = 0; si < (strokes || []).length; si++) {
         var rawStroke = strokes[si];
         if (!rawStroke || rawStroke.length < 2) continue;
@@ -15084,7 +15085,9 @@ function riverPartitionBoardwalkSectionsV09138(placements, strokes, canalWidth, 
             }
         }
         var fineIdx = simplifyDP(rawPts, 1.0, sharpPins);
-        macroSegsByStroke[si] = toSegs(rawPts, fineIdx, sharpSet, si);
+        var strokeMacroSegs = toSegs(rawPts, fineIdx, sharpSet, si);
+        macroSegsByStroke[si] = strokeMacroSegs;
+        maxLegByStroke[si] = strokeMacroSegs.length ? strokeMacroSegs[strokeMacroSegs.length - 1].legIdx : 0;
 
         // Side (Left vs Right) and open start/end tip cutoffs follow the actual built canal polyline
         // so staircase straightening on diagonal Riverwalks never flips inner/outer bank sides.
@@ -15121,32 +15124,46 @@ function riverPartitionBoardwalkSectionsV09138(placements, strokes, canalWidth, 
     for (i = 0; i < placements.length; i++) {
         var job = placements[i];
         var elevGroup = job.slopeType === 1 ? 'ramp' : ('flat:' + job.z);
-        var bKey, strokeId = 0, legId = 0, sideId = 'S', alongVal = i;
+        var bKey, strokeId = 0, legId = 0, sideId = 'S', alongVal = i, cornerSide = 'C';
         if (allSegs.length) {
             var hit = closestSegHit(job.x, job.y, allSegs);
             if (!hit) continue;
             var bestSeg = hit.seg, bestProj = hit.proj;
-            // Leave the start and end river tips open (walkways only along Left and Right sides).
-            if ((bestSeg.isStrokeStart && bestProj < -halfW - 0.01) ||
-                (bestSeg.isStrokeEnd && bestProj > bestSeg.len + halfW + 0.01)) {
-                continue;
-            }
-            var cross = bestSeg.ux * (job.y - bestSeg.ay) - bestSeg.uy * (job.x - bestSeg.ax);
-            sideId = cross < 0 ? 'L' : 'R';
             strokeId = bestSeg.strokeIdx;
-            alongVal = bestSeg.cumAlong + Math.max(0, Math.min(bestSeg.len, bestProj));
-            var mSegs = macroSegsByStroke[strokeId];
-            var mHit = mSegs && mSegs.length ? closestSegHit(hit.cx, hit.cy, mSegs) : null;
-            legId = mHit ? mHit.seg.legIdx : 0;
-            if (mHit) {
-                alongVal = mHit.seg.cumAlong + Math.max(0, Math.min(mHit.seg.len, mHit.proj));
+            if (bestSeg.isStrokeStart && bestProj < -halfW - 0.01) {
+                var sCross = bestSeg.ux * (job.y - bestSeg.ay) - bestSeg.uy * (job.x - bestSeg.ax);
+                cornerSide = sCross < -halfW - 0.01 ? 'L' : (sCross > halfW + 0.01 ? 'R' : 'C');
+                sideId = 'START';
+                legId = 0;
+                alongVal = -1000;
+                bKey = strokeId + '|ENDCAP_START|' + elevGroup;
+            } else if (bestSeg.isStrokeEnd && bestProj > bestSeg.len + halfW + 0.01) {
+                var eCross = bestSeg.ux * (job.y - bestSeg.ay) - bestSeg.uy * (job.x - bestSeg.ax);
+                cornerSide = eCross < -halfW - 0.01 ? 'L' : (eCross > halfW + 0.01 ? 'R' : 'C');
+                sideId = 'END';
+                legId = maxLegByStroke[strokeId] || 0;
+                alongVal = 1000000000;
+                bKey = strokeId + '|ENDCAP_END|' + elevGroup;
+            } else {
+                var cross = bestSeg.ux * (job.y - bestSeg.ay) - bestSeg.uy * (job.x - bestSeg.ax);
+                sideId = cross < 0 ? 'L' : 'R';
+                alongVal = bestSeg.cumAlong + Math.max(0, Math.min(bestSeg.len, bestProj));
+                var mSegs = macroSegsByStroke[strokeId];
+                var mHit = mSegs && mSegs.length ? closestSegHit(hit.cx, hit.cy, mSegs) : null;
+                legId = mHit ? mHit.seg.legIdx : 0;
+                if (mHit) {
+                    alongVal = mHit.seg.cumAlong + Math.max(0, Math.min(mHit.seg.len, mHit.proj));
+                }
+                bKey = strokeId + '|' + legId + '|' + sideId + '|' + elevGroup;
             }
-            bKey = strokeId + '|' + legId + '|' + sideId + '|' + elevGroup;
         } else {
             bKey = '0|0|S|' + elevGroup;
         }
         var tk = job.x + ',' + job.y;
-        tileMeta[tk] = { job: job, strokeIdx: strokeId, legIdx: legId, side: sideId, elevGroup: elevGroup, along: alongVal };
+        tileMeta[tk] = {
+            job: job, strokeIdx: strokeId, legIdx: legId, side: sideId,
+            elevGroup: elevGroup, along: alongVal, cornerSide: cornerSide
+        };
         if (!buckets[bKey]) buckets[bKey] = [];
         buckets[bKey].push(tk);
     }
@@ -15205,13 +15222,14 @@ function riverPartitionBoardwalkSectionsV09138(placements, strokes, canalWidth, 
     var cardDirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
     for (i = 0; i < rawSections.length; i++) {
         var tiny = rawSections[i];
-        if (tiny.removed || tiny.tiles.length > 2) continue;
+        if (tiny.removed || tiny.tiles.length > 2 || tiny.side === 'START' || tiny.side === 'END') continue;
         var mergeTarget = null;
         for (j = 0; j < tiny.tiles.length && !mergeTarget; j++) {
             var tPt = tiny.tiles[j];
             for (var cd = 0; cd < 4; cd++) {
                 var nbr = ownerSec[(tPt.x + cardDirs[cd][0]) + ',' + (tPt.y + cardDirs[cd][1])];
                 if (nbr && nbr !== tiny && !nbr.removed &&
+                    nbr.side !== 'START' && nbr.side !== 'END' &&
                     nbr.strokeIdx === tiny.strokeIdx && nbr.side === tiny.side &&
                     nbr.elevGroup === tiny.elevGroup && nbr.tiles.length > tiny.tiles.length) {
                     mergeTarget = nbr;
@@ -15235,13 +15253,28 @@ function riverPartitionBoardwalkSectionsV09138(placements, strokes, canalWidth, 
         var rs = rawSections[i];
         if (rs.removed || !rs.tiles.length) continue;
         rs.tiles.sort(function (a, b) { return a.y !== b.y ? a.y - b.y : a.x - b.x; });
+        var isCap = rs.side === 'START' || rs.side === 'END';
+        var cMap = null;
+        if (isCap) {
+            cMap = {};
+            for (j = 0; j < rs.tiles.length; j++) {
+                var ck = rs.tiles[j].x + ',' + rs.tiles[j].y;
+                cMap[ck] = (tileMeta[ck] && tileMeta[ck].cornerSide) || 'C';
+            }
+        }
+        var labelKind = isCap
+            ? (rs.elevGroup === 'ramp' ? 'Sloped river end' : 'River end boardwalk')
+            : (rs.elevGroup === 'ramp' ? 'Sloped ramp' : 'Flat boardwalk');
         finalSections.push({
             id: 0,
             strokeIdx: rs.strokeIdx,
             legIdx: rs.legIdx,
             side: rs.side,
+            isEndCap: isCap,
+            endKind: rs.side === 'START' ? 'start' : (rs.side === 'END' ? 'end' : null),
+            cornerByKey: cMap,
             elevGroup: rs.elevGroup,
-            kindLabel: rs.elevGroup === 'ramp' ? 'Sloped ramp' : 'Flat boardwalk',
+            kindLabel: labelKind,
             minAlong: rs.minAlong,
             tiles: rs.tiles,
             state: 'pending'
@@ -15249,6 +15282,12 @@ function riverPartitionBoardwalkSectionsV09138(placements, strokes, canalWidth, 
     }
     finalSections.sort(function (a, b) {
         if (a.strokeIdx !== b.strokeIdx) return a.strokeIdx - b.strokeIdx;
+        if (a.isEndCap !== b.isEndCap) return a.isEndCap ? 1 : -1;
+        if (a.isEndCap) {
+            var aEnd = a.side === 'START' ? 0 : 1, bEnd = b.side === 'START' ? 0 : 1;
+            if (aEnd !== bEnd) return aEnd - bEnd;
+            return a.minAlong - b.minAlong;
+        }
         if (a.legIdx !== b.legIdx) return a.legIdx - b.legIdx;
         var aSide = a.side === 'L' ? 0 : 1, bSide = b.side === 'L' ? 0 : 1;
         if (Math.abs(a.minAlong - b.minAlong) > 6) return a.minAlong - b.minAlong;
@@ -15393,15 +15432,39 @@ var boardwalkWizardIndexV09138 = 0;
 var boardwalkWizardWaterCoreV09138 = {};
 var boardwalkWizardLabelV09138 = '';
 
+function boardwalkResolveSectionTilesV09138(sec) {
+    if (!sec || !sec.tiles) return [];
+    if (!sec.isEndCap || !sec.cornerByKey) return sec.tiles;
+    function sideHasActive(sideChar) {
+        for (var i = 0; i < boardwalkWizardSectionsV09138.length; i++) {
+            var s = boardwalkWizardSectionsV09138[i];
+            if (!s.isEndCap && s.strokeIdx === sec.strokeIdx &&
+                s.legIdx === sec.legIdx && s.side === sideChar && s.state !== 'skipped') {
+                return true;
+            }
+        }
+        return false;
+    }
+    var leftActive = sideHasActive('L');
+    var rightActive = sideHasActive('R');
+    return sec.tiles.filter(function (pt) {
+        var cs = sec.cornerByKey[pt.x + ',' + pt.y] || 'C';
+        if (cs === 'L') return leftActive;
+        if (cs === 'R') return rightActive;
+        return true;
+    });
+}
+
 function boardwalkPreviewHighlightV09138() {
     if (!boardwalkWizardActiveV09138 || boardwalkWizardIndexV09138 < 0 ||
         boardwalkWizardIndexV09138 >= boardwalkWizardSectionsV09138.length) {
         return;
     }
     var sec = boardwalkWizardSectionsV09138[boardwalkWizardIndexV09138];
+    var resolved = boardwalkResolveSectionTilesV09138(sec);
     var hl = [];
-    for (var i = 0; i < sec.tiles.length; i++) {
-        hl.push({ x: sec.tiles[i].x * TILE_SIZE, y: sec.tiles[i].y * TILE_SIZE });
+    for (var i = 0; i < resolved.length; i++) {
+        hl.push({ x: resolved[i].x * TILE_SIZE, y: resolved[i].y * TILE_SIZE });
     }
     ui.tileSelection.range = null;
     ui.tileSelection.tiles = hl;
@@ -15455,10 +15518,15 @@ function boardwalkPlaceSectionV09138(section, onComplete) {
         return;
     }
     var railingsIdx = riverResolvePathRailingsV09127();
+    var resolvedTiles = boardwalkResolveSectionTilesV09138(section);
+    if (!resolvedTiles.length) {
+        if (onComplete) onComplete(true, 0);
+        return;
+    }
     var placedPathTiles = [], flatCount = 0, slopedCount = 0;
     var waterCoreSet = boardwalkWizardWaterCoreV09138;
     var sectionLabel = boardwalkWizardLabelV09138 + ' #' + section.id;
-    riverRunQueuedActionsV09129(section.tiles, 'footpathplace', function (job) {
+    riverRunQueuedActionsV09129(resolvedTiles, 'footpathplace', function (job) {
         return {
             x: job.x * TILE_SIZE,
             y: job.y * TILE_SIZE,
@@ -15481,7 +15549,7 @@ function boardwalkPlaceSectionV09138(section, onComplete) {
             ', flat=' + flatCount + ', sloped=' + slopedCount +
             ', failed=' + res.failed + (res.firstError ? (' [' + res.firstError + ']') : '') + ').', false);
         riverPlaceRiverwalkFencesV09129(sectionLabel, placedPathTiles, waterCoreSet, function () {
-            if (onComplete) onComplete(true);
+            if (onComplete) onComplete(true, resolvedTiles.length);
         });
     });
 }
@@ -15503,11 +15571,12 @@ function boardwalkWizardAddV09138() {
     if (!sec || sec.state === 'built') return;
     boardwalkWizardBusyV09138 = true;
     boardwalkPreviewOpenV09138();
-    boardwalkPlaceSectionV09138(sec, function (ok) {
+    boardwalkPlaceSectionV09138(sec, function (ok, placedLen) {
         boardwalkWizardBusyV09138 = false;
         if (ok) {
             sec.state = 'built';
-            log('BOARDWALK SECTION ' + (boardwalkWizardIndexV09138 + 1) + ' ADDED (' + sec.tiles.length + ' tiles).');
+            var countLog = typeof placedLen === 'number' ? placedLen : sec.tiles.length;
+            log('BOARDWALK SECTION ' + (boardwalkWizardIndexV09138 + 1) + ' ADDED (' + countLog + ' tiles).');
             boardwalkWizardIndexV09138 = boardwalkWizardAdvancePendingV09138(boardwalkWizardIndexV09138);
         }
         if (boardwalkWizardActiveV09138) boardwalkPreviewOpenV09138();
@@ -15590,8 +15659,9 @@ function boardwalkPreviewOpenV09138() {
     var pendingCount = sections.filter(function (s) { return s.state === 'pending'; }).length;
     var fenceObj = typeof riverResolveFenceV09128 === 'function' ? riverResolveFenceV09128() : null;
     var hasFence = !!(fenceObj && !fenceObj.isNone && typeof fenceObj.index === 'number' && fenceObj.index >= 0);
+    var resolvedCount = boardwalkResolveSectionTilesV09138(sec).length;
     var statusLabel = sec.state === 'built' ? 'Added' : (sec.state === 'skipped' ? 'Skipped' : sec.kindLabel);
-    var detailText = statusLabel + ' - ' + sec.tiles.length + ' tile' + (sec.tiles.length === 1 ? '' : 's') +
+    var detailText = statusLabel + ' - ' + resolvedCount + ' tile' + (resolvedCount === 1 ? '' : 's') +
         (hasFence ? ' (with fence)' : '');
     var uiArgs = {
         classification: boardwalkWindowClassV09138,
@@ -15609,7 +15679,7 @@ function boardwalkPreviewOpenV09138() {
             {
                 type: 'button', name: 'boardwalkAddAction', x: 24, y: 94, width: 105, height: 24,
                 text: boardwalkWizardBusyV09138 ? 'Adding...' : 'Add',
-                isDisabled: locked || sec.state === 'built',
+                isDisabled: locked || sec.state === 'built' || !resolvedCount,
                 onClick: boardwalkWizardAddV09138
             },
             {

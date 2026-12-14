@@ -494,8 +494,8 @@ function finishBoardwalkAll(h) {
         finishBoardwalkAll(h);
 
         // Canal occupies x=10..21 (12 tiles) x y=15..16 (2 tiles).
-        // Open river start/end tips leave Left (y=14, 12 tiles minus 2 unowned/occupied = 10) + Right (y=17, 12 tiles) = 22 tiles.
-        assert.equal(h.footpathsPlaced.length, 22, 'Expected 22 Edge=1 side footpaths (24 side tiles minus 1 unowned & 1 occupied)');
+        // Ring 1 (8-connected) around 12x2 = 14x4 - 12x2 = 56 - 24 = 32 tiles, minus 1 unowned and 1 occupied = 30.
+        assert.equal(h.footpathsPlaced.length, 30, 'Expected 30 Edge=1 footpaths (32 ring tiles minus 1 unowned & 1 occupied)');
         const placedSet = new Set();
         for (const fp of h.footpathsPlaced) {
             const tx = fp.x / 32, ty = fp.y / 32;
@@ -510,8 +510,7 @@ function finishBoardwalkAll(h) {
         }
         assert(!placedSet.has('14,14'), 'Must skip unowned Edge tile');
         assert(!placedSet.has('18,14'), 'Must skip already-occupied Edge tile');
-        assert(!placedSet.has('9,15') && !placedSet.has('22,15'), 'Open river tips must remain open at canal ends');
-        assert(placedSet.has('10,14') && placedSet.has('21,17'), 'Left and Right side walkways must cover canal length');
+        assert(placedSet.has('9,14') && placedSet.has('22,17'), 'Must wrap outer 90-degree corners around canal');
 
         // Edge = 0 must place zero footpaths
         const hZero = buildSandbox(40, 30, () => ({ b: 14 }));
@@ -649,9 +648,9 @@ function finishBoardwalkAll(h) {
         finishBoardwalkAll(hFence);
 
         // Canal is x=10..21 (12 tiles) x y=15..16 (2 tiles).
-        // Open start/end tips leave Left+Right side walkways: 12 (north) + 12 (south) = 24 water edges,
-        // minus 2 skipped Ring-1 tiles (14,14 unowned; 18,14 occupied) = 22 fence segments!
-        assert.equal(hFence.wallsPlaced.length, 22, 'Expected exact 22 canal-facing fence segments (24 minus 2 non-pathway tiles)');
+        // Cardinal water-bordering tiles = 12 (north) + 12 (south) + 2 (west) + 2 (east) = 28,
+        // minus 2 skipped Ring-1 tiles (14,14 unowned; 18,14 occupied) = 26 fence segments!
+        assert.equal(hFence.wallsPlaced.length, 26, 'Expected exact 26 canal-facing fence segments (28 minus 2 non-pathway tiles)');
         const fenceKeys = new Set();
         for (const w of hFence.wallsPlaced) {
             const tx = w.x / 32, ty = w.y / 32;
@@ -662,14 +661,14 @@ function finishBoardwalkAll(h) {
             assert.equal(w.secondaryColour, 19, 'Fence must use chosen secondary colour 19');
             assert.equal(w.tertiaryColour, 7, 'Fence must use chosen tertiary colour 7');
             // Ring-2 tiles must NEVER receive fences
-            assert(tx >= 10 && tx <= 21 && ty >= 14 && ty <= 17, `Ring-2 tile ${tx},${ty} must not get a canal fence`);
+            assert(tx >= 9 && tx <= 22 && ty >= 14 && ty <= 17, `Ring-2 tile ${tx},${ty} must not get a canal fence`);
             // Outer diagonal corners must NEVER receive fences
             assert(!((tx === 9 || tx === 22) && (ty === 14 || ty === 17)), `Outer diagonal corner ${tx},${ty} must not get a fence`);
         }
         assert(fenceKeys.has('15,14:1'), 'North walkway 15,14 must place fence on edge 1 (facing south into canal)');
         assert(fenceKeys.has('15,17:3'), 'South walkway 15,17 must place fence on edge 3 (facing north into canal)');
-        assert(!fenceKeys.has('9,15:2'), 'Open west river tip must not place end-cap fence at 9,15');
-        assert(!fenceKeys.has('22,15:0'), 'Open east river tip must not place end-cap fence at 22,15');
+        assert(fenceKeys.has('9,15:2'), 'West walkway 9,15 must place fence on edge 2 (facing east into canal)');
+        assert(fenceKeys.has('22,15:0'), 'East walkway 22,15 must place fence on edge 0 (facing west into canal)');
         assert(!fenceKeys.has('14,14:1'), 'Must not place fence where unowned tile had no pathway');
         assert(!fenceKeys.has('18,14:1'), 'Must not place fence where occupied tile had no pathway');
 
@@ -738,10 +737,10 @@ function finishBoardwalkAll(h) {
         hLong.ctx.riverBuildWithFeedback();
         finishBoardwalkAll(hLong);
 
-        // Canal: 115 x 4 = 460 tiles -> Left+Right Ring 1+2 (Edge=2) with open river tips = 115*4 = 460 footpaths;
-        // Ring 1 water-facing edges = 115*2 = 230 fence segments!
-        assert.equal(hLong.footpathsPlaced.length, 460, 'Long 460-tile Edge=2 Riverwalk must place all 460 Left+Right footpaths');
-        assert.equal(hLong.wallsPlaced.length, 230, 'Long 460-tile Edge=2 Riverwalk must place all 230 Left+Right canal fences');
+        // Canal: 115 x 4 = 460 tiles -> Ring 1+2 (Edge=2) = (119*8 - 115*4) = 492 footpaths;
+        // Ring 1 water-facing edges = 115*2 + 4*2 = 238 fence segments!
+        assert.equal(hLong.footpathsPlaced.length, 492, 'Long 460-tile Edge=2 Riverwalk must place all 492 footpaths');
+        assert.equal(hLong.wallsPlaced.length, 238, 'Long 460-tile Edge=2 Riverwalk must place all 238 canal fences');
         assert(hLong.getMaxActionDepth() <= 2,
             `Action callback nesting depth must stay O(1) <= 2, got ${hLong.getMaxActionDepth()}`);
         assert(hLong.logs.some(l => l.includes('RIVERWALK PATHWAYS')), 'Must log RIVERWALK PATHWAYS completion');

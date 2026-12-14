@@ -167,7 +167,7 @@ function btn(win, text) {
     assert(bw, 'Boardwalk Wizard must open');
     assert.equal(h.footpathsPlaced.length, 0, 'Must not place footpaths before user accepts a section');
     assert.equal(h.wallsPlaced.length, 0, 'Must not place fences before user accepts a section');
-    assert.equal(h.ctx.boardwalkWizardSectionsV09138.length, 2, 'Straight canal must offer exactly 2 side sections');
+    assert.equal(h.ctx.boardwalkWizardSectionsV09138.length, 4, 'Straight canal must offer 4 sections (Left, Right, Start end, End end)');
     const sec1Count = h.ctx.boardwalkWizardSectionsV09138[0].tiles.length;
     assert.equal(h.ctx.ui.tileSelection.tiles.length, sec1Count, 'Section 1 must be highlighted on map');
 
@@ -179,8 +179,21 @@ function btn(win, text) {
     const bw2 = h.getBwWin();
     assert.equal(h.ctx.boardwalkWizardIndexV09138, 1, 'Wizard must advance to pending South bank');
     btn(bw2, 'Skip').onClick();
+
+    // Now on Section 3 (West river end): Left side was added, Right side was skipped -> smart corner trim must include (9,14) and skip (9,17)!
+    const bw3 = h.getBwWin();
+    assert.equal(h.ctx.boardwalkWizardIndexV09138, 2, 'Wizard must advance to Start river end');
+    const hlKeys = new Set(h.ctx.ui.tileSelection.tiles.map(t => `${t.x / 32},${t.y / 32}`));
+    assert(hlKeys.has('9,14') && hlKeys.has('9,15') && hlKeys.has('9,16'), 'Start river end must include added Left corner (9,14)');
+    assert(!hlKeys.has('9,17'), 'Start river end must trim corner beside skipped Right side (9,17)');
+    btn(bw3, 'Add').onClick();
+
+    // Skip Section 4 (East river end) and Finish
+    btn(h.getBwWin(), 'Skip').onClick();
     btn(h.getBwWin(), 'Done').onClick();
-    assert.equal(h.footpathsPlaced.length, 12, 'Skipping South bank must keep it bare');
+    assert.equal(h.footpathsPlaced.length, 15, 'North bank (12) + smart Start end cap (3) = 15 footpaths');
+    const finalKeys = new Set(h.footpathsPlaced.map(fp => `${fp.x / 32},${fp.y / 32}`));
+    assert(!finalKeys.has('9,17') && !finalKeys.has('22,15'), 'Skipped Right corner (9,17) and skipped East end must stay bare');
     assert.equal(h.ctx.ui.tileSelection.tiles.length, 0, 'Done must clear map highlight');
     assert.equal(h.getBwWin(), null, 'Done must close Boardwalk Wizard window');
 }
@@ -204,15 +217,19 @@ function btn(win, text) {
     hL.ctx.riverBuildWithFeedback();
 
     const secs = JSON.parse(JSON.stringify(hL.ctx.boardwalkWizardSectionsV09138));
-    assert.equal(secs.length, 4, `L-shaped canal must split into 4 Option B sections (2 legs x 2 sides), got ${secs.length}`);
+    assert.equal(secs.length, 6, `L-shaped canal must split into 6 Option B sections (4 side legs + 2 river ends), got ${secs.length}`);
     assert.equal(secs[0].legIdx, 0);
     assert.equal(secs[2].legIdx, 1);
+    assert.equal(secs[4].isEndCap, true);
+    assert.equal(secs[5].isEndCap, true);
 
-    // Accept Leg 0 Left & Leg 1 Left, skip Leg 0 Right & Leg 1 Right -> outer corner connects seamlessly!
+    // Accept Leg 0 Left & Leg 1 Left, skip Leg 0 Right, Leg 1 Right, and both end caps -> outer corner connects seamlessly!
     btn(hL.getBwWin(), 'Add').onClick(); // sec 0 (leg 0 L)
     btn(hL.getBwWin(), 'Skip').onClick(); // sec 1 (leg 0 R)
     btn(hL.getBwWin(), 'Add').onClick(); // sec 2 (leg 1 L)
     btn(hL.getBwWin(), 'Skip').onClick(); // sec 3 (leg 1 R)
+    btn(hL.getBwWin(), 'Skip').onClick(); // sec 4 (Start end)
+    btn(hL.getBwWin(), 'Skip').onClick(); // sec 5 (End end)
     btn(hL.getBwWin(), 'Done').onClick();
 
     const placedSet = new Set(hL.footpathsPlaced.map(fp => `${fp.x / 32},${fp.y / 32}`));
@@ -239,7 +256,8 @@ function btn(win, text) {
     hDiag.ctx.riverBuildWithFeedback();
 
     const diagSecs = JSON.parse(JSON.stringify(hDiag.ctx.boardwalkWizardSectionsV09138));
-    assert.equal(diagSecs.length, 2, `45-degree diagonal Riverwalk must stay 2 continuous banks (got ${diagSecs.length})`);
+    assert.equal(diagSecs.length, 4, `45-degree diagonal Riverwalk must stay 4 sections (2 continuous sides + 2 river ends), got ${diagSecs.length}`);
+    assert.equal(diagSecs.filter(s => !s.isEndCap).length, 2, 'Diagonal sides must remain 2 continuous banks');
     btn(hDiag.getBwWin(), 'Add All').onClick();
     btn(hDiag.getBwWin(), 'Done').onClick();
     assert(hDiag.footpathsPlaced.length >= 30, 'Diagonal Add All must build both sides cleanly');
@@ -274,8 +292,9 @@ function btn(win, text) {
 
     assert(hStep.getBwWin(), 'Boardwalk Wizard must open after Waterfall Wizard Done');
     const stepSecs = JSON.parse(JSON.stringify(hStep.ctx.boardwalkWizardSectionsV09138));
-    // 3 elevation groups (upper flat, sloped waterfall ramp, lower flat) x 2 sides = 6 sections!
-    assert.equal(stepSecs.length, 6, `Stepped Riverwalk must split into 6 elevation/side sections (got ${stepSecs.length})`);
+    // 3 elevation groups (upper flat, sloped waterfall ramp, lower flat) x 2 sides + 2 river ends = 8 sections!
+    assert.equal(stepSecs.length, 8, `Stepped Riverwalk must split into 8 elevation/side + river-end sections (got ${stepSecs.length})`);
+    assert.equal(stepSecs.filter(s => s.isEndCap).length, 2, 'Must include Start and End river-end sections');
     assert(hStep.ctx.ui.tileSelection.tiles.length > 0, 'Section 1 highlight must survive Waterfall Done cleanup');
 
     // Skip section 0, navigate back with << Previous, Add section 0, then Add All remaining pending sections.
