@@ -403,4 +403,45 @@ for (const natMode of ['off', 'low']) {
     assert.equal(hElbow.cells[24 * 60 + 21].waterHeight, 0, `${natMode}: dry hillside (21,24) must stay dry`);
 }
 
-console.log('PASS: Waterfall Settings Naturalize (Off/Low/High), multi-step independence, 2-tile bank containment, 90-degree side walls, dead-end overhang trimming, tight-hill fallback, and persistence verified');
+// 7. Diagonal multi-step hillside waterfall curving into an angled lower river (v0.9137 regression guard):
+//    Lateral shift down a multi-step slope must NEVER cascade backward to squeeze drops into a 1-tile canyon.
+for (const natMode of ['off', 'low']) {
+    const diagHill = makeGentleHill(20, 12, 2); // 12-row slope x=21..32 dropping from b=38 to b=14
+    const hDiag = buildSandbox(70, 55, diagHill);
+    const diagPts = [];
+    for (let x = 8; x <= 20; x++) diagPts.push({ x, y: 22 });
+    // Diagonal descent across the 12-tile hillside, then continue diagonally into the lower valley
+    for (let i = 1; i <= 18; i++) {
+        diagPts.push({ x: 20 + i, y: 22 + Math.round(i * 0.45) });
+    }
+    for (let x = 39; x <= 58; x++) diagPts.push({ x, y: 30 });
+    hDiag.ctx.riverPoints = diagPts;
+    hDiag.ctx.riverStrokeStarts = [0];
+    hDiag.ctx.riverWidth = 2; // Natural (Plain) width=2 -> ~6-tile wet channel
+    hDiag.ctx.riverDepth = 3;
+    hDiag.ctx.waterLevel = 2;
+    hDiag.ctx.landscapingWidth = 0;
+    hDiag.ctx.generateWater = true;
+    hDiag.ctx.waterfallChurnEnabled = false;
+    hDiag.ctx.selectBankType('natural');
+    hDiag.ctx.setWaterfallNaturalizeMode(natMode);
+    hDiag.ctx.riverBuildWithFeedback();
+
+    assert.equal(hDiag.ctx.riverWaterfallCandidates.length, 1, `${natMode}: expected 1 diagonal waterfall candidate`);
+    const pDiag = JSON.parse(JSON.stringify(hDiag.ctx.waterfallWizardPlan()));
+    assert.equal(pDiag.valid, true, `${natMode}: diagonal waterfall plan must be valid`);
+    assert(pDiag.steps >= 3, `${natMode}: expected >= 3 stepped drops on 12-tile diagonal hill (got ${pDiag.steps})`);
+    const diagDrops = pDiag.stages.filter(s => s.type === 'drop');
+    assert(diagDrops[0].tiles.length >= 4, `${natMode}: upper drop must keep wide opening (got ${diagDrops[0].tiles.length})`);
+    for (const ds of diagDrops) {
+        assert(ds.tiles.length >= 2,
+            `${natMode}: Drop ${ds.index} must not collapse to 1 tile wide on diagonal hill (got ${ds.tiles.length})`);
+    }
+    assert(pDiag.allTiles.length >= 35,
+        `${natMode}: diagonal waterfall footprint must remain full width (got ${pDiag.allTiles.length} tiles)`);
+    hDiag.getWfWin().widgets.find(w => w.type === 'button' && w.text === 'Build').onClick();
+    assert.equal(JSON.parse(JSON.stringify(hDiag.ctx.waterfallWizardSelections))[0].state, 'built',
+        `${natMode}: diagonal multi-step waterfall must build cleanly`);
+}
+
+console.log('PASS: Waterfall Settings Naturalize (Off/Low/High), multi-step independence, 2-tile bank containment, 90-degree side walls, dead-end overhang trimming, diagonal waterfall preservation, tight-hill fallback, and persistence verified');

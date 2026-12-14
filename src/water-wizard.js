@@ -2871,35 +2871,58 @@ function waterfallClipStraightPlan(candidate,plan,preserveWidePools){
         }
     });
     if(empty.length){plan.valid=false;plan.warnings.push('Clipping to the river water corridor emptied '+empty.join(', ')+'.');return;}
-    // Trim dead-end outer overhang tiles on drop/approach rows that sit directly in front of
-    // dry hillside instead of flowing into the downstream pool/runout/lower river (Issue #73).
-    // Walks backward so an overhanging approach row above a trimmed drop is also cleaned up.
+    // Trim dead-end outer overhang tiles on drop/approach rows and abrupt same-basin dead-end
+    // corner shelves (>= 2 tiles wider than the next row of the same pool/runout basin) without
+    // cascading across drop transitions or squeezing diagonal bank shifts (Issue #73).
     var overhangTrimmed=0;
     if(candidate&&candidate.geometry&&candidate.geometry.lowerMouth){
         var oAxis=candidate.geometry.axis;
         var oLowerLong=candidate.geometry.lowerMouth.long;
+        var oLowerLeft=candidate.geometry.lowerMouth.left;
+        var oLowerRight=candidate.geometry.lowerMouth.right;
+        var oSign=(candidate.geometry.upperMouth&&oLowerLong<candidate.geometry.upperMouth.long)?-1:1;
+        var oLowerScan=Math.max(0,Math.ceil(candidate.geometry.lowerMouth.offset||0));
         var oCross=function(pt){return oAxis==='x'?pt.y:pt.x;};
         for(var oi=plan.rows.length-1;oi>=0;oi--){
             var oRow=plan.rows[oi];
-            if(oRow.type==='pool'&&preserveWidePools)continue;
-            if(oRow.type!=='drop'&&oRow.type!=='approach'&&oRow.type!=='pool')continue;
-            var downSet={};
-            if(oi+1<plan.rows.length){
-                var nextRow=plan.rows[oi+1];
-                for(var nj=0;nj<nextRow.tiles.length;nj++)downSet[oCross(nextRow.tiles[nj])]=true;
-            }else{
-                var targetLowZ=oRow.type==='drop'?oRow.toZ:oRow.waterZ;
-                for(var lj=0;lj<oRow.tiles.length;lj++){
-                    var lc=oCross(oRow.tiles[lj]);
-                    var lx=oAxis==='x'?oLowerLong:lc,ly=oAxis==='x'?lc:oLowerLong;
-                    var lsf=getSurface(lx,ly);
-                    if(lsf&&lsf.waterHeight>0&&(targetLowZ===undefined||lsf.waterHeight===targetLowZ)){
-                        downSet[lc]=true;
+            var keptDown=null;
+            if((oRow.type==='pool'||oRow.type==='runout')&&!(oRow.type==='pool'&&preserveWidePools)&&oi+1<plan.rows.length){
+                var nextBasin=plan.rows[oi+1];
+                if(nextBasin.type===oRow.type&&nextBasin.stageIndex===oRow.stageIndex){
+                    var trimLeft=(nextBasin.left-oRow.left>=2)?nextBasin.left:-Infinity;
+                    var trimRight=(oRow.right-nextBasin.right>=2)?nextBasin.right:Infinity;
+                    if(trimLeft>-Infinity||trimRight<Infinity){
+                        keptDown=oRow.tiles.filter(function(pt){
+                            var c=oCross(pt);
+                            return c>=trimLeft&&c<=trimRight;
+                        });
                     }
                 }
+            }else if(oRow.type==='drop'||oRow.type==='approach'){
+                var downSet={};
+                if(oi+1<plan.rows.length){
+                    var nextRow=plan.rows[oi+1];
+                    for(var nj=0;nj<nextRow.tiles.length;nj++)downSet[oCross(nextRow.tiles[nj])]=true;
+                }else{
+                    var targetLowZ=oRow.type==='drop'?oRow.toZ:oRow.waterZ;
+                    for(var lj=0;lj<oRow.tiles.length;lj++){
+                        var lc=oCross(oRow.tiles[lj]);
+                        for(var sd=0;sd<=oLowerScan;sd++){
+                            var scanLong=oLowerLong+oSign*sd;
+                            var lx=oAxis==='x'?scanLong:lc,ly=oAxis==='x'?lc:scanLong;
+                            if(!isInsideMap(lx,ly))break;
+                            var lsf=getSurface(lx,ly);
+                            if(lsf&&lsf.waterHeight>0&&(targetLowZ===undefined||lsf.waterHeight===targetLowZ)){
+                                downSet[lc]=true;
+                                break;
+                            }
+                            if(lc<oLowerLeft||lc>oLowerRight||!allowed[lx+','+ly])break;
+                        }
+                    }
+                }
+                keptDown=oRow.tiles.filter(function(pt){return !!downSet[oCross(pt)];});
             }
-            var keptDown=oRow.tiles.filter(function(pt){return !!downSet[oCross(pt)];});
-            if(keptDown.length>0&&keptDown.length<oRow.tiles.length){
+            if(keptDown&&keptDown.length>0&&keptDown.length<oRow.tiles.length){
                 overhangTrimmed+=oRow.tiles.length-keptDown.length;
                 oRow.tiles=keptDown;
                 var oAcross=oRow.tiles.map(oCross);
