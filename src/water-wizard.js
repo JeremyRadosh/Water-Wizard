@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9136 (Waterfall Settings Naturalize option: Off / Low / High).
+// Water Wizard — experimental v0.9137 (Trim dead-end waterfall drop overhang tiles against dry hillsides).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9136";
+var PLUGIN_VERSION = "0.9137";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // OpenRCT2 colour index for recolorable waterfall walls (7 = Light blue).
 var WATERFALL_WALL_DEFAULT_COLOUR = 7;
@@ -2857,7 +2857,7 @@ function waterfallGetWaterCorridor(){
         ' permitted water tiles (painted bed or interior); outer bank edge remains dry.');
     return result;
 }
-function waterfallClipStraightPlan(candidate,plan){
+function waterfallClipStraightPlan(candidate,plan,preserveWidePools){
     if(!plan||!plan.valid||plan.routed)return;
     var allowed=waterfallGetWaterCorridor(),changed=0,empty=[];
     plan.rows.forEach(function(row){
@@ -2871,6 +2871,148 @@ function waterfallClipStraightPlan(candidate,plan){
         }
     });
     if(empty.length){plan.valid=false;plan.warnings.push('Clipping to the river water corridor emptied '+empty.join(', ')+'.');return;}
+    // Prune planned tiles whose water surface would sit higher than an immediately adjacent
+    // existing water tile (which would otherwise create an unwalled vertical water cliff).
+    var cliffPruned=0;
+    var cliffDirs=[[-1,0],[1,0],[0,-1],[0,1]];
+    plan.rows.forEach(function(row){
+        var rowZ=row.type==='drop'?row.toZ:row.waterZ;
+        if(rowZ===undefined)return;
+        var safeTiles=row.tiles.filter(function(pt){
+            for(var cd=0;cd<4;cd++){
+                var nsf=getSurface(pt.x+cliffDirs[cd][0],pt.y+cliffDirs[cd][1]);
+                if(nsf&&nsf.waterHeight>0&&nsf.waterHeight<rowZ)return false;
+            }
+            return true;
+        });
+        if(safeTiles.length>0&&safeTiles.length<row.tiles.length){
+            cliffPruned+=row.tiles.length-safeTiles.length;
+            row.tiles=safeTiles;
+            var cAcross=row.tiles.map(function(pt){return candidate.geometry.axis==='x'?pt.y:pt.x;});
+            row.left=Math.min.apply(null,cAcross);
+            row.right=Math.max.apply(null,cAcross);
+        }
+    });
+    // Prune outer widening pool tiles (not present in the row upstream) that spill past an
+    // immediately adjacent lower dry bank corner without any protective wall or downstream drop.
+    var uncontainedPruned=0;
+    if(!preserveWidePools){
+        var flankDirs=[[1,0],[-1,0],[0,1],[0,-1]];
+        var flankCorners=[[0,1],[3,2],[0,3],[1,2]];
+        var uAxis=candidate.geometry.axis;
+        var uCross=function(pt){return uAxis==='x'?pt.y:pt.x;};
+        var passRemoved=true;
+        while(passRemoved){
+            passRemoved=false;
+            var plannedMask={};
+            plan.rows.forEach(function(r){r.tiles.forEach(function(t){plannedMask[t.x+','+t.y]=true;});});
+            for(var ui=1;ui<plan.rows.length;ui++){
+                var uRow=plan.rows[ui];
+                if(uRow.type!=='pool'||uRow.waterZ===undefined)continue;
+                var prevCross={};
+                plan.rows[ui-1].tiles.forEach(function(t){prevCross[uCross(t)]=true;});
+                var keptU=uRow.tiles.filter(function(pt){
+                    if(prevCross[uCross(pt)])return true;
+                    for(var fd=0;fd<4;fd++){
+                        var nx=pt.x+flankDirs[fd][0],ny=pt.y+flankDirs[fd][1];
+                        if(plannedMask[nx+','+ny])continue;
+                        var nsf=getSurface(nx,ny);
+                        if(!nsf||nsf.waterHeight>0)continue;
+                        var hA=rwbWJCorner(nsf.baseHeight,nsf.slope,flankCorners[fd][0])*TERRAIN_BASE_STEP_Z;
+                        var hB=rwbWJCorner(nsf.baseHeight,nsf.slope,flankCorners[fd][1])*TERRAIN_BASE_STEP_Z;
+                        if(Math.min(hA,hB)<uRow.waterZ)return false;
+                    }
+                    return true;
+                });
+                if(keptU.length>0&&keptU.length<uRow.tiles.length){
+                    uncontainedPruned+=uRow.tiles.length-keptU.length;
+                    uRow.tiles=keptU;
+                    var uAcross=uRow.tiles.map(uCross);
+                    uRow.left=Math.min.apply(null,uAcross);
+                    uRow.right=Math.max.apply(null,uAcross);
+                    passRemoved=true;
+                }
+            }
+        }
+    }
+    var overhangTrimmed=0;
+    if(cliffPruned>0||uncontainedPruned>0){
+        var fAxis=candidate.geometry.axis;
+        var fCross=function(pt){return fAxis==='x'?pt.y:pt.x;};
+        for(var fi=1;fi<plan.rows.length;fi++){
+            var fRow=plan.rows[fi];
+            if(fRow.type!=='drop')continue;
+            var upSet={};
+            plan.rows[fi-1].tiles.forEach(function(pt){upSet[fCross(pt)]=true;});
+            var keptF=fRow.tiles.filter(function(pt){return !!upSet[fCross(pt)];});
+            if(keptF.length>0&&keptF.length<fRow.tiles.length){
+                overhangTrimmed+=fRow.tiles.length-keptF.length;
+                fRow.tiles=keptF;
+                var fAcross=fRow.tiles.map(fCross);
+                fRow.left=Math.min.apply(null,fAcross);
+                fRow.right=Math.max.apply(null,fAcross);
+            }
+        }
+    }
+    // Trim dead-end outer overhang tiles on drop/approach rows and abrupt same-basin dead-end
+    // corner shelves (>= 2 tiles wider than the next row of the same pool/runout basin) without
+    // cascading across drop transitions or squeezing diagonal bank shifts (Issue #73).
+    if(candidate&&candidate.geometry&&candidate.geometry.lowerMouth){
+        var oAxis=candidate.geometry.axis;
+        var oLowerLong=candidate.geometry.lowerMouth.long;
+        var oLowerLeft=candidate.geometry.lowerMouth.left;
+        var oLowerRight=candidate.geometry.lowerMouth.right;
+        var oSign=(candidate.geometry.upperMouth&&oLowerLong<candidate.geometry.upperMouth.long)?-1:1;
+        var oLowerScan=Math.max(0,Math.ceil(candidate.geometry.lowerMouth.offset||0));
+        var oCross=function(pt){return oAxis==='x'?pt.y:pt.x;};
+        for(var oi=plan.rows.length-1;oi>=0;oi--){
+            var oRow=plan.rows[oi];
+            var keptDown=null;
+            if((oRow.type==='pool'||oRow.type==='runout')&&!(oRow.type==='pool'&&preserveWidePools)&&oi+1<plan.rows.length){
+                var nextBasin=plan.rows[oi+1];
+                if(nextBasin.type===oRow.type&&nextBasin.stageIndex===oRow.stageIndex){
+                    var trimLeft=(nextBasin.left-oRow.left>=2)?nextBasin.left:-Infinity;
+                    var trimRight=(oRow.right-nextBasin.right>=2)?nextBasin.right:Infinity;
+                    if(trimLeft>-Infinity||trimRight<Infinity){
+                        keptDown=oRow.tiles.filter(function(pt){
+                            var c=oCross(pt);
+                            return c>=trimLeft&&c<=trimRight;
+                        });
+                    }
+                }
+            }else if(oRow.type==='drop'||oRow.type==='approach'){
+                var downSet={};
+                if(oi+1<plan.rows.length){
+                    var nextRow=plan.rows[oi+1];
+                    for(var nj=0;nj<nextRow.tiles.length;nj++)downSet[oCross(nextRow.tiles[nj])]=true;
+                }else{
+                    var targetLowZ=oRow.type==='drop'?oRow.toZ:oRow.waterZ;
+                    for(var lj=0;lj<oRow.tiles.length;lj++){
+                        var lc=oCross(oRow.tiles[lj]);
+                        for(var sd=0;sd<=oLowerScan;sd++){
+                            var scanLong=oLowerLong+oSign*sd;
+                            var lx=oAxis==='x'?scanLong:lc,ly=oAxis==='x'?lc:scanLong;
+                            if(!isInsideMap(lx,ly))break;
+                            var lsf=getSurface(lx,ly);
+                            if(lsf&&lsf.waterHeight>0&&(targetLowZ===undefined||lsf.waterHeight===targetLowZ)){
+                                downSet[lc]=true;
+                                break;
+                            }
+                            if(lc<oLowerLeft||lc>oLowerRight||!allowed[lx+','+ly])break;
+                        }
+                    }
+                }
+                keptDown=oRow.tiles.filter(function(pt){return !!downSet[oCross(pt)];});
+            }
+            if(keptDown&&keptDown.length>0&&keptDown.length<oRow.tiles.length){
+                overhangTrimmed+=oRow.tiles.length-keptDown.length;
+                oRow.tiles=keptDown;
+                var oAcross=oRow.tiles.map(oCross);
+                oRow.left=Math.min.apply(null,oAcross);
+                oRow.right=Math.max.apply(null,oAcross);
+            }
+        }
+    }
     var detached=[],poolIndices={};
     plan.rows.forEach(function(row){if(row.type==='pool')poolIndices[row.stageIndex]=true;});
     Object.keys(poolIndices).forEach(function(k){
@@ -2944,6 +3086,12 @@ function waterfallClipStraightPlan(candidate,plan){
     });
     if(changed)plan.warnings.push('Clipped '+changed+
         ' outer-bank/extra row tiles to preserve the selected water corridor.');
+    if(cliffPruned)plan.warnings.push('Pruned '+cliffPruned+
+        ' elevated waterfall tile(s) adjacent to lower existing water.');
+    if(uncontainedPruned)plan.warnings.push('Pruned '+uncontainedPruned+
+        ' uncontained outer widening pool tile(s) over lower dry bank.');
+    if(overhangTrimmed)plan.warnings.push('Trimmed '+overhangTrimmed+
+        ' dead-end waterfall overhang tile(s) facing dry hillside.');
 }
 function waterfallCheckAuthorizedPlan(candidate,plan){
     if(!plan||!plan.valid)return plan;
@@ -4939,6 +5087,80 @@ function waterfallApplyNaturalizeV09136(candidate, plan, setting) {
     var chosenPos = new Array(steps + 1);
     var totalMoved = 0;
     var prevPosByCol = null;
+    var tileKeys = Object.keys(origZone);
+    var liveZone = {};
+    for (i = 0; i < tileKeys.length; i++) liveZone[tileKeys[i]] = origZone[tileKeys[i]];
+
+    function buildZoneWithStepShift(baseZone, sIdx, sCols, sR0, shiftArr) {
+        var copy = {};
+        for (var zi = 0; zi < tileKeys.length; zi++) copy[tileKeys[zi]] = baseZone[tileKeys[zi]];
+        for (var sc = 0; sc < sCols.length; sc++) {
+            var dVal = shiftArr[sc];
+            if (dVal > 0) {
+                for (var rUp = sR0; rUp < sR0 + dVal; rUp++) {
+                    var gtUp = grid[rUp + ',' + sCols[sc]];
+                    if (gtUp) copy[key(gtUp.x, gtUp.y)] = sIdx - 1;
+                }
+            } else if (dVal < 0) {
+                for (var rDn = sR0 + dVal; rDn < sR0; rDn++) {
+                    var gtDn = grid[rDn + ',' + sCols[sc]];
+                    if (gtDn) copy[key(gtDn.x, gtDn.y)] = sIdx;
+                }
+            }
+        }
+        return copy;
+    }
+
+    function zonesKeepStagesConnected(testZone) {
+        for (var st = 0; st <= steps; st++) {
+            var stageKeys = [];
+            var stageMap = {};
+            for (var ki = 0; ki < tileKeys.length; ki++) {
+                var tk0 = tileKeys[ki];
+                if (testZone[tk0] === st) {
+                    stageKeys.push(tk0);
+                    stageMap[tk0] = true;
+                }
+            }
+            if (!stageKeys.length) {
+                if (st === 0) continue;
+                return false;
+            }
+            var visited = {};
+            var queue = [];
+            for (var si = 0; si < stageKeys.length; si++) {
+                var sk = stageKeys[si];
+                var spt = tileSet[sk];
+                var fed = false;
+                for (var sd = 0; sd < 4; sd++) {
+                    var nx = spt.x + dirs[sd][0], ny = spt.y + dirs[sd][1], nid = key(nx, ny);
+                    var nStage = testZone[nid];
+                    if (nStage !== undefined) {
+                        if (st > 0 && nStage === st - 1) { fed = true; break; }
+                    } else if (st <= 1) {
+                        var nsf = getSurface(nx, ny);
+                        if (nsf && nsf.waterHeight === stageWaterZ[0]) { fed = true; break; }
+                    }
+                }
+                if (fed) {
+                    visited[sk] = true;
+                    queue.push(sk);
+                }
+            }
+            for (var qi = 0; qi < queue.length; qi++) {
+                var qpt = tileSet[queue[qi]];
+                for (var qd = 0; qd < 4; qd++) {
+                    var nqk = key(qpt.x + dirs[qd][0], qpt.y + dirs[qd][1]);
+                    if (stageMap[nqk] && !visited[nqk]) {
+                        visited[nqk] = true;
+                        queue.push(nqk);
+                    }
+                }
+            }
+            if (queue.length !== stageKeys.length) return false;
+        }
+        return true;
+    }
 
     for (s = 1; s <= steps; s++) {
         var cols = dropCols[s], W = cols.length, r0 = dropRow[s];
@@ -4996,18 +5218,38 @@ function waterfallApplyNaturalizeV09136(candidate, plan, setting) {
                 if (validDeltas[ci].length > 1) eligibleTwo.push(ci);
             }
             if (eligibleTwo.length) {
-                var pickIdx = eligibleTwo[Math.floor(nextRand() * eligibleTwo.length)];
-                var twoOpts = validDeltas[pickIdx].filter(function (v) {
-                    return v !== 0 && (maxShift === 1 ? Math.abs(v) === 1 : true);
-                });
-                // Prefer subtle 1-tile shifts even on High (70% +/-1, 30% +/-2 when both exist).
-                var twoOnes = twoOpts.filter(function (v) { return Math.abs(v) === 1; });
-                var twoTwos = twoOpts.filter(function (v) { return Math.abs(v) === 2; });
-                if (twoOnes.length && twoTwos.length) {
-                    var pool2 = nextRand() < 0.7 ? twoOnes : twoTwos;
-                    chosen[pickIdx] = pool2[Math.floor(nextRand() * pool2.length)];
-                } else if (twoOpts.length) {
-                    chosen[pickIdx] = twoOpts[Math.floor(nextRand() * twoOpts.length)];
+                var firstPick = eligibleTwo[Math.floor(nextRand() * eligibleTwo.length)];
+                var twoOrder = [firstPick];
+                for (ci = 0; ci < eligibleTwo.length; ci++) {
+                    if (eligibleTwo[ci] !== firstPick) twoOrder.push(eligibleTwo[ci]);
+                }
+                for (var oi2 = 0; oi2 < twoOrder.length; oi2++) {
+                    var pickIdx = twoOrder[oi2];
+                    var twoOpts = validDeltas[pickIdx].filter(function (v) {
+                        return v !== 0 && (maxShift === 1 ? Math.abs(v) === 1 : true);
+                    });
+                    // Prefer subtle 1-tile shifts even on High (70% +/-1, 30% +/-2 when both exist).
+                    var twoOnes = twoOpts.filter(function (v) { return Math.abs(v) === 1; });
+                    var twoTwos = twoOpts.filter(function (v) { return Math.abs(v) === 2; });
+                    var orderedTwo = [];
+                    if (twoOnes.length && twoTwos.length) {
+                        var prefFirst = nextRand() < 0.7 ? twoOnes : twoTwos;
+                        var prefSecond = prefFirst === twoOnes ? twoTwos : twoOnes;
+                        orderedTwo = prefFirst.concat(prefSecond);
+                    } else {
+                        orderedTwo = twoOpts;
+                    }
+                    var foundTwo = false;
+                    for (var ti = 0; ti < orderedTwo.length; ti++) {
+                        var trialTwo = chosen.slice();
+                        trialTwo[pickIdx] = orderedTwo[ti];
+                        if (zonesKeepStagesConnected(buildZoneWithStepShift(liveZone, s, cols, r0, trialTwo))) {
+                            chosen[pickIdx] = orderedTwo[ti];
+                            foundTwo = true;
+                            break;
+                        }
+                    }
+                    if (foundTwo) break;
                 }
             }
         } else if (W >= 3) {
@@ -5048,7 +5290,13 @@ function waterfallApplyNaturalizeV09136(candidate, plan, setting) {
                             break;
                         }
                     }
-                    if (spanOk) starts.push(st);
+                    if (spanOk) {
+                        var trialCh = chosen.slice();
+                        for (var tk2 = 0; tk2 < size; tk2++) trialCh[st + tk2] = deltaVal;
+                        if (zonesKeepStagesConnected(buildZoneWithStepShift(liveZone, s, cols, r0, trialCh))) {
+                            starts.push(st);
+                        }
+                    }
                 }
                 return starts;
             }
@@ -5094,33 +5342,15 @@ function waterfallApplyNaturalizeV09136(candidate, plan, setting) {
             posMap[cols[ci]] = r0 + chosen[ci];
         }
         chosenPos[s] = chosen;
+        liveZone = buildZoneWithStepShift(liveZone, s, cols, r0, chosen);
         prevPosByCol = posMap;
     }
 
     if (totalMoved === 0) return plan;
 
     // Build updated zone assignment from the chosen per-step drop offsets.
-    var zone = {};
-    var tileKeys = Object.keys(origZone);
-    for (i = 0; i < tileKeys.length; i++) zone[tileKeys[i]] = origZone[tileKeys[i]];
-
-    for (s = 1; s <= steps; s++) {
-        var sCols = dropCols[s], sR0 = dropRow[s], sDeltas = chosenPos[s];
-        for (var sc = 0; sc < sCols.length; sc++) {
-            var dVal = sDeltas[sc];
-            if (dVal > 0) {
-                for (var rUp = sR0; rUp < sR0 + dVal; rUp++) {
-                    var gtUp = grid[rUp + ',' + sCols[sc]];
-                    if (gtUp) zone[key(gtUp.x, gtUp.y)] = s - 1;
-                }
-            } else if (dVal < 0) {
-                for (var rDn = sR0 + dVal; rDn < sR0; rDn++) {
-                    var gtDn = grid[rDn + ',' + sCols[sc]];
-                    if (gtDn) zone[key(gtDn.x, gtDn.y)] = s;
-                }
-            }
-        }
-    }
+    var zone = liveZone;
+    if (!zonesKeepStagesConnected(zone)) return plan;
 
     // Re-verify bank containment on every tile whose water level rose above its straight-plan elevation.
     for (i = 0; i < tileKeys.length; i++) {
@@ -5349,7 +5579,7 @@ function waterfallWizardPlan(){
             }
         }
     }
-    waterfallClipStraightPlan(c,p);
+    waterfallClipStraightPlan(c,p,extra>0);
     waterfallCheckAuthorizedPlan(c,p);
     if(p.valid&&!p.directWet&&p.routed){
         var faceEdges=0;
@@ -5470,7 +5700,7 @@ function waterfallWizardLog(plan){
         '; drops='+p.steps+'; pool count='+(p.steps-1)+'; pool width extra='+waterfallWizardSelections[waterfallWizardIndex].poolExtra+
         '; footprint='+p.allTiles.length+' cells; valid='+p.valid);
     if(p.naturalizeSummary)log(p.naturalizeSummary);
-    if(p.routed){
+    if(p.routed&&!p.naturalized){
         var ri=p.routeInfo||{},first=ri.first||{},last=ri.last||{};
         log('WATERFALL ROUTED GEOMETRY: '+ri.pathLength+' centreline tiles; turns='+ri.turns+
             '; cardinal directions='+ri.directions+'; layers='+p.rows.length+
