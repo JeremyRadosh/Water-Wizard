@@ -486,4 +486,62 @@ for (const natMode of ['off', 'low']) {
         `${natMode}: turn-at-foot waterfall must build cleanly`);
 }
 
-console.log('PASS: Waterfall Settings Naturalize (Off/Low/High), multi-step independence, 2-tile bank containment, 90-degree side walls, dead-end overhang trimming, diagonal waterfall preservation, elevated-cliff guard, tight-hill fallback, and persistence verified');
+// 9. Widening multi-step waterfall with Naturalize across 20 seeds (Low and High):
+//    Indenting an interior column beside a widening pool outer tile MUST NOT strand a disconnected 1x1 pool island!
+{
+    const wideHill = makeGentleHill(20, 9, 2); // 9-row slope x=21..29 dropping from b=32 to b=14
+    const widePts = [];
+    for (let x = 8; x <= 20; x++) widePts.push({ x, y: 22 });
+    for (let i = 1; i <= 12; i++) widePts.push({ x: 20 + i, y: 22 + Math.floor(i / 4) });
+    for (let x = 33; x <= 55; x++) widePts.push({ x, y: 25 });
+    for (const natMode of ['low', 'high']) {
+        const hWide = buildSandbox(65, 55, wideHill);
+        hWide.ctx.riverPoints = widePts;
+        hWide.ctx.riverStrokeStarts = [0];
+        hWide.ctx.riverWidth = 2;
+        hWide.ctx.riverDepth = 3;
+        hWide.ctx.waterLevel = 2;
+        hWide.ctx.landscapingWidth = 0;
+        hWide.ctx.generateWater = true;
+        hWide.ctx.waterfallChurnEnabled = false;
+        hWide.ctx.selectBankType('natural');
+        hWide.ctx.setWaterfallNaturalizeMode(natMode);
+        hWide.ctx.riverBuildWithFeedback();
+        assert(hWide.ctx.riverWaterfallCandidates.length >= 1, `${natMode}: expected widening candidate`);
+        let natSeen = 0;
+        for (let seed = 1; seed <= 20; seed++) {
+            hWide.ctx.waterfallWizardSelections[0].naturalizeSeed = seed * 1009;
+            const pWide = JSON.parse(JSON.stringify(hWide.ctx.waterfallWizardPlan()));
+            assert.equal(pWide.valid, true, `${natMode} seed=${seed}: widening plan must remain valid`);
+            if (pWide.naturalized) natSeen++;
+            for (const st of pWide.stages) {
+                if (st.type !== 'pool') continue;
+                const stageCells = {};
+                st.tiles.forEach(t => { stageCells[t.x + ',' + t.y] = t; });
+                const upDrop = pWide.stages.find(s => s.type === 'drop' && s.index === st.index);
+                if (upDrop) upDrop.tiles.forEach(t => { stageCells[t.x + ',' + t.y] = t; });
+                const vis = {}, comps = [];
+                for (const k of Object.keys(stageCells)) {
+                    if (vis[k]) continue;
+                    const q = [k]; vis[k] = true;
+                    for (let qi = 0; qi < q.length; qi++) {
+                        const pt = stageCells[q[qi]];
+                        for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+                            const nk = (pt.x + dx) + ',' + (pt.y + dy);
+                            if (stageCells[nk] && !vis[nk]) { vis[nk] = true; q.push(nk); }
+                        }
+                    }
+                    comps.push(q);
+                }
+                assert.equal(comps.length, 1,
+                    `${natMode} seed=${seed} stage=${st.index}: pool stage must stay a single 4-connected body (got ${comps.length} parts)`);
+            }
+        }
+        assert(natSeen > 0, `${natMode}: connectivity filter must still allow valid naturalizations (saw ${natSeen})`);
+        hWide.getWfWin().widgets.find(w => w.type === 'button' && w.text === 'Build').onClick();
+        assert.equal(JSON.parse(JSON.stringify(hWide.ctx.waterfallWizardSelections))[0].state, 'built',
+            `${natMode}: widening naturalized waterfall must build cleanly`);
+    }
+}
+
+console.log('PASS: Waterfall Settings Naturalize (Off/Low/High), multi-step independence, 2-tile bank containment, 90-degree side walls, dead-end overhang trimming, diagonal waterfall preservation, elevated-cliff guard, widening pool connectivity, tight-hill fallback, and persistence verified');
