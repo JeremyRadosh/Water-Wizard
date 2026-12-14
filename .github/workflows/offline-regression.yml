@@ -27,6 +27,8 @@ jobs:
         run: node tests/harness/riverwalk_bank_tests.js src/water-wizard.js
       - name: Riverwalk Step 2 boardwalk selection wizard regression
         run: node tests/harness/boardwalk_wizard_tests.js src/water-wizard.js
+      - name: Riverwalk footpath furniture (bins, lights, benches) regression
+        run: node tests/harness/riverwalk_furniture_tests.js src/water-wizard.js
       - name: Fast opposite-corner bank slope regression
         run: node tests/harness/river_fast_opposite_corners_tests.js
       - name: JavaScript syntax

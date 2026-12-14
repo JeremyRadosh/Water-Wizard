@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9138 (Riverwalk Step 2: optional step-by-step boardwalk side/section selection).
+// Water Wizard — experimental v0.9139 (Riverwalk path furniture: garbage bins, lights, and benches with visual pickers & frequency).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9138";
+var PLUGIN_VERSION = "0.9139";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // OpenRCT2 colour index for recolorable waterfall walls (7 = Light blue).
 var WATERFALL_WALL_DEFAULT_COLOUR = 7;
@@ -13,7 +13,12 @@ var WINDOW_CLASS = "river-waterfall-builder";
 var TOOL_ID = "river-waterfall-builder-draw";
 var MAIN_WINDOW_WIDTH = 340;
 var MAIN_WINDOW_RIVER_HEIGHT = 442;
+var MAIN_WINDOW_RIVERWALK_EXTRA_HEIGHT = 64;
 var MAIN_WINDOW_INFO_HEIGHT = 293;
+function getRiverTabWindowHeight() {
+    var isRiverwalk = selectedBankType === "riverwalk" || !!(landscapingOptions && landscapingOptions.pathwaysWalls);
+    return MAIN_WINDOW_RIVER_HEIGHT + (isRiverwalk ? MAIN_WINDOW_RIVERWALK_EXTRA_HEIGHT : 0);
+}
 var VISUAL_PICKER_WINDOW_CLASS = "rwb-visual-object-picker";
 var activeTab = "river";
 var lastWindowPosition = null;
@@ -82,6 +87,13 @@ var landscapingDensity = "medium";
 var selectedCanalWallEdgeId = "";
 var selectedRiverwalkPathSurfaceId = "";
 var selectedRiverwalkFenceId = "";
+var RIVERWALK_FURNITURE_FREQUENCIES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+var selectedRiverwalkBinId = "";
+var selectedRiverwalkLightId = "";
+var selectedRiverwalkBenchId = "";
+var riverwalkBinFrequency = 5;
+var riverwalkLightFrequency = 4;
+var riverwalkBenchFrequency = 5;
 var RIVERWALK_FENCE_DEFAULT_PRIMARY = 24;   // Dark Brown
 var RIVERWALK_FENCE_DEFAULT_SECONDARY = 2;  // White
 var RIVERWALK_FENCE_DEFAULT_TERTIARY = 0;   // Black
@@ -124,6 +136,12 @@ function buildUserSettingsPayload(){
         riverwalkFencePrimaryColour:riverwalkFencePrimaryColour,
         riverwalkFenceSecondaryColour:riverwalkFenceSecondaryColour,
         riverwalkFenceTertiaryColour:riverwalkFenceTertiaryColour,
+        riverwalkBinId:selectedRiverwalkBinId,
+        riverwalkLightId:selectedRiverwalkLightId,
+        riverwalkBenchId:selectedRiverwalkBenchId,
+        riverwalkBinFrequency:riverwalkBinFrequency,
+        riverwalkLightFrequency:riverwalkLightFrequency,
+        riverwalkBenchFrequency:riverwalkBenchFrequency,
         landscapingOptions:JSON.parse(JSON.stringify(landscapingOptions)),
         waterfallChurnEnabled:!!waterfallChurnEnabled,
         waterfallNaturalizeMode:waterfallNaturalizeMode,
@@ -216,6 +234,18 @@ function loadUserSettings(){
             riverwalkFenceSecondaryColour=p.riverwalkFenceSecondaryColour;
         if(isValidWaterfallColour(p.riverwalkFenceTertiaryColour))
             riverwalkFenceTertiaryColour=p.riverwalkFenceTertiaryColour;
+        if(typeof p.riverwalkBinId==="string")
+            selectedRiverwalkBinId=p.riverwalkBinId;
+        if(typeof p.riverwalkLightId==="string")
+            selectedRiverwalkLightId=p.riverwalkLightId;
+        if(typeof p.riverwalkBenchId==="string")
+            selectedRiverwalkBenchId=p.riverwalkBenchId;
+        if(RIVERWALK_FURNITURE_FREQUENCIES.indexOf(p.riverwalkBinFrequency)>=0)
+            riverwalkBinFrequency=p.riverwalkBinFrequency;
+        if(RIVERWALK_FURNITURE_FREQUENCIES.indexOf(p.riverwalkLightFrequency)>=0)
+            riverwalkLightFrequency=p.riverwalkLightFrequency;
+        if(RIVERWALK_FURNITURE_FREQUENCIES.indexOf(p.riverwalkBenchFrequency)>=0)
+            riverwalkBenchFrequency=p.riverwalkBenchFrequency;
         if(BANK_TYPES.indexOf(p.selectedBankType)>=0)selectedBankType=p.selectedBankType;
         if(RIVERWALK_STRAIGHTEN_MODES.indexOf(p.riverwalkStraightenMode)>=0)
             riverwalkStraightenMode=p.riverwalkStraightenMode;
@@ -11671,6 +11701,10 @@ function refreshWindow() {
         fenceP3.colour=riverwalkFenceTertiaryColour;
     }
     if(!isPathwaysWalls)closeVisualObjectPickerV09126();
+    for(var fkIdx=0;fkIdx<RIVERWALK_FURNITURE_KINDS_V09139.length;fkIdx++){
+        refreshRiverwalkFurnitureControlV09139(win,RIVERWALK_FURNITURE_KINDS_V09139[fkIdx],isPathwaysWalls);
+    }
+    applyRiverwalkLayoutV09139(win,isPathwaysWalls);
 
     var selectButton = win.findWidget("selectPathButton");
     if(selectButton){
@@ -11965,6 +11999,27 @@ function setRiverwalkFenceByIndex(dropdownIndex) {
     refreshWindow();
 }
 
+function setRiverwalkFurnitureByIndex(kind, dropdownIndex) {
+    var meta = RIVERWALK_FURNITURE_META_V09139[kind];
+    if (!meta) return;
+    var list = riverGetAvailableFurnitureV09139(kind);
+    if (!list.length || dropdownIndex < 0 || dropdownIndex >= list.length) return;
+    var chosen = list[dropdownIndex];
+    setSelectedFurnitureIdV09139(kind, chosen.isNone ? "" : chosen.identifier);
+    log(meta.displayName + ' set to "' + chosen.name + '"' + (chosen.identifier ? (' (' + chosen.identifier + ')') : '') + '.');
+    maybeAutoSaveUserSettings();
+    refreshWindow();
+}
+
+function setRiverwalkFurnitureFrequency(kind, freq) {
+    var meta = RIVERWALK_FURNITURE_META_V09139[kind];
+    if (!meta || RIVERWALK_FURNITURE_FREQUENCIES.indexOf(freq) < 0) return;
+    setFurnitureFrequencyValueV09139(kind, freq);
+    log(meta.displayName + ' frequency set to every ' + freq + ' tile' + (freq === 1 ? '' : 's') + '.');
+    maybeAutoSaveUserSettings();
+    refreshWindow();
+}
+
 function closeVisualObjectPickerV09126() {
     try {
         var existing = ui.getWindow(VISUAL_PICKER_WINDOW_CLASS);
@@ -12165,6 +12220,33 @@ function openFenceStylePickerV09128() {
         },
         onSelect: function (item, idx) {
             setRiverwalkFenceByIndex(idx);
+        }
+    });
+}
+
+function openFurnitureStylePickerV09139(kind) {
+    var meta = RIVERWALK_FURNITURE_META_V09139[kind];
+    if (!meta) return null;
+    var existing = ui.getWindow(VISUAL_PICKER_WINDOW_CLASS);
+    if (existing && existing.title === meta.pickerTitle) {
+        closeVisualObjectPickerV09126();
+        return null;
+    }
+    var state = riverGetFurniturePickerStateV09139(kind);
+    if (landscapingWidth <= 0 || !state.itemsList.length) return null;
+    return openVisualObjectPickerV09126({
+        title: meta.pickerTitle,
+        items: state.itemsList,
+        selectedIndex: state.selectedIndex,
+        maxCols: 5,
+        maxRows: 5,
+        cellWidth: 47,
+        cellHeight: 36,
+        resolvePreviewImage: function (item) {
+            return riverGetFurniturePreviewImageIdV09139(item);
+        },
+        onSelect: function (item, idx) {
+            setRiverwalkFurnitureByIndex(kind, idx);
         }
     });
 }
@@ -12372,7 +12454,7 @@ function handleMainWindowTabChange(win) {
         applyPathHighlight();
     }
     if (targetWin) {
-        targetWin.height = activeTab === "info" ? MAIN_WINDOW_INFO_HEIGHT : MAIN_WINDOW_RIVER_HEIGHT;
+        targetWin.height = activeTab === "info" ? MAIN_WINDOW_INFO_HEIGHT : getRiverTabWindowHeight();
     }
     refreshWindow();
 }
@@ -14482,6 +14564,9 @@ function riverClearFencePreviewCacheV09128() {
     }
     riverFencePreviewCacheV09128 = {};
     riverFenceColourSlotsCacheV09132 = {};
+    if (typeof riverClearFurniturePreviewCacheV09139 === 'function') {
+        riverClearFurniturePreviewCacheV09139();
+    }
 }
 
 // Inspects a wall/fence sprite's 8bpp palette pixels via ui.imageManager.getPixelData
@@ -14680,6 +14765,283 @@ function riverGetFencePickerStateV09128() {
     var items = [];
     for (var j = 0; j < fences.length; j++) items.push(fences[j].name);
     return { items: items, selectedIndex: selectedIdx, fences: fences, active: fences[selectedIdx], disabled: false };
+}
+
+var RIVERWALK_FURNITURE_KINDS_V09139 = ['bin', 'light', 'bench'];
+var RIVERWALK_FURNITURE_META_V09139 = {
+    bin: {
+        kind: 'bin',
+        label: 'Bin:',
+        displayName: 'Bin style',
+        pickerTitle: 'Bin Style',
+        freqTooltip: 'Place garbage bin every X tiles (1-10)',
+        labelWidget: 'riverwalkBinStyleLabel',
+        buttonWidget: 'riverwalkBinStyleButton',
+        freqOption: 'riverwalkBinFreq',
+        colXLabel: 16,
+        colLabelW: 32,
+        colControlX: 50
+    },
+    light: {
+        kind: 'light',
+        label: 'Light:',
+        displayName: 'Light style',
+        pickerTitle: 'Light Style',
+        freqTooltip: 'Place light every X tiles (1-10)',
+        labelWidget: 'riverwalkLightStyleLabel',
+        buttonWidget: 'riverwalkLightStyleButton',
+        freqOption: 'riverwalkLightFreq',
+        colXLabel: 116,
+        colLabelW: 34,
+        colControlX: 152
+    },
+    bench: {
+        kind: 'bench',
+        label: 'Bench:',
+        displayName: 'Bench style',
+        pickerTitle: 'Bench Style',
+        freqTooltip: 'Place bench every X tiles (1-10)',
+        labelWidget: 'riverwalkBenchStyleLabel',
+        buttonWidget: 'riverwalkBenchStyleButton',
+        freqOption: 'riverwalkBenchFreq',
+        colXLabel: 216,
+        colLabelW: 42,
+        colControlX: 260
+    }
+};
+
+function getSelectedFurnitureIdV09139(kind) {
+    if (kind === 'bin') return selectedRiverwalkBinId;
+    if (kind === 'light') return selectedRiverwalkLightId;
+    if (kind === 'bench') return selectedRiverwalkBenchId;
+    return '';
+}
+
+function setSelectedFurnitureIdV09139(kind, id) {
+    if (kind === 'bin') selectedRiverwalkBinId = id;
+    else if (kind === 'light') selectedRiverwalkLightId = id;
+    else if (kind === 'bench') selectedRiverwalkBenchId = id;
+}
+
+function getFurnitureFrequencyV09139(kind) {
+    if (kind === 'bin') return riverwalkBinFrequency;
+    if (kind === 'light') return riverwalkLightFrequency;
+    if (kind === 'bench') return riverwalkBenchFrequency;
+    return 5;
+}
+
+function setFurnitureFrequencyValueV09139(kind, freq) {
+    if (kind === 'bin') riverwalkBinFrequency = freq;
+    else if (kind === 'light') riverwalkLightFrequency = freq;
+    else if (kind === 'bench') riverwalkBenchFrequency = freq;
+}
+
+// FootpathAdditionObject omits runtime type flags (isBin/isLamp/isBench) in the JS API,
+// so LoadedObjects are partitioned by identifier/name and queue TVs/fountains/hydrants are excluded.
+function riverClassifyFootpathAdditionV09139(obj) {
+    if (!obj) return null;
+    var idL = String(obj.identifier || '').toLowerCase();
+    var nameL = String(obj.name || '').trim().toLowerCase();
+    if (/qtv|television|\btv\b/.test(idL) || /\b(tv|television|queue\s*line\s*tv)\b/.test(nameL) ||
+        /jumpfnt|jumpsnw|fountain|snowball/.test(idL) || /\b(fountain|fountains|snowball|snowballs)\b/.test(nameL) ||
+        /firhydrt|hydrant|invisible|blank/.test(idL) || /\b(hydrant|invisible|blank)\b/.test(nameL)) {
+        return null;
+    }
+    if (/litter|trash|garbage|waste|rubbish|recycle|dustbin|\bbin\d*\b|\bcan\d*\b/.test(idL) ||
+        /\b(litter|bin|bins|trash|garbage|waste|rubbish|recycle|dustbin|can|cans)\b/.test(nameL)) {
+        return 'bin';
+    }
+    if (/bench|seat|chair|pew|picnic|sofa|stool/.test(idL) ||
+        /\b(bench|benches|seat|seats|chair|chairs|pew|picnic|sofa|stool)\b/.test(nameL)) {
+        return 'bench';
+    }
+    if (/lamp|light|lantern|torch|sconce|candel|glow|bulb|streetlight/.test(idL) ||
+        /\b(lamp|lamps|light|lights|lantern|lanterns|torch|torches|streetlight|lamppost|sconce)\b/.test(nameL)) {
+        return 'light';
+    }
+    return null;
+}
+
+function riverGetAvailableFurnitureV09139(kind) {
+    var noneItem = { index: -1, identifier: '', name: 'None', isNone: true, baseImageId: null };
+    if (typeof objectManager === 'undefined' || !objectManager ||
+        typeof objectManager.getAllObjects !== 'function') return [noneItem];
+    var all;
+    try { all = objectManager.getAllObjects('footpath_addition') || []; }
+    catch (e) { return [noneItem]; }
+    var matched = [];
+    for (var i = 0; i < all.length; i++) {
+        var o = all[i];
+        if (!o || riverClassifyFootpathAdditionV09139(o) !== kind) continue;
+        var id = String(o.identifier || '');
+        var rawName = String(o.name || '').trim();
+        var displayName = rawName;
+        if (!displayName) {
+            var tail = id.split('.').pop() || (kind + ' ' + i);
+            displayName = tail.replace(/_/g, ' ').replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+        }
+        matched.push({
+            index: typeof o.index === 'number' ? o.index : i,
+            identifier: id,
+            name: displayName,
+            isNone: false,
+            baseImageId: typeof o.baseImageId === 'number' ? o.baseImageId : null
+        });
+    }
+    return [noneItem].concat(matched);
+}
+
+function riverResolveFurnitureV09139(kind) {
+    var available = riverGetAvailableFurnitureV09139(kind);
+    var savedId = getSelectedFurnitureIdV09139(kind);
+    if (!savedId) return available[0];
+    var target = String(savedId).toLowerCase();
+    for (var i = 1; i < available.length; i++) {
+        if (available[i].identifier.toLowerCase() === target) return available[i];
+    }
+    return available[0];
+}
+
+function riverGetFurniturePickerStateV09139(kind) {
+    var itemsList = riverGetAvailableFurnitureV09139(kind);
+    var active = riverResolveFurnitureV09139(kind);
+    var selectedIdx = 0;
+    if (active && !active.isNone) {
+        for (var i = 1; i < itemsList.length; i++) {
+            if (itemsList[i].index === active.index && itemsList[i].identifier === active.identifier) {
+                selectedIdx = i;
+                break;
+            }
+        }
+    }
+    return { itemsList: itemsList, selectedIndex: selectedIdx, active: itemsList[selectedIdx] };
+}
+
+var riverFurniturePreviewCacheV09139 = {};
+
+function riverClearFurniturePreviewCacheV09139() {
+    if (typeof ui !== 'undefined' && ui && ui.imageManager && typeof ui.imageManager.free === 'function') {
+        var keys = Object.keys(riverFurniturePreviewCacheV09139);
+        for (var i = 0; i < keys.length; i++) {
+            var entry = riverFurniturePreviewCacheV09139[keys[i]];
+            if (entry && entry.range) {
+                try { ui.imageManager.free(entry.range); } catch (err) { /* ignore free errors */ }
+            }
+        }
+    }
+    riverFurniturePreviewCacheV09139 = {};
+}
+
+function riverGetFurniturePreviewImageIdV09139(item) {
+    if (!item) return null;
+    var hasMgr = typeof ui !== 'undefined' && ui && ui.imageManager &&
+        typeof ui.imageManager.allocate === 'function' &&
+        typeof ui.imageManager.draw === 'function';
+    if (!hasMgr) {
+        return (!item.isNone && typeof item.baseImageId === 'number') ? item.baseImageId : null;
+    }
+    var key = item.isNone ? 'none' : ('add:' + item.baseImageId);
+    if (riverFurniturePreviewCacheV09139[key]) {
+        return riverFurniturePreviewCacheV09139[key].id;
+    }
+    if (!item.isNone && typeof item.baseImageId !== 'number') return null;
+    var range;
+    try { range = ui.imageManager.allocate(1); } catch (err) { return null; }
+    if (!range || typeof range.start !== 'number') return null;
+    var imgId = range.start;
+    var W = 43, H = 32;
+    try {
+        ui.imageManager.draw(imgId, { width: W, height: H }, function (g) {
+            g.fill = 0;
+            g.clear();
+            if (item.isNone) {
+                g.colour = 0;
+                var sz = typeof g.measureText === 'function' ? g.measureText('None') : { width: 26, height: 10 };
+                g.text('None', Math.max(0, Math.floor((W - sz.width) / 2)), Math.max(0, Math.floor((H - sz.height) / 2)));
+            } else {
+                g.colour = undefined;
+                var info = typeof g.getImage === 'function' ? g.getImage(item.baseImageId) : null;
+                if (info && info.width > 0 && info.height > 0 && info.offset) {
+                    var dx = Math.floor((W - info.width) / 2) - info.offset.x;
+                    var dy = info.height <= H
+                        ? (Math.floor((H - info.height) / 2) - info.offset.y)
+                        : ((H - info.height) - info.offset.y);
+                    g.image(item.baseImageId, dx, dy);
+                } else {
+                    g.image(item.baseImageId, 22, 26);
+                }
+            }
+        });
+    } catch (drawErr) {
+        try { ui.imageManager.free(range); } catch (ignore) { /* ignore */ }
+        return (!item.isNone && typeof item.baseImageId === 'number') ? item.baseImageId : null;
+    }
+    riverFurniturePreviewCacheV09139[key] = { id: imgId, range: range };
+    return imgId;
+}
+
+function refreshRiverwalkFurnitureControlV09139(win, kind, isPathwaysWalls) {
+    var meta = RIVERWALK_FURNITURE_META_V09139[kind];
+    if (!meta || !win) return;
+    var state = riverGetFurniturePickerStateV09139(kind);
+    var active = state.active;
+    var baseDisabled = landscapingWidth <= 0 || generationInProgress;
+    var freqDisabled = baseDisabled || !active || active.isNone;
+    var previewId = active ? riverGetFurniturePreviewImageIdV09139(active) : null;
+    var lbl = win.findWidget(meta.labelWidget);
+    if (lbl) {
+        lbl.isVisible = isPathwaysWalls;
+        lbl.isDisabled = baseDisabled;
+    }
+    var btn = win.findWidget(meta.buttonWidget);
+    if (btn) {
+        btn.isVisible = isPathwaysWalls;
+        btn.isDisabled = baseDisabled;
+        if (typeof previewId === 'number') btn.image = previewId;
+        else btn.text = active ? active.name.slice(0, 6) : 'None';
+        btn.tooltip = active && !active.isNone
+            ? (meta.displayName + ': ' + active.name + (landscapingWidth <= 0 ? ' (set Edge > 0 to enable)' : ' (click to change)'))
+            : (meta.displayName + ': None' + (landscapingWidth <= 0 ? ' (set Edge > 0 to enable)' : ' (click to choose)'));
+    }
+    var freqLbl = win.findWidget(meta.freqOption + 'Label');
+    if (freqLbl) {
+        freqLbl.isVisible = isPathwaysWalls;
+        freqLbl.isDisabled = freqDisabled;
+    }
+    var freqSpinner = win.findWidget(meta.freqOption + 'Spinner');
+    if (freqSpinner) {
+        freqSpinner.isVisible = isPathwaysWalls;
+        freqSpinner.isDisabled = freqDisabled;
+    }
+    refreshNumericOption(win, meta.freqOption);
+}
+
+function applyRiverwalkLayoutV09139(win, isRiverwalk) {
+    if (!win || win.tabIndex === 1 || activeTab === 'info') return;
+    var yOff = isRiverwalk ? MAIN_WINDOW_RIVERWALK_EXTRA_HEIGHT : 0;
+    var styleBox = win.findWidget('riverStyleGroupBox');
+    if (styleBox) styleBox.height = 102 + yOff;
+    var shifted = [
+        ['waterfallSettingsGroupBox', 245],
+        ['waterfallChurnOption', 262],
+        ['waterfallColourLabel', 263],
+        ['waterfallColourPicker', 262],
+        ['waterfallNaturalizeLabel', 283],
+        ['waterfallNaturalizeDropdown', 281],
+        ['buildWaterwayGroupBox', 313],
+        ['selectPathButton', 329],
+        ['undoButton', 329],
+        ['clearButton', 329],
+        ['generateButton', 357],
+        ['statusLabel', 386],
+        ['autoSaveSettingsCheckbox', 416],
+        ['saveUserSettingsButton', 413]
+    ];
+    for (var i = 0; i < shifted.length; i++) {
+        var w = win.findWidget(shifted[i][0]);
+        if (w) w.y = shifted[i][1] + yOff;
+    }
+    win.height = MAIN_WINDOW_RIVER_HEIGHT + yOff;
 }
 
 function riverPaintRiverwalkEdgesV09125(bedTiles) {
@@ -15421,6 +15783,369 @@ function riverPlaceRiverwalkFencesV09129(label, placedPathTiles, waterCoreSet, o
     });
 }
 
+// Walks each 8-connected group of tiles in order from one end tip to the other
+// using 2-BFS diameter to pick a consistent start tip, then greedy 4/8-neighbor traversal.
+function riverOrderBoardwalkEdgeChainsV09139(tiles) {
+    if (!tiles || !tiles.length) return [];
+    var n = tiles.length;
+    var idxByKey = {};
+    var i, j, d;
+    for (i = 0; i < n; i++) {
+        idxByKey[tiles[i].x + ',' + tiles[i].y] = i;
+    }
+    var cardDirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    var diagDirs = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
+    var adj4 = new Array(n);
+    var adj8 = new Array(n);
+    for (i = 0; i < n; i++) {
+        adj4[i] = [];
+        adj8[i] = [];
+        var tx = tiles[i].x, ty = tiles[i].y;
+        for (d = 0; d < cardDirs.length; d++) {
+            var k4 = (tx + cardDirs[d][0]) + ',' + (ty + cardDirs[d][1]);
+            if (Object.prototype.hasOwnProperty.call(idxByKey, k4)) {
+                adj4[i].push(idxByKey[k4]);
+                adj8[i].push(idxByKey[k4]);
+            }
+        }
+        for (d = 0; d < diagDirs.length; d++) {
+            var k8 = (tx + diagDirs[d][0]) + ',' + (ty + diagDirs[d][1]);
+            if (Object.prototype.hasOwnProperty.call(idxByKey, k8)) {
+                adj8[i].push(idxByKey[k8]);
+            }
+        }
+    }
+
+    function lexLess(aIdx, bIdx) {
+        var a = tiles[aIdx], b = tiles[bIdx];
+        return a.y !== b.y ? a.y < b.y : a.x < b.x;
+    }
+
+    function runBfs(startIdx, adj, allowedMap) {
+        var dist = {};
+        dist[startIdx] = 0;
+        var queue = [startIdx], qi = 0, farIdx = startIdx, maxDist = 0;
+        while (qi < queue.length) {
+            var u = queue[qi++];
+            var du = dist[u];
+            if (du > maxDist || (du === maxDist && lexLess(u, farIdx))) {
+                maxDist = du;
+                farIdx = u;
+            }
+            var nbs = adj[u];
+            for (var k = 0; k < nbs.length; k++) {
+                var v = nbs[k];
+                if (allowedMap && !allowedMap[v]) continue;
+                if (dist[v] === undefined) {
+                    dist[v] = du + 1;
+                    queue.push(v);
+                }
+            }
+        }
+        return { count: queue.length, farIdx: farIdx };
+    }
+
+    var compSeen = {};
+    var components = [];
+    for (i = 0; i < n; i++) {
+        if (compSeen[i]) continue;
+        var comp = [], q = [i], head = 0;
+        compSeen[i] = true;
+        while (head < q.length) {
+            var cur = q[head++];
+            comp.push(cur);
+            for (j = 0; j < adj8[cur].length; j++) {
+                var nxt = adj8[cur][j];
+                if (!compSeen[nxt]) {
+                    compSeen[nxt] = true;
+                    q.push(nxt);
+                }
+            }
+        }
+        comp.sort(function (a, b) { return lexLess(a, b) ? -1 : 1; });
+        components.push(comp);
+    }
+
+    var chains = [];
+    for (var ci = 0; ci < components.length; ci++) {
+        var c = components[ci];
+        var compMap = {};
+        for (i = 0; i < c.length; i++) compMap[c[i]] = true;
+        var check4 = runBfs(c[0], adj4, compMap);
+        var diamAdj = check4.count === c.length ? adj4 : adj8;
+        var tip1 = runBfs(c[0], diamAdj, compMap).farIdx;
+        var tip2 = runBfs(tip1, diamAdj, compMap).farIdx;
+        var startIdx = lexLess(tip2, tip1) ? tip2 : tip1;
+
+        var walked = {};
+        var chain = [tiles[startIdx]];
+        walked[startIdx] = true;
+        var current = startIdx, lastDx = 0, lastDy = 0;
+
+        while (chain.length < c.length) {
+            var cands = [];
+            for (i = 0; i < adj4[current].length; i++) {
+                if (!walked[adj4[current][i]]) cands.push(adj4[current][i]);
+            }
+            if (!cands.length) {
+                for (i = 0; i < adj8[current].length; i++) {
+                    if (!walked[adj8[current][i]]) cands.push(adj8[current][i]);
+                }
+            }
+            var chosen = -1;
+            if (cands.length) {
+                var bestDeg = Infinity, bestAlign = Infinity;
+                for (i = 0; i < cands.length; i++) {
+                    var cand = cands[i];
+                    var deg = 0;
+                    for (j = 0; j < adj4[cand].length; j++) {
+                        if (!walked[adj4[cand][j]]) deg++;
+                    }
+                    var dx = tiles[cand].x - tiles[current].x;
+                    var dy = tiles[cand].y - tiles[current].y;
+                    var align = (lastDx !== 0 || lastDy !== 0) ? -(dx * lastDx + dy * lastDy) : 0;
+                    if (chosen < 0 || deg < bestDeg ||
+                        (deg === bestDeg && align < bestAlign) ||
+                        (deg === bestDeg && align === bestAlign && lexLess(cand, chosen))) {
+                        chosen = cand;
+                        bestDeg = deg;
+                        bestAlign = align;
+                    }
+                }
+            } else {
+                var bestD2 = Infinity;
+                for (i = 0; i < c.length; i++) {
+                    var rem = c[i];
+                    if (walked[rem]) continue;
+                    var rdx = tiles[rem].x - tiles[current].x;
+                    var rdy = tiles[rem].y - tiles[current].y;
+                    var d2 = rdx * rdx + rdy * rdy;
+                    if (chosen < 0 || d2 < bestD2 || (d2 === bestD2 && lexLess(rem, chosen))) {
+                        chosen = rem;
+                        bestD2 = d2;
+                    }
+                }
+            }
+            if (chosen < 0) break;
+            lastDx = tiles[chosen].x - tiles[current].x;
+            lastDy = tiles[chosen].y - tiles[current].y;
+            walked[chosen] = true;
+            chain.push(tiles[chosen]);
+            current = chosen;
+        }
+        chains.push(chain);
+    }
+    return chains;
+}
+
+// Selects flat boardwalk tiles along the water edge (Edge=1) or both water and outer edges (Edge>=2).
+function riverSelectBoardwalkFurnitureEdgeChainsV09139(placedPathTiles, edgeWidth) {
+    if (!placedPathTiles || !placedPathTiles.length) return [];
+    var flatTiles = [];
+    var ringByKey = {};
+    var i;
+    for (i = 0; i < placedPathTiles.length; i++) {
+        var pt = placedPathTiles[i];
+        if (!pt || !Number.isInteger(pt.x) || !Number.isInteger(pt.y)) continue;
+        if (pt.slopeType !== 0) continue; // OpenRCT2 forbids path additions on sloped ramps.
+        flatTiles.push(pt);
+        ringByKey[pt.x + ',' + pt.y] = typeof pt.ring === 'number' ? pt.ring : 1;
+    }
+    if (!flatTiles.length) return [];
+    var effectiveEdge = typeof edgeWidth === 'number' ? edgeWidth : landscapingWidth;
+    var inner = [];
+    for (i = 0; i < flatTiles.length; i++) {
+        var r = typeof flatTiles[i].ring === 'number' ? flatTiles[i].ring : 1;
+        if (r === 1) inner.push(flatTiles[i]);
+    }
+    var innerChains = riverOrderBoardwalkEdgeChainsV09139(inner.length ? inner : flatTiles);
+    if (effectiveEdge <= 1) return innerChains;
+
+    function hasOuterNeighbor(tileObj, ringVal) {
+        for (var dy = -1; dy <= 1; dy++) {
+            for (var dx = -1; dx <= 1; dx++) {
+                if (!dx && !dy) continue;
+                var nr = ringByKey[(tileObj.x + dx) + ',' + (tileObj.y + dy)];
+                if (typeof nr === 'number' && nr > ringVal) return true;
+            }
+        }
+        return false;
+    }
+
+    var outer = [];
+    for (i = 0; i < flatTiles.length; i++) {
+        var ft = flatTiles[i];
+        var fr = typeof ft.ring === 'number' ? ft.ring : 1;
+        if (fr > 1 && (fr >= effectiveEdge || !hasOuterNeighbor(ft, fr))) {
+            outer.push(ft);
+        }
+    }
+    if (!outer.length) return innerChains;
+    return innerChains.concat(riverOrderBoardwalkEdgeChainsV09139(outer));
+}
+
+function riverHasTileFootpathAdditionV09139(tx, ty, targetZ) {
+    if (typeof map === 'undefined' || !map || typeof map.getTile !== 'function') return false;
+    var tile = map.getTile(tx, ty);
+    if (!tile || !tile.elements) return false;
+    for (var i = 0; i < tile.elements.length; i++) {
+        var el = tile.elements[i];
+        if (!el || el.type !== 'footpath') continue;
+        var bz = typeof el.baseZ === 'number' ? el.baseZ : (typeof el.baseHeight === 'number' ? el.baseHeight * TERRAIN_BASE_STEP_Z : targetZ);
+        if (targetZ === undefined || bz === targetZ) {
+            return el.addition !== null && el.addition !== undefined;
+        }
+    }
+    return false;
+}
+
+function riverDefaultFurnitureRngV09139() {
+    if (typeof context !== 'undefined' && context && typeof context.getRandom === 'function') {
+        try {
+            var r = context.getRandom(0, 1000000);
+            if (typeof r === 'number' && isFinite(r)) {
+                if (r >= 0 && r < 1) return r;
+                return Math.abs(Math.floor(r) % 1000000) / 1000000;
+            }
+        } catch (err) { /* fallback to Math.random */ }
+    }
+    return Math.random();
+}
+
+function riverPlanRiverwalkFurnitureV09139(placedPathTiles, opts) {
+    opts = opts || {};
+    if (!placedPathTiles || !placedPathTiles.length) return [];
+    var rng = typeof opts.rng === 'function' ? opts.rng : riverDefaultFurnitureRngV09139;
+    var activeSpecs = [];
+    var i, cIdx, sIdx;
+    for (i = 0; i < RIVERWALK_FURNITURE_KINDS_V09139.length; i++) {
+        var kind = RIVERWALK_FURNITURE_KINDS_V09139[i];
+        var obj = riverResolveFurnitureV09139(kind);
+        if (!obj || obj.isNone || typeof obj.index !== 'number' || obj.index < 0) continue;
+        var freq = Math.max(1, Math.min(10, Math.floor(getFurnitureFrequencyV09139(kind) || 1)));
+        activeSpecs.push({ kind: kind, obj: obj, freq: freq });
+    }
+    if (!activeSpecs.length) return [];
+
+    var chains = riverSelectBoardwalkFurnitureEdgeChainsV09139(placedPathTiles, opts.edgeWidth);
+    if (!chains.length) return [];
+
+    var occupied = {};
+    for (i = 0; i < placedPathTiles.length; i++) {
+        var pt = placedPathTiles[i];
+        if (!pt || !Number.isInteger(pt.x) || !Number.isInteger(pt.y)) continue;
+        if (riverHasTileFootpathAdditionV09139(pt.x, pt.y, pt.z)) {
+            occupied[pt.x + ',' + pt.y] = true;
+        }
+    }
+
+    var jobs = [];
+    for (cIdx = 0; cIdx < chains.length; cIdx++) {
+        var chain = chains[cIdx];
+        if (!chain.length) continue;
+        for (sIdx = 0; sIdx < activeSpecs.length; sIdx++) {
+            var spec = activeSpecs[sIdx];
+            var rawRand = rng();
+            var normRand = (typeof rawRand === 'number' && isFinite(rawRand))
+                ? Math.max(0, Math.min(0.9999999, rawRand - Math.floor(rawRand)))
+                : 0;
+            var offset = Math.floor(normRand * spec.freq);
+            if (offset < 0) offset = 0;
+            if (offset >= spec.freq) offset = spec.freq - 1;
+            var maxNudge = spec.freq >= 2 ? Math.min(2, spec.freq - 1) : 0;
+
+            for (var idx = offset; idx < chain.length; idx += spec.freq) {
+                var chosenIdx = -1;
+                var candidate = chain[idx];
+                if (!occupied[candidate.x + ',' + candidate.y]) {
+                    chosenIdx = idx;
+                } else {
+                    for (var d = 1; d <= maxNudge; d++) {
+                        if (idx + d < chain.length) {
+                            var plusTile = chain[idx + d];
+                            if (!occupied[plusTile.x + ',' + plusTile.y]) {
+                                chosenIdx = idx + d;
+                                break;
+                            }
+                        }
+                        if (idx - d >= 0) {
+                            var minusTile = chain[idx - d];
+                            if (!occupied[minusTile.x + ',' + minusTile.y]) {
+                                chosenIdx = idx - d;
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (chosenIdx >= 0) {
+                    var picked = chain[chosenIdx];
+                    occupied[picked.x + ',' + picked.y] = true;
+                    jobs.push({
+                        x: picked.x,
+                        y: picked.y,
+                        z: picked.z,
+                        object: spec.obj.index,
+                        kind: spec.kind,
+                        name: spec.obj.name
+                    });
+                }
+            }
+        }
+    }
+    return jobs;
+}
+
+function riverPlaceRiverwalkFurnitureV09139(label, placedPathTiles, onComplete) {
+    if (!placedPathTiles || !placedPathTiles.length) {
+        if (typeof onComplete === 'function') onComplete({ placed: 0, failed: 0, total: 0 });
+        return;
+    }
+    if (typeof network !== 'undefined' && network.mode !== 'none') {
+        if (typeof onComplete === 'function') onComplete({ placed: 0, failed: 0, total: 0 });
+        return;
+    }
+    if (typeof context === 'undefined' || !context ||
+        typeof context.queryAction !== 'function' || typeof context.executeAction !== 'function') {
+        if (typeof onComplete === 'function') onComplete({ placed: 0, failed: 0, total: 0 });
+        return;
+    }
+    var jobs = riverPlanRiverwalkFurnitureV09139(placedPathTiles);
+    if (!jobs.length) {
+        if (typeof onComplete === 'function') onComplete({ placed: 0, failed: 0, total: 0 });
+        return;
+    }
+    function resolveLiveFootpathZ(tx, ty, fallbackZ) {
+        if (typeof map === 'undefined' || !map || typeof map.getTile !== 'function') return fallbackZ;
+        var tile = map.getTile(tx, ty);
+        if (!tile || !tile.elements) return fallbackZ;
+        var firstFlat = null;
+        for (var i = 0; i < tile.elements.length; i++) {
+            var el = tile.elements[i];
+            if (!el || el.type !== 'footpath') continue;
+            var bz = typeof el.baseZ === 'number' ? el.baseZ : (typeof el.baseHeight === 'number' ? el.baseHeight * TERRAIN_BASE_STEP_Z : fallbackZ);
+            if (bz === fallbackZ) return bz;
+            if (firstFlat === null && !el.isSloped) firstFlat = bz;
+        }
+        return firstFlat !== null ? firstFlat : fallbackZ;
+    }
+    var counts = { bin: 0, light: 0, bench: 0 };
+    riverRunQueuedActionsV09129(jobs, 'footpathadditionplace', function (job) {
+        return {
+            x: job.x * TILE_SIZE,
+            y: job.y * TILE_SIZE,
+            z: resolveLiveFootpathZ(job.x, job.y, job.z),
+            object: job.object
+        };
+    }, function (job) {
+        if (counts[job.kind] !== undefined) counts[job.kind]++;
+    }, function (res) {
+        addDiagnostic('RIVERWALK FURNITURE ' + label + ': placed ' + res.placed + '/' + res.total +
+            ' item(s) (bins=' + counts.bin + ', lights=' + counts.light + ', benches=' + counts.bench +
+            ', failed=' + res.failed + (res.firstError ? (' [' + res.firstError + ']') : '') + ').', false);
+        if (typeof onComplete === 'function') onComplete(res);
+    });
+}
+
 var boardwalkWindowClassV09138 = 'rwb_boardwalk';
 var boardwalkWizardActiveV09138 = false;
 var boardwalkWizardBusyV09138 = false;
@@ -15549,7 +16274,9 @@ function boardwalkPlaceSectionV09138(section, onComplete) {
             ', flat=' + flatCount + ', sloped=' + slopedCount +
             ', failed=' + res.failed + (res.firstError ? (' [' + res.firstError + ']') : '') + ').', false);
         riverPlaceRiverwalkFencesV09129(sectionLabel, placedPathTiles, waterCoreSet, function () {
-            if (onComplete) onComplete(true, resolvedTiles.length);
+            riverPlaceRiverwalkFurnitureV09139(sectionLabel, placedPathTiles, function () {
+                if (onComplete) onComplete(true, resolvedTiles.length);
+            });
         });
     });
 }
@@ -16091,6 +16818,9 @@ function numericOptionState(name) {
     if(name==="riverDepth")return {value:riverDepth,allowed:[1,2,3,4,5,6,8]};
     if(name==="waterLevel")return {value:waterLevel,allowed:getWaterLevelNumbers()};
     if(name==="landscapingWidth")return {value:landscapingWidth,allowed:LANDSCAPING_WIDTHS};
+    if(name==="riverwalkBinFreq")return {value:riverwalkBinFrequency,allowed:RIVERWALK_FURNITURE_FREQUENCIES};
+    if(name==="riverwalkLightFreq")return {value:riverwalkLightFrequency,allowed:RIVERWALK_FURNITURE_FREQUENCIES};
+    if(name==="riverwalkBenchFreq")return {value:riverwalkBenchFrequency,allowed:RIVERWALK_FURNITURE_FREQUENCIES};
     return null;
 }
 function stepNumericOption(name,direction,change) {
@@ -16125,11 +16855,52 @@ function nativeSpinnerWidgets(name, caption, labelX, y, labelWidth, controlX, co
     ];
 }
 
+function buildRiverwalkFurnitureRowWidgetsV09139(isPathwaysWalls) {
+    var widgets = [];
+    var baseDisabled = landscapingWidth <= 0 || generationInProgress;
+    for (var i = 0; i < RIVERWALK_FURNITURE_KINDS_V09139.length; i++) {
+        (function (kind) {
+            var meta = RIVERWALK_FURNITURE_META_V09139[kind];
+            var state = riverGetFurniturePickerStateV09139(kind);
+            var active = state.active;
+            var previewId = active ? riverGetFurniturePreviewImageIdV09139(active) : null;
+            var freqDisabled = baseDisabled || !active || active.isNone;
+            widgets.push({
+                type: "label", name: meta.labelWidget, x: meta.colXLabel, y: 251,
+                width: meta.colLabelW, height: 14, text: meta.label,
+                isVisible: isPathwaysWalls, isDisabled: baseDisabled
+            });
+            widgets.push(Object.assign({
+                type: "button", name: meta.buttonWidget, x: meta.colControlX, y: 239,
+                width: 47, height: 36, border: true,
+                isVisible: isPathwaysWalls, isDisabled: baseDisabled,
+                tooltip: (active && !active.isNone)
+                    ? (meta.displayName + ": " + active.name + (landscapingWidth <= 0 ? " (set Edge > 0 to enable)" : " (click to change)"))
+                    : (meta.displayName + ": None" + (landscapingWidth <= 0 ? " (set Edge > 0 to enable)" : " (click to choose)")),
+                onClick: function () { openFurnitureStylePickerV09139(kind); }
+            }, (typeof previewId === "number")
+                ? { image: previewId }
+                : { text: active ? active.name.slice(0, 6) : "None" }));
+            var spinnerPair = nativeSpinnerWidgets(
+                meta.freqOption, "Freq:", meta.colXLabel, 280, meta.colLabelW, meta.colControlX, 56,
+                getFurnitureFrequencyV09139(kind), meta.freqTooltip,
+                function (v) { setRiverwalkFurnitureFrequency(kind, v); },
+                freqDisabled
+            );
+            spinnerPair[0].isVisible = isPathwaysWalls;
+            spinnerPair[1].isVisible = isPathwaysWalls;
+            widgets.push(spinnerPair[0], spinnerPair[1]);
+        })(RIVERWALK_FURNITURE_KINDS_V09139[i]);
+    }
+    return widgets;
+}
+
 function buildRiverTabWidgets() {
     var colorable = isWaterfallColorable();
     var landscapingActive = isLandscapingStyleSelected();
     var isRiverwalkSelected = selectedBankType === "riverwalk" || !!landscapingOptions.pathwaysWalls;
     var isPathwaysWalls = isRiverwalkSelected;
+    var yOff = isPathwaysWalls ? MAIN_WINDOW_RIVERWALK_EXTRA_HEIGHT : 0;
     var densityActive = landscapingActive && landscapingWidth > 0 && !isPathwaysWalls;
     var wallState = riverGetCanalWallDropdownStateV09126();
     var pathState = riverGetPathSurfacePickerStateV09126();
@@ -16166,7 +16937,7 @@ function buildRiverTabWidgets() {
             text:formatEdgeSummary() },
 
         // Group 2: River Style (unified bank shape + shoreline landscaping)
-        { type:"groupbox", x:8, y:137, width:324, height:102, text:"River Style" },
+        { type:"groupbox", name:"riverStyleGroupBox", x:8, y:137, width:324, height:102+yOff, text:"River Style" },
         { type:"label", x:16, y:155, width:36, height:14, text:"Style:" },
         { type:"dropdown", name:"landscapingTypeDropdown", x:54, y:153, width:156, height:15,
             items:["Natural (Plain)","Forest","Rocky Shore","Riverwalk","Tropical Beach","Cliffs"],
@@ -16251,10 +17022,11 @@ function buildRiverTabWidgets() {
             colour:riverwalkFenceTertiaryColour, isVisible:fenceSlots.tertiary, isDisabled:fenceDisabled,
             tooltip:"Fence tertiary color",
             onChange:function(c){setRiverwalkFenceColour(3,c);} },
+        ...buildRiverwalkFurnitureRowWidgetsV09139(isPathwaysWalls),
 
         // Group 3: Waterfall Settings (dedicated section for waterfall options)
-        { type:"groupbox", x:8, y:245, width:324, height:62, text:"Waterfall Settings" },
-        { type:"checkbox", name:"waterfallChurnOption", x:16, y:262, width:158, height:15,
+        { type:"groupbox", name:"waterfallSettingsGroupBox", x:8, y:245+yOff, width:324, height:62, text:"Waterfall Settings" },
+        { type:"checkbox", name:"waterfallChurnOption", x:16, y:262+yOff, width:158, height:15,
             text:"Waterfall churn", isChecked:waterfallChurnEnabled,
             tooltip:"Add animated whitewater churn at waterfall drops",
             onChange:function(checked){
@@ -16263,15 +17035,15 @@ function buildRiverTabWidgets() {
                 maybeAutoSaveUserSettings();
                 refreshWindow();
             } },
-        { type:"label", name:"waterfallColourLabel", x:214, y:263, width:92, height:14,
+        { type:"label", name:"waterfallColourLabel", x:214, y:263+yOff, width:92, height:14,
             text:"Waterfall color:", isVisible:colorable },
-        { type:"colourpicker", name:"waterfallColourPicker", x:310, y:262, width:14, height:14,
+        { type:"colourpicker", name:"waterfallColourPicker", x:310, y:262+yOff, width:14, height:14,
             colour:WATERFALL_WALL_PRIMARY_COLOUR, isVisible:colorable,
             tooltip:"Waterfall color (used by colorable waterfall objects)",
             onChange:function(colour){setWaterfallWallColour(colour);} },
-        { type:"label", name:"waterfallNaturalizeLabel", x:16, y:283, width:66, height:14,
+        { type:"label", name:"waterfallNaturalizeLabel", x:16, y:283+yOff, width:66, height:14,
             text:"Naturalize:" },
-        { type:"dropdown", name:"waterfallNaturalizeDropdown", x:84, y:281, width:88, height:15,
+        { type:"dropdown", name:"waterfallNaturalizeDropdown", x:84, y:281+yOff, width:88, height:15,
             items:["Off","Low","High"],
             selectedIndex:Math.max(0,WATERFALL_NATURALIZE_MODES.indexOf(waterfallNaturalizeMode)),
             isDisabled:generationInProgress||waterfallBuildBusy||waterfallWizardBusy,
@@ -16281,32 +17053,32 @@ function buildRiverTabWidgets() {
             } },
 
         // Group 4: Build Waterway
-        { type:"groupbox", x:8, y:313, width:324, height:94, text:"Build Waterway" },
-        { type:"button", name:"selectPathButton", x:16, y:329, width:184, height:22,
+        { type:"groupbox", name:"buildWaterwayGroupBox", x:8, y:313+yOff, width:324, height:94, text:"Build Waterway" },
+        { type:"button", name:"selectPathButton", x:16, y:329+yOff, width:184, height:22,
             text:"Select River Path", isPressed:isDrawing, isDisabled:generationInProgress,
             tooltip:"Toggle map drawing tool to drag a river path",
             onClick:toggleDrawingTool },
-        { type:"button", name:"undoButton", x:206, y:329, width:56, height:22,
+        { type:"button", name:"undoButton", x:206, y:329+yOff, width:56, height:22,
             text:"Undo", isDisabled:riverPoints.length===0||generationInProgress,
             tooltip:"Remove the last drawn stroke",
             onClick:undoPoint },
-        { type:"button", name:"clearButton", x:268, y:329, width:56, height:22,
+        { type:"button", name:"clearButton", x:268, y:329+yOff, width:56, height:22,
             text:"Clear", isDisabled:riverPoints.length===0||generationInProgress,
             tooltip:"Clear the entire selected river path",
             onClick:clearPath },
-        { type:"button", name:"generateButton", x:16, y:357, width:308, height:24,
+        { type:"button", name:"generateButton", x:16, y:357+yOff, width:308, height:24,
             text:"Build River", isDisabled:riverPoints.length<2||generationInProgress,
             tooltip:"Build the river terrain, water, banks, and waterfalls",
             onClick:riverBuildWithFeedback },
-        { type:"label", name:"statusLabel", x:16, y:386, width:308, height:14,
+        { type:"label", name:"statusLabel", x:16, y:386+yOff, width:308, height:14,
             text:statusText },
 
         // Bottom settings persistence row (River tab only)
-        { type:"checkbox", name:"autoSaveSettingsCheckbox", x:10, y:416, width:200, height:15,
+        { type:"checkbox", name:"autoSaveSettingsCheckbox", x:10, y:416+yOff, width:200, height:15,
             text:"Auto-save settings", isChecked:autoSaveSettings,
             tooltip:"Automatically remember your options whenever you change them",
             onChange:function(checked){setAutoSaveSettings(checked);} },
-        { type:"button", name:"saveUserSettingsButton", x:246, y:413, width:86, height:20,
+        { type:"button", name:"saveUserSettingsButton", x:246, y:413+yOff, width:86, height:20,
             text:"Save Now",
             isDisabled:autoSaveSettings||generationInProgress||waterfallBuildBusy||waterfallWizardBusy,
             tooltip:"Save current options as your default settings",
@@ -16328,8 +17100,8 @@ function buildInfoTabWidgets() {
         { type:"label", x:16, y:189, width:308, height:14, text:"3. Click Build River, then configure waterfalls." },
 
         { type:"groupbox", x:8, y:219, width:324, height:64, text:"Latest Changes" },
-        { type:"label", x:16, y:235, width:308, height:14, text:"v"+PLUGIN_VERSION+": Auto-detected Fence color pickers (1-3" },
-        { type:"label", x:16, y:251, width:308, height:14, text:"color slots) & unified River Style UI." },
+        { type:"label", x:16, y:235, width:308, height:14, text:"v"+PLUGIN_VERSION+": Riverwalk path furniture (bins," },
+        { type:"label", x:16, y:251, width:308, height:14, text:"lights, benches) with visual pickers & spacing." },
         { type:"label", x:16, y:267, width:308, height:14, text:"See CHANGELOG.md on GitHub for full history." }
     ];
 }
@@ -16348,7 +17120,7 @@ function openMainWindow() {
         classification: WINDOW_CLASS,
         title: PLUGIN_NAME,
         width: MAIN_WINDOW_WIDTH,
-        height: startTabIndex === 1 ? MAIN_WINDOW_INFO_HEIGHT : MAIN_WINDOW_RIVER_HEIGHT,
+        height: startTabIndex === 1 ? MAIN_WINDOW_INFO_HEIGHT : getRiverTabWindowHeight(),
         colours: [7, 7, 7],
         tabIndex: startTabIndex,
         tabs: [
