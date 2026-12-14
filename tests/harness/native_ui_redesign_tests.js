@@ -36,6 +36,17 @@ function createHarness(opts) {
         { index: 3, identifier: 'rct2.footpath_surface.queue_blue', name: 'Blue Queue', flags: 1, baseImageId: 50004 },
         { index: 4, identifier: 'openrct2.footpath_surface.invisible', name: 'Invisible Path', flags: 0, baseImageId: 50005 }
     ];
+    const footpathAdditions = (opts && opts.footpathAdditions) || [
+        { index: 0, identifier: 'rct2.footpath_item.litter1', name: 'Litter Bin', baseImageId: 80001 },
+        { index: 1, identifier: 'rct2.footpath_item.littermn', name: 'Mine Bin', baseImageId: 80002 },
+        { index: 2, identifier: 'rct2.footpath_item.lamp1', name: 'Lamp', baseImageId: 80003 },
+        { index: 3, identifier: 'rct2.footpath_item.lampdsy', name: 'Daisy Lamp', baseImageId: 80004 },
+        { index: 4, identifier: 'rct2.footpath_item.bench1', name: 'Bench', baseImageId: 80005 },
+        { index: 5, identifier: 'rct2.footpath_item.benchstn', name: 'Stone Bench', baseImageId: 80006 },
+        { index: 6, identifier: 'rct2.footpath_item.qtv1', name: 'Queue Line TV', baseImageId: 80007 },
+        { index: 7, identifier: 'rct2.footpath_item.jumpfnt1', name: 'Jumping Fountains', baseImageId: 80008 },
+        { index: 8, identifier: 'rct2tt.footpath_item.firhydrt', name: 'Fire Hydrant', baseImageId: 80009 }
+    ];
     const windows = new Map();
     const menuItems = {};
     let activeTool = null;
@@ -215,6 +226,7 @@ function createHarness(opts) {
                 if (kind === 'wall') return walls;
                 if (kind === 'terrain_edge') return terrainEdges;
                 if (kind === 'footpath_surface') return footpathSurfaces;
+                if (kind === 'footpath_addition') return footpathAdditions;
                 return [];
             }
         },
@@ -712,4 +724,116 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(pReopen.findWidget('visualPickerItem_33').isPressed, true);
 }
 
-console.log('PASS: OpenRCT2-native tabbed UI, colour picker auto-hide, spinners, visual Wall/Path/Fence pickers, pagination, and auto-save persistence verified');
+// 6. Riverwalk Bin, Light & Bench visual pickers, 1-10 Frequency spinners, dynamic height expansion & persistence
+{
+    const sharedStore = {};
+    const h = createHarness({ sharedStore });
+    h.menuItems['Water Wizard']();
+    const win = h.ui.getWindow('river-waterfall-builder');
+
+    // Initially Natural -> window is 442px and furniture controls are hidden
+    assert.equal(win.height, 442);
+    for (const wName of [
+        'riverwalkBinStyleButton', 'riverwalkLightStyleButton', 'riverwalkBenchStyleButton',
+        'riverwalkBinFreqSpinner', 'riverwalkLightFreqSpinner', 'riverwalkBenchFreqSpinner'
+    ]) {
+        assert.equal(win.findWidget(wName).isVisible, false, wName + ' must hide when Style != Riverwalk');
+    }
+
+    // Switch to Riverwalk -> expands cleanly to 506px with zero widget overlap and all widgets inside bounds
+    win.findWidget('landscapingTypeDropdown').onChange(3);
+    assert.equal(win.height, 506, 'Riverwalk mode must expand River tab height cleanly to 506px');
+    for (const w of win.widgets) {
+        assert(w.x >= 0 && w.x + w.width <= win.width, 'Expanded widget fits horizontally: ' + (w.name || w.text));
+        assert(w.y >= 43 && w.y + w.height <= win.height, 'Expanded widget fits vertically: ' + (w.name || w.text));
+    }
+    assertNoNonGroupOverlap(win.widgets, 'River tab (Riverwalk with furniture pickers)');
+
+    // Defaults to None -> Freq spinners visible but disabled until an object is chosen
+    assert.equal(win.findWidget('riverwalkBinStyleButton').isVisible, true);
+    assert.equal(win.findWidget('riverwalkBinStyleButton').tooltip, 'Bin style: None (click to choose)');
+    assert.equal(win.findWidget('riverwalkBinFreqSpinner').isVisible, true);
+    assert.equal(win.findWidget('riverwalkBinFreqSpinner').isDisabled, true);
+    assert.equal(win.findWidget('riverwalkLightFreqSpinner').isDisabled, true);
+    assert.equal(win.findWidget('riverwalkBenchFreqSpinner').isDisabled, true);
+
+    // Bin picker excludes TVs/Fountains/Hydrants/Lamps/Benches; keeps None + Litter Bins
+    win.findWidget('riverwalkBinStyleButton').onClick();
+    const binPicker = h.ui.getWindow('rwb-visual-object-picker');
+    assert(binPicker && binPicker.title === 'Bin Style');
+    assert.deepEqual(
+        Array.from(binPicker.widgets.filter(w => w.type === 'button'), b => b.tooltip),
+        ['None', 'Litter Bin', 'Mine Bin']
+    );
+    binPicker.findWidget('visualPickerItem_1').onClick();
+    assert.equal(win.findWidget('riverwalkBinStyleButton').tooltip, 'Bin style: Litter Bin (click to change)');
+    assert.equal(win.findWidget('riverwalkBinFreqSpinner').isDisabled, false, 'Bin Freq must enable once a bin is selected');
+
+    // Light picker excludes Fire Hydrant, TVs, Fountains
+    win.findWidget('riverwalkLightStyleButton').onClick();
+    const lightPicker = h.ui.getWindow('rwb-visual-object-picker');
+    assert(lightPicker && lightPicker.title === 'Light Style');
+    assert.deepEqual(
+        Array.from(lightPicker.widgets.filter(w => w.type === 'button'), b => b.tooltip),
+        ['None', 'Lamp', 'Daisy Lamp']
+    );
+    lightPicker.findWidget('visualPickerItem_2').onClick();
+    assert.equal(win.findWidget('riverwalkLightFreqSpinner').isDisabled, false);
+
+    // Bench picker shows None + Benches
+    win.findWidget('riverwalkBenchStyleButton').onClick();
+    const benchPicker = h.ui.getWindow('rwb-visual-object-picker');
+    assert(benchPicker && benchPicker.title === 'Bench Style');
+    assert.deepEqual(
+        Array.from(benchPicker.widgets.filter(w => w.type === 'button'), b => b.tooltip),
+        ['None', 'Bench', 'Stone Bench']
+    );
+    benchPicker.findWidget('visualPickerItem_1').onClick();
+    assert.equal(win.findWidget('riverwalkBenchFreqSpinner').isDisabled, false);
+
+    // Step Bin Freq down to 1 and up to 10 (clamped to 1..10)
+    const binSpin = win.findWidget('riverwalkBinFreqSpinner');
+    for (let s = 0; s < 6; s++) binSpin.onDecrement();
+    assert.equal(win.findWidget('riverwalkBinFreqSpinner').text, '1');
+    for (let s = 0; s < 12; s++) binSpin.onIncrement();
+    assert.equal(win.findWidget('riverwalkBinFreqSpinner').text, '10');
+    binSpin.onDecrement(); // 9
+    win.findWidget('riverwalkLightFreqSpinner').onDecrement(); // 4 -> 3
+    win.findWidget('riverwalkBenchFreqSpinner').onIncrement(); // 5 -> 6
+
+    // Edge=0 disables Bin/Light/Bench buttons and Freq spinners
+    for (let e = 0; e < 3; e++) win.findWidget('landscapingWidthSpinner').onDecrement();
+    assert.equal(win.findWidget('landscapingWidthSpinner').text, '0');
+    assert.equal(win.findWidget('riverwalkBinStyleButton').isDisabled, true);
+    assert.equal(win.findWidget('riverwalkBinFreqSpinner').isDisabled, true);
+    win.findWidget('landscapingWidthSpinner').onIncrement(); // 1
+    assert.equal(win.findWidget('riverwalkBinStyleButton').isDisabled, false);
+    assert.equal(win.findWidget('riverwalkBinFreqSpinner').isDisabled, false);
+
+    // Switch to Info tab (height -> 293) and back to River tab (height -> 506), then switch Style to Forest (height -> 442)
+    win.tabIndex = 1;
+    assert.equal(win.height, 293, 'Info tab must stay 293px even when Riverwalk was active');
+    win.tabIndex = 0;
+    assert.equal(win.height, 506, 'Returning to River tab must restore Riverwalk 506px height');
+    win.findWidget('landscapingTypeDropdown').onChange(1); // Forest
+    assert.equal(win.height, 442, 'Switching away from Riverwalk must collapse River tab back to 442px');
+    win.findWidget('landscapingTypeDropdown').onChange(3); // Back to Riverwalk before reload check
+    assert.equal(win.height, 506);
+
+    // Reload persistence check for Bin, Light, Bench & Frequencies
+    const h2 = createHarness({ sharedStore });
+    h2.menuItems['Water Wizard']();
+    const win2 = h2.ui.getWindow('river-waterfall-builder');
+    assert.equal(win2.height, 506, 'Reloading in Riverwalk mode must open directly at 506px');
+    assert.equal(win2.findWidget('riverwalkBinStyleButton').tooltip, 'Bin style: Litter Bin (click to change)');
+    assert.equal(win2.findWidget('riverwalkLightStyleButton').tooltip, 'Light style: Daisy Lamp (click to change)');
+    assert.equal(win2.findWidget('riverwalkBenchStyleButton').tooltip, 'Bench style: Bench (click to change)');
+    assert.equal(win2.findWidget('riverwalkBinFreqSpinner').text, '9');
+    assert.equal(win2.findWidget('riverwalkLightFreqSpinner').text, '3');
+    assert.equal(win2.findWidget('riverwalkBenchFreqSpinner').text, '6');
+
+    h2.triggerMapChange();
+    assert.equal(h2.allocatedImages.size, 0, 'map.change must free both fence and furniture preview allocations');
+}
+
+console.log('PASS: OpenRCT2-native tabbed UI, colour picker auto-hide, spinners, visual Wall/Path/Fence/Furniture pickers, pagination, and auto-save persistence verified');
