@@ -362,4 +362,45 @@ function buildRiverWithHill(W, H, hillFn, opts) {
     assert.equal(h2.ctx.waterfallNaturalizeMode, 'high', 'loadUserSettings must restore saved waterfallNaturalizeMode');
 }
 
-console.log('PASS: Waterfall Settings Naturalize (Off/Low/High), multi-step independence, 2-tile bank containment, 90-degree side walls, tight-hill fallback, and persistence verified');
+// 6. Bent upper Riverwalk elbow right at hill crest (Issue #73 / Fidwell_test_05 geometry):
+//    Upper canal jogs sideways at crest (wider upper opening than the 4-tile hillside channel).
+//    Outer Drop 1 overhang tiles facing dry hillside MUST be trimmed cleanly on BOTH Off and Low!
+for (const natMode of ['off', 'low']) {
+    const hillElbow = makeGentleHill(20, 8, 2);
+    const hElbow = buildSandbox(60, 45, hillElbow);
+    const elbowPts = [];
+    for (let x = 10; x <= 20; x++) elbowPts.push({ x, y: 24 });
+    for (let y = 24; y >= 20; y--) elbowPts.push({ x: 20, y });
+    for (let x = 21; x <= 42; x++) elbowPts.push({ x, y: 20 });
+    hElbow.ctx.riverPoints = elbowPts;
+    hElbow.ctx.riverStrokeStarts = [0];
+    hElbow.ctx.riverWidth = 4;
+    hElbow.ctx.riverDepth = 3;
+    hElbow.ctx.waterLevel = 2;
+    hElbow.ctx.landscapingWidth = 2;
+    hElbow.ctx.generateWater = true;
+    hElbow.ctx.waterfallChurnEnabled = false;
+    hElbow.ctx.selectBankType('riverwalk');
+    hElbow.ctx.setRiverwalkStraightenMode('medium');
+    hElbow.ctx.setWaterfallNaturalizeMode(natMode);
+    hElbow.ctx.riverBuildWithFeedback();
+
+    assert.equal(hElbow.ctx.riverWaterfallCandidates.length, 1, `${natMode}: expected 1 waterfall candidate`);
+    const pElbow = JSON.parse(JSON.stringify(hElbow.ctx.waterfallWizardPlan()));
+    assert.equal(pElbow.valid, true, `${natMode}: bent-elbow waterfall plan must be valid`);
+    // Every tile in Drop 1 (x=21) must sit within the 4-tile hillside channel y=19..22 (never overhanging into y>=23 dry hillside!)
+    const drop1 = pElbow.stages.find(s => s.type === 'drop' && s.index === 1);
+    assert(drop1 && drop1.tiles.length >= 4, `${natMode}: Drop 1 must exist`);
+    for (const t of drop1.tiles) {
+        assert(t.y >= 19 && t.y <= 22,
+            `${natMode}: Drop 1 tile (${t.x},${t.y}) must not overhang sideways into dry hillside outside y=19..22`);
+    }
+    hElbow.getWfWin().widgets.find(w => w.type === 'button' && w.text === 'Build').onClick();
+    assert.equal(JSON.parse(JSON.stringify(hElbow.ctx.waterfallWizardSelections))[0].state, 'built',
+        `${natMode}: bent-elbow waterfall must build cleanly`);
+    // Dry hillside at (21,23) and (21,24) must remain untouched dry ground (no dead-end waterfall notch!)
+    assert.equal(hElbow.cells[23 * 60 + 21].waterHeight, 0, `${natMode}: dry hillside (21,23) must stay dry`);
+    assert.equal(hElbow.cells[24 * 60 + 21].waterHeight, 0, `${natMode}: dry hillside (21,24) must stay dry`);
+}
+
+console.log('PASS: Waterfall Settings Naturalize (Off/Low/High), multi-step independence, 2-tile bank containment, 90-degree side walls, dead-end overhang trimming, tight-hill fallback, and persistence verified');
