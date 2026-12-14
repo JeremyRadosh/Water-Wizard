@@ -444,4 +444,46 @@ for (const natMode of ['off', 'low']) {
         `${natMode}: diagonal multi-step waterfall must build cleanly`);
 }
 
-console.log('PASS: Waterfall Settings Naturalize (Off/Low/High), multi-step independence, 2-tile bank containment, 90-degree side walls, dead-end overhang trimming, diagonal waterfall preservation, tight-hill fallback, and persistence verified');
+// 8. Multi-step waterfall whose intermediate pool widens beside an angled lower river:
+//    Zero planned pool/drop tiles may sit directly 4-adjacent to lower existing water without a drop wall.
+for (const natMode of ['off', 'low']) {
+    const turnHill = makeGentleHill(20, 9, 2); // 9-row slope x=21..29 dropping from b=32 to b=14
+    const hCliff = buildSandbox(65, 55, turnHill);
+    const turnPts = [];
+    for (let x = 8; x <= 28; x++) turnPts.push({ x, y: 22 });
+    // Bend sideways across the foot of the slope so lower-river water wraps beside the final pool row
+    for (let y = 23; y <= 40; y++) turnPts.push({ x: Math.min(35, 28 + Math.floor((y - 22) / 2)), y });
+    hCliff.ctx.riverPoints = turnPts;
+    hCliff.ctx.riverStrokeStarts = [0];
+    hCliff.ctx.riverWidth = 2;
+    hCliff.ctx.riverDepth = 3;
+    hCliff.ctx.waterLevel = 2;
+    hCliff.ctx.landscapingWidth = 0;
+    hCliff.ctx.generateWater = true;
+    hCliff.ctx.waterfallChurnEnabled = false;
+    hCliff.ctx.selectBankType('natural');
+    hCliff.ctx.setWaterfallNaturalizeMode(natMode);
+    hCliff.ctx.riverBuildWithFeedback();
+
+    assert(hCliff.ctx.riverWaterfallCandidates.length >= 1, `${natMode}: expected waterfall candidate`);
+    const pCliff = JSON.parse(JSON.stringify(hCliff.ctx.waterfallWizardPlan()));
+    assert.equal(pCliff.valid, true, `${natMode}: turn-at-foot waterfall plan must be valid`);
+    const dirs4 = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+    for (const row of pCliff.rows) {
+        const rz = row.type === 'drop' ? row.toZ : row.waterZ;
+        for (const t of row.tiles) {
+            for (const [dx, dy] of dirs4) {
+                const nsf = hCliff.cells[(t.y + dy) * 65 + (t.x + dx)];
+                if (nsf && nsf.waterHeight > 0) {
+                    assert(nsf.waterHeight >= rz,
+                        `${natMode}: ${row.type} tile (${t.x},${t.y}) z=${rz} must not abut lower existing water (${t.x + dx},${t.y + dy}) z=${nsf.waterHeight}`);
+                }
+            }
+        }
+    }
+    hCliff.getWfWin().widgets.find(w => w.type === 'button' && w.text === 'Build').onClick();
+    assert.equal(JSON.parse(JSON.stringify(hCliff.ctx.waterfallWizardSelections))[0].state, 'built',
+        `${natMode}: turn-at-foot waterfall must build cleanly`);
+}
+
+console.log('PASS: Waterfall Settings Naturalize (Off/Low/High), multi-step independence, 2-tile bank containment, 90-degree side walls, dead-end overhang trimming, diagonal waterfall preservation, elevated-cliff guard, tight-hill fallback, and persistence verified');

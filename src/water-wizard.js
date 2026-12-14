@@ -2871,6 +2871,28 @@ function waterfallClipStraightPlan(candidate,plan,preserveWidePools){
         }
     });
     if(empty.length){plan.valid=false;plan.warnings.push('Clipping to the river water corridor emptied '+empty.join(', ')+'.');return;}
+    // Prune planned tiles whose water surface would sit higher than an immediately adjacent
+    // existing water tile (which would otherwise create an unwalled vertical water cliff).
+    var cliffPruned=0;
+    var cliffDirs=[[-1,0],[1,0],[0,-1],[0,1]];
+    plan.rows.forEach(function(row){
+        var rowZ=row.type==='drop'?row.toZ:row.waterZ;
+        if(rowZ===undefined)return;
+        var safeTiles=row.tiles.filter(function(pt){
+            for(var cd=0;cd<4;cd++){
+                var nsf=getSurface(pt.x+cliffDirs[cd][0],pt.y+cliffDirs[cd][1]);
+                if(nsf&&nsf.waterHeight>0&&nsf.waterHeight<rowZ)return false;
+            }
+            return true;
+        });
+        if(safeTiles.length>0&&safeTiles.length<row.tiles.length){
+            cliffPruned+=row.tiles.length-safeTiles.length;
+            row.tiles=safeTiles;
+            var cAcross=row.tiles.map(function(pt){return candidate.geometry.axis==='x'?pt.y:pt.x;});
+            row.left=Math.min.apply(null,cAcross);
+            row.right=Math.max.apply(null,cAcross);
+        }
+    });
     // Trim dead-end outer overhang tiles on drop/approach rows and abrupt same-basin dead-end
     // corner shelves (>= 2 tiles wider than the next row of the same pool/runout basin) without
     // cascading across drop transitions or squeezing diagonal bank shifts (Issue #73).
@@ -3004,6 +3026,8 @@ function waterfallClipStraightPlan(candidate,plan,preserveWidePools){
     });
     if(changed)plan.warnings.push('Clipped '+changed+
         ' outer-bank/extra row tiles to preserve the selected water corridor.');
+    if(cliffPruned)plan.warnings.push('Pruned '+cliffPruned+
+        ' elevated waterfall tile(s) adjacent to lower existing water.');
     if(overhangTrimmed)plan.warnings.push('Trimmed '+overhangTrimmed+
         ' dead-end waterfall overhang tile(s) facing dry hillside.');
 }
