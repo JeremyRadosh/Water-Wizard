@@ -362,4 +362,186 @@ function buildRiverWithHill(W, H, hillFn, opts) {
     assert.equal(h2.ctx.waterfallNaturalizeMode, 'high', 'loadUserSettings must restore saved waterfallNaturalizeMode');
 }
 
-console.log('PASS: Waterfall Settings Naturalize (Off/Low/High), multi-step independence, 2-tile bank containment, 90-degree side walls, tight-hill fallback, and persistence verified');
+// 6. Bent upper Riverwalk elbow right at hill crest (Issue #73 / Fidwell_test_05 geometry):
+//    Upper canal jogs sideways at crest (wider upper opening than the 4-tile hillside channel).
+//    Outer Drop 1 overhang tiles facing dry hillside MUST be trimmed cleanly on BOTH Off and Low!
+for (const natMode of ['off', 'low']) {
+    const hillElbow = makeGentleHill(20, 8, 2);
+    const hElbow = buildSandbox(60, 45, hillElbow);
+    const elbowPts = [];
+    for (let x = 10; x <= 20; x++) elbowPts.push({ x, y: 24 });
+    for (let y = 24; y >= 20; y--) elbowPts.push({ x: 20, y });
+    for (let x = 21; x <= 42; x++) elbowPts.push({ x, y: 20 });
+    hElbow.ctx.riverPoints = elbowPts;
+    hElbow.ctx.riverStrokeStarts = [0];
+    hElbow.ctx.riverWidth = 4;
+    hElbow.ctx.riverDepth = 3;
+    hElbow.ctx.waterLevel = 2;
+    hElbow.ctx.landscapingWidth = 2;
+    hElbow.ctx.generateWater = true;
+    hElbow.ctx.waterfallChurnEnabled = false;
+    hElbow.ctx.selectBankType('riverwalk');
+    hElbow.ctx.setRiverwalkStraightenMode('medium');
+    hElbow.ctx.setWaterfallNaturalizeMode(natMode);
+    hElbow.ctx.riverBuildWithFeedback();
+
+    assert.equal(hElbow.ctx.riverWaterfallCandidates.length, 1, `${natMode}: expected 1 waterfall candidate`);
+    const pElbow = JSON.parse(JSON.stringify(hElbow.ctx.waterfallWizardPlan()));
+    assert.equal(pElbow.valid, true, `${natMode}: bent-elbow waterfall plan must be valid`);
+    // Every tile in Drop 1 (x=21) must sit within the 4-tile hillside channel y=19..22 (never overhanging into y>=23 dry hillside!)
+    const drop1 = pElbow.stages.find(s => s.type === 'drop' && s.index === 1);
+    assert(drop1 && drop1.tiles.length >= 4, `${natMode}: Drop 1 must exist`);
+    for (const t of drop1.tiles) {
+        assert(t.y >= 19 && t.y <= 22,
+            `${natMode}: Drop 1 tile (${t.x},${t.y}) must not overhang sideways into dry hillside outside y=19..22`);
+    }
+    hElbow.getWfWin().widgets.find(w => w.type === 'button' && w.text === 'Build').onClick();
+    assert.equal(JSON.parse(JSON.stringify(hElbow.ctx.waterfallWizardSelections))[0].state, 'built',
+        `${natMode}: bent-elbow waterfall must build cleanly`);
+    // Dry hillside at (21,23) and (21,24) must remain untouched dry ground (no dead-end waterfall notch!)
+    assert.equal(hElbow.cells[23 * 60 + 21].waterHeight, 0, `${natMode}: dry hillside (21,23) must stay dry`);
+    assert.equal(hElbow.cells[24 * 60 + 21].waterHeight, 0, `${natMode}: dry hillside (21,24) must stay dry`);
+}
+
+// 7. Diagonal multi-step hillside waterfall curving into an angled lower river (v0.9137 regression guard):
+//    Lateral shift down a multi-step slope must NEVER cascade backward to squeeze drops into a 1-tile canyon.
+for (const natMode of ['off', 'low']) {
+    const diagHill = makeGentleHill(20, 12, 2); // 12-row slope x=21..32 dropping from b=38 to b=14
+    const hDiag = buildSandbox(70, 55, diagHill);
+    const diagPts = [];
+    for (let x = 8; x <= 20; x++) diagPts.push({ x, y: 22 });
+    // Diagonal descent across the 12-tile hillside, then continue diagonally into the lower valley
+    for (let i = 1; i <= 18; i++) {
+        diagPts.push({ x: 20 + i, y: 22 + Math.round(i * 0.45) });
+    }
+    for (let x = 39; x <= 58; x++) diagPts.push({ x, y: 30 });
+    hDiag.ctx.riverPoints = diagPts;
+    hDiag.ctx.riverStrokeStarts = [0];
+    hDiag.ctx.riverWidth = 2; // Natural (Plain) width=2 -> ~6-tile wet channel
+    hDiag.ctx.riverDepth = 3;
+    hDiag.ctx.waterLevel = 2;
+    hDiag.ctx.landscapingWidth = 0;
+    hDiag.ctx.generateWater = true;
+    hDiag.ctx.waterfallChurnEnabled = false;
+    hDiag.ctx.selectBankType('natural');
+    hDiag.ctx.setWaterfallNaturalizeMode(natMode);
+    hDiag.ctx.riverBuildWithFeedback();
+
+    assert.equal(hDiag.ctx.riverWaterfallCandidates.length, 1, `${natMode}: expected 1 diagonal waterfall candidate`);
+    const pDiag = JSON.parse(JSON.stringify(hDiag.ctx.waterfallWizardPlan()));
+    assert.equal(pDiag.valid, true, `${natMode}: diagonal waterfall plan must be valid`);
+    assert(pDiag.steps >= 3, `${natMode}: expected >= 3 stepped drops on 12-tile diagonal hill (got ${pDiag.steps})`);
+    const diagDrops = pDiag.stages.filter(s => s.type === 'drop');
+    assert(diagDrops[0].tiles.length >= 4, `${natMode}: upper drop must keep wide opening (got ${diagDrops[0].tiles.length})`);
+    for (const ds of diagDrops) {
+        assert(ds.tiles.length >= 2,
+            `${natMode}: Drop ${ds.index} must not collapse to 1 tile wide on diagonal hill (got ${ds.tiles.length})`);
+    }
+    assert(pDiag.allTiles.length >= 35,
+        `${natMode}: diagonal waterfall footprint must remain full width (got ${pDiag.allTiles.length} tiles)`);
+    hDiag.getWfWin().widgets.find(w => w.type === 'button' && w.text === 'Build').onClick();
+    assert.equal(JSON.parse(JSON.stringify(hDiag.ctx.waterfallWizardSelections))[0].state, 'built',
+        `${natMode}: diagonal multi-step waterfall must build cleanly`);
+}
+
+// 8. Multi-step waterfall whose intermediate pool widens beside an angled lower river:
+//    Zero planned pool/drop tiles may sit directly 4-adjacent to lower existing water without a drop wall.
+for (const natMode of ['off', 'low']) {
+    const turnHill = makeGentleHill(20, 9, 2); // 9-row slope x=21..29 dropping from b=32 to b=14
+    const hCliff = buildSandbox(65, 55, turnHill);
+    const turnPts = [];
+    for (let x = 8; x <= 28; x++) turnPts.push({ x, y: 22 });
+    // Bend sideways across the foot of the slope so lower-river water wraps beside the final pool row
+    for (let y = 23; y <= 40; y++) turnPts.push({ x: Math.min(35, 28 + Math.floor((y - 22) / 2)), y });
+    hCliff.ctx.riverPoints = turnPts;
+    hCliff.ctx.riverStrokeStarts = [0];
+    hCliff.ctx.riverWidth = 2;
+    hCliff.ctx.riverDepth = 3;
+    hCliff.ctx.waterLevel = 2;
+    hCliff.ctx.landscapingWidth = 0;
+    hCliff.ctx.generateWater = true;
+    hCliff.ctx.waterfallChurnEnabled = false;
+    hCliff.ctx.selectBankType('natural');
+    hCliff.ctx.setWaterfallNaturalizeMode(natMode);
+    hCliff.ctx.riverBuildWithFeedback();
+
+    assert(hCliff.ctx.riverWaterfallCandidates.length >= 1, `${natMode}: expected waterfall candidate`);
+    const pCliff = JSON.parse(JSON.stringify(hCliff.ctx.waterfallWizardPlan()));
+    assert.equal(pCliff.valid, true, `${natMode}: turn-at-foot waterfall plan must be valid`);
+    const dirs4 = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+    for (const row of pCliff.rows) {
+        const rz = row.type === 'drop' ? row.toZ : row.waterZ;
+        for (const t of row.tiles) {
+            for (const [dx, dy] of dirs4) {
+                const nsf = hCliff.cells[(t.y + dy) * 65 + (t.x + dx)];
+                if (nsf && nsf.waterHeight > 0) {
+                    assert(nsf.waterHeight >= rz,
+                        `${natMode}: ${row.type} tile (${t.x},${t.y}) z=${rz} must not abut lower existing water (${t.x + dx},${t.y + dy}) z=${nsf.waterHeight}`);
+                }
+            }
+        }
+    }
+    hCliff.getWfWin().widgets.find(w => w.type === 'button' && w.text === 'Build').onClick();
+    assert.equal(JSON.parse(JSON.stringify(hCliff.ctx.waterfallWizardSelections))[0].state, 'built',
+        `${natMode}: turn-at-foot waterfall must build cleanly`);
+}
+
+// 9. Widening multi-step waterfall with Naturalize across 20 seeds (Low and High):
+//    Indenting an interior column beside a widening pool outer tile MUST NOT strand a disconnected 1x1 pool island!
+{
+    const wideHill = makeGentleHill(20, 9, 2); // 9-row slope x=21..29 dropping from b=32 to b=14
+    const widePts = [];
+    for (let x = 8; x <= 20; x++) widePts.push({ x, y: 22 });
+    for (let i = 1; i <= 12; i++) widePts.push({ x: 20 + i, y: 22 + Math.floor(i / 4) });
+    for (let x = 33; x <= 55; x++) widePts.push({ x, y: 25 });
+    for (const natMode of ['low', 'high']) {
+        const hWide = buildSandbox(65, 55, wideHill);
+        hWide.ctx.riverPoints = widePts;
+        hWide.ctx.riverStrokeStarts = [0];
+        hWide.ctx.riverWidth = 2;
+        hWide.ctx.riverDepth = 3;
+        hWide.ctx.waterLevel = 2;
+        hWide.ctx.landscapingWidth = 0;
+        hWide.ctx.generateWater = true;
+        hWide.ctx.waterfallChurnEnabled = false;
+        hWide.ctx.selectBankType('natural');
+        hWide.ctx.setWaterfallNaturalizeMode(natMode);
+        hWide.ctx.riverBuildWithFeedback();
+        assert(hWide.ctx.riverWaterfallCandidates.length >= 1, `${natMode}: expected widening candidate`);
+        let natSeen = 0;
+        for (let seed = 1; seed <= 20; seed++) {
+            hWide.ctx.waterfallWizardSelections[0].naturalizeSeed = seed * 1009;
+            const pWide = JSON.parse(JSON.stringify(hWide.ctx.waterfallWizardPlan()));
+            assert.equal(pWide.valid, true, `${natMode} seed=${seed}: widening plan must remain valid`);
+            if (pWide.naturalized) natSeen++;
+            for (const st of pWide.stages) {
+                if (st.type !== 'pool') continue;
+                const stageCells = {};
+                st.tiles.forEach(t => { stageCells[t.x + ',' + t.y] = t; });
+                const upDrop = pWide.stages.find(s => s.type === 'drop' && s.index === st.index);
+                if (upDrop) upDrop.tiles.forEach(t => { stageCells[t.x + ',' + t.y] = t; });
+                const vis = {}, comps = [];
+                for (const k of Object.keys(stageCells)) {
+                    if (vis[k]) continue;
+                    const q = [k]; vis[k] = true;
+                    for (let qi = 0; qi < q.length; qi++) {
+                        const pt = stageCells[q[qi]];
+                        for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+                            const nk = (pt.x + dx) + ',' + (pt.y + dy);
+                            if (stageCells[nk] && !vis[nk]) { vis[nk] = true; q.push(nk); }
+                        }
+                    }
+                    comps.push(q);
+                }
+                assert.equal(comps.length, 1,
+                    `${natMode} seed=${seed} stage=${st.index}: pool stage must stay a single 4-connected body (got ${comps.length} parts)`);
+            }
+        }
+        assert(natSeen > 0, `${natMode}: connectivity filter must still allow valid naturalizations (saw ${natSeen})`);
+        hWide.getWfWin().widgets.find(w => w.type === 'button' && w.text === 'Build').onClick();
+        assert.equal(JSON.parse(JSON.stringify(hWide.ctx.waterfallWizardSelections))[0].state, 'built',
+            `${natMode}: widening naturalized waterfall must build cleanly`);
+    }
+}
+
+console.log('PASS: Waterfall Settings Naturalize (Off/Low/High), multi-step independence, 2-tile bank containment, 90-degree side walls, dead-end overhang trimming, diagonal waterfall preservation, elevated-cliff guard, widening pool connectivity, tight-hill fallback, and persistence verified');
