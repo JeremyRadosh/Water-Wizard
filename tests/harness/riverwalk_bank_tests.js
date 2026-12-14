@@ -38,6 +38,7 @@ function buildSandbox(W, H, initCell, edgeObjects) {
     const wallsPlaced = [];
     const footpathsPlaced = [];
     let wfWin = null;
+    let bwWin = null;
     let actionDepth = 0, maxActionDepth = 0;
     const map = {
         size: { x: W, y: H },
@@ -113,9 +114,13 @@ function buildSandbox(W, H, initCell, edgeObjects) {
         ui: {
             tileSelection: { range: null, tiles: [] },
             tool: null,
-            getWindow() { return null; },
+            getWindow(c) {
+                if (c === 'rwb_boardwalk' && bwWin) return bwWin;
+                return null;
+            },
             openWindow(cfg) {
                 if (cfg.classification && cfg.classification.indexOf('waterfall') >= 0) wfWin = cfg;
+                if (cfg.classification === 'rwb_boardwalk') bwWin = { ...cfg, close() { bwWin = null; }, bringToFront() {}, findWidget() { return null; } };
                 return { close() {}, bringToFront() {}, findWidget() { return null; } };
             },
             showError(t, m) { logs.push('SHOW_ERROR: ' + m); },
@@ -153,7 +158,14 @@ function buildSandbox(W, H, initCell, edgeObjects) {
     };
     const ctx = vm.createContext(sandbox);
     new vm.Script(source, { filename: pluginPath }).runInContext(ctx, { timeout: 25000 });
-    return { ctx, cells, logs, wallsPlaced, footpathsPlaced, getWfWin: () => wfWin, getMaxActionDepth: () => maxActionDepth };
+    return { ctx, cells, logs, wallsPlaced, footpathsPlaced, getWfWin: () => wfWin, getBwWin: () => bwWin, getMaxActionDepth: () => maxActionDepth };
+}
+
+function finishBoardwalkAll(h) {
+    const bw = h.getBwWin();
+    assert(bw, 'Boardwalk Wizard window must open');
+    bw.widgets.find(w => w.type === 'button' && w.text === 'Add All').onClick();
+    bw.widgets.find(w => w.type === 'button' && w.text === 'Done').onClick();
 }
 
 // 1. Unified River Style: Riverwalk sets vertical canal banks + Pathways & Walls, Edge=0 removes Edge halo,
@@ -479,10 +491,11 @@ function buildSandbox(W, H, initCell, edgeObjects) {
         // Available non-queue paths: [0: Tarmac(idx 0), 1: Crazy Paving(idx 2), 2: Dirt(idx 3)]
         h.ctx.setRiverwalkPathSurfaceByIndex(2); // Pick Dirt (index 3)
         h.ctx.riverBuildWithFeedback();
+        finishBoardwalkAll(h);
 
         // Canal occupies x=10..21 (12 tiles) x y=15..16 (2 tiles).
-        // Ring 1 (8-connected) around 12x2 = 14x4 - 12x2 = 56 - 24 = 32 tiles, minus 1 unowned and 1 occupied = 30.
-        assert.equal(h.footpathsPlaced.length, 30, 'Expected 30 Edge=1 footpaths (32 ring tiles minus 1 unowned & 1 occupied)');
+        // Open river start/end tips leave Left (y=14, 12 tiles minus 2 unowned/occupied = 10) + Right (y=17, 12 tiles) = 22 tiles.
+        assert.equal(h.footpathsPlaced.length, 22, 'Expected 22 Edge=1 side footpaths (24 side tiles minus 1 unowned & 1 occupied)');
         const placedSet = new Set();
         for (const fp of h.footpathsPlaced) {
             const tx = fp.x / 32, ty = fp.y / 32;
@@ -497,7 +510,8 @@ function buildSandbox(W, H, initCell, edgeObjects) {
         }
         assert(!placedSet.has('14,14'), 'Must skip unowned Edge tile');
         assert(!placedSet.has('18,14'), 'Must skip already-occupied Edge tile');
-        assert(placedSet.has('9,14') && placedSet.has('22,17'), 'Must wrap outer 90-degree corners around canal');
+        assert(!placedSet.has('9,15') && !placedSet.has('22,15'), 'Open river tips must remain open at canal ends');
+        assert(placedSet.has('10,14') && placedSet.has('21,17'), 'Left and Right side walkways must cover canal length');
 
         // Edge = 0 must place zero footpaths
         const hZero = buildSandbox(40, 30, () => ({ b: 14 }));
@@ -556,6 +570,8 @@ function buildSandbox(W, H, initCell, edgeObjects) {
         assert.equal(h.footpathsPlaced.length, 0, 'Must still wait for Waterfall Wizard Done before building footpaths');
 
         h.ctx.waterfallWizardFinish();
+        assert.equal(h.footpathsPlaced.length, 0, 'Must prompt Boardwalk Wizard before placing footpaths');
+        finishBoardwalkAll(h);
         const byTile = new Map(h.footpathsPlaced.map(fp => [`${fp.x / 32},${fp.y / 32}`, fp]));
         assert(byTile.has('15,19') && byTile.get('15,19').slopeType === 0 && byTile.get('15,19').z === 160,
             'Upper terrace north promenade must be flat at z=160');
@@ -605,7 +621,9 @@ function buildSandbox(W, H, initCell, edgeObjects) {
         hNone.ctx.generateWater = true;
         hNone.ctx.selectBankType('riverwalk');
         hNone.ctx.riverBuildWithFeedback();
-        assert(hNone.footpathsPlaced.length > 0, 'Edge=2 must place pathways');
+        assert.equal(hNone.footpathsPlaced.length, 0, 'Flat Riverwalk must prompt Boardwalk Wizard before placing pathways');
+        finishBoardwalkAll(hNone);
+        assert(hNone.footpathsPlaced.length > 0, 'Edge=2 must place pathways after Add All');
         assert.equal(hNone.wallsPlaced.length, 0, 'Default Fence=None must place 0 fences');
 
         // 11b. Selected Fence (Wooden Post Fence, index 9) with Edge=2, 1 unowned + 1 occupied Ring-1 tile
@@ -628,11 +646,12 @@ function buildSandbox(W, H, initCell, edgeObjects) {
         hFence.ctx.setRiverwalkFenceColour(2, 19);
         hFence.ctx.setRiverwalkFenceColour(3, 7);
         hFence.ctx.riverBuildWithFeedback();
+        finishBoardwalkAll(hFence);
 
         // Canal is x=10..21 (12 tiles) x y=15..16 (2 tiles).
-        // Cardinal water-bordering tiles = 12 (north) + 12 (south) + 2 (west) + 2 (east) = 28,
-        // minus 2 skipped Ring-1 tiles (14,14 unowned; 18,14 occupied) = 26 fence segments!
-        assert.equal(hFence.wallsPlaced.length, 26, 'Expected exact 26 canal-facing fence segments (28 minus 2 non-pathway tiles)');
+        // Open start/end tips leave Left+Right side walkways: 12 (north) + 12 (south) = 24 water edges,
+        // minus 2 skipped Ring-1 tiles (14,14 unowned; 18,14 occupied) = 22 fence segments!
+        assert.equal(hFence.wallsPlaced.length, 22, 'Expected exact 22 canal-facing fence segments (24 minus 2 non-pathway tiles)');
         const fenceKeys = new Set();
         for (const w of hFence.wallsPlaced) {
             const tx = w.x / 32, ty = w.y / 32;
@@ -643,14 +662,14 @@ function buildSandbox(W, H, initCell, edgeObjects) {
             assert.equal(w.secondaryColour, 19, 'Fence must use chosen secondary colour 19');
             assert.equal(w.tertiaryColour, 7, 'Fence must use chosen tertiary colour 7');
             // Ring-2 tiles must NEVER receive fences
-            assert(tx >= 9 && tx <= 22 && ty >= 14 && ty <= 17, `Ring-2 tile ${tx},${ty} must not get a canal fence`);
+            assert(tx >= 10 && tx <= 21 && ty >= 14 && ty <= 17, `Ring-2 tile ${tx},${ty} must not get a canal fence`);
             // Outer diagonal corners must NEVER receive fences
             assert(!((tx === 9 || tx === 22) && (ty === 14 || ty === 17)), `Outer diagonal corner ${tx},${ty} must not get a fence`);
         }
         assert(fenceKeys.has('15,14:1'), 'North walkway 15,14 must place fence on edge 1 (facing south into canal)');
         assert(fenceKeys.has('15,17:3'), 'South walkway 15,17 must place fence on edge 3 (facing north into canal)');
-        assert(fenceKeys.has('9,15:2'), 'West walkway 9,15 must place fence on edge 2 (facing east into canal)');
-        assert(fenceKeys.has('22,15:0'), 'East walkway 22,15 must place fence on edge 0 (facing west into canal)');
+        assert(!fenceKeys.has('9,15:2'), 'Open west river tip must not place end-cap fence at 9,15');
+        assert(!fenceKeys.has('22,15:0'), 'Open east river tip must not place end-cap fence at 22,15');
         assert(!fenceKeys.has('14,14:1'), 'Must not place fence where unowned tile had no pathway');
         assert(!fenceKeys.has('18,14:1'), 'Must not place fence where occupied tile had no pathway');
 
@@ -690,6 +709,8 @@ function buildSandbox(W, H, initCell, edgeObjects) {
         assert.equal(hStep.wallsPlaced.filter(w => w.object === 10).length, 0, 'Must wait for Waterfall Wizard Done before fences');
 
         hStep.ctx.waterfallWizardFinish();
+        assert.equal(hStep.wallsPlaced.filter(w => w.object === 10).length, 0, 'Must wait for Boardwalk Wizard before placing fences');
+        finishBoardwalkAll(hStep);
         const stepFences = new Set(hStep.wallsPlaced.filter(w => w.object === 10).map(w => `${w.x / 32},${w.y / 32}:${w.edge}`));
         assert(stepFences.has('15,19:1') && stepFences.has('35,19:1'), 'Flat upper/lower terrace north walkways must get canal fences');
         assert(stepFences.has('25,19:1') && stepFences.has('26,19:1') && stepFences.has('27,19:1'),
@@ -715,11 +736,12 @@ function buildSandbox(W, H, initCell, edgeObjects) {
         hLong.ctx.selectBankType('riverwalk');
         hLong.ctx.setRiverwalkFenceByIndex(1); // Wooden Post Fence
         hLong.ctx.riverBuildWithFeedback();
+        finishBoardwalkAll(hLong);
 
-        // Canal: 115 x 4 = 460 tiles -> Ring 1+2 (Edge=2) = (119*8 - 115*4) = 492 footpaths;
-        // Ring 1 water-facing edges = 115*2 + 4*2 = 238 fence segments!
-        assert.equal(hLong.footpathsPlaced.length, 492, 'Long 460-tile Edge=2 Riverwalk must place all 492 footpaths');
-        assert.equal(hLong.wallsPlaced.length, 238, 'Long 460-tile Edge=2 Riverwalk must place all 238 canal fences');
+        // Canal: 115 x 4 = 460 tiles -> Left+Right Ring 1+2 (Edge=2) with open river tips = 115*4 = 460 footpaths;
+        // Ring 1 water-facing edges = 115*2 = 230 fence segments!
+        assert.equal(hLong.footpathsPlaced.length, 460, 'Long 460-tile Edge=2 Riverwalk must place all 460 Left+Right footpaths');
+        assert.equal(hLong.wallsPlaced.length, 230, 'Long 460-tile Edge=2 Riverwalk must place all 230 Left+Right canal fences');
         assert(hLong.getMaxActionDepth() <= 2,
             `Action callback nesting depth must stay O(1) <= 2, got ${hLong.getMaxActionDepth()}`);
         assert(hLong.logs.some(l => l.includes('RIVERWALK PATHWAYS')), 'Must log RIVERWALK PATHWAYS completion');
@@ -923,7 +945,9 @@ function buildSandbox(W, H, initCell, edgeObjects) {
 
         assert.equal(hFlat.ctx.riverPoints.length, 0, 'Flat build must clear riverPoints after completion');
         assert.equal(hFlat.ctx.riverStrokeStarts.length, 0, 'Flat build must clear riverStrokeStarts after completion');
-        assert.equal(hFlat.ctx.ui.tileSelection.tiles.length, 0, 'Flat build must leave tileSelection empty');
+        assert(hFlat.ctx.ui.tileSelection.tiles.length > 0, 'Boardwalk Wizard must keep Section 1 highlighted until Done');
+        finishBoardwalkAll(hFlat);
+        assert.equal(hFlat.ctx.ui.tileSelection.tiles.length, 0, 'Flat build must leave tileSelection empty after Boardwalk Wizard Done');
 
         // Changing Style, Auto-straighten, Bank, Edge, or calling refreshPathPreview must NOT re-highlight
         hFlat.ctx.setLandscapingOption('lushVegetation', true);
@@ -979,7 +1003,9 @@ function buildSandbox(W, H, initCell, edgeObjects) {
 
         assert.equal(hStep.ctx.riverPoints.length, 0, 'Completing Waterfall Wizard must clear riverPoints');
         assert.equal(hStep.ctx.riverStrokeStarts.length, 0, 'Completing Waterfall Wizard must clear riverStrokeStarts');
-        assert.equal(hStep.ctx.ui.tileSelection.tiles.length, 0, 'Completing Waterfall Wizard must clear tileSelection');
+        assert(hStep.ctx.ui.tileSelection.tiles.length > 0, 'Completing Waterfall Wizard must keep Boardwalk Wizard Section 1 highlighted');
+        finishBoardwalkAll(hStep);
+        assert.equal(hStep.ctx.ui.tileSelection.tiles.length, 0, 'Completing Boardwalk Wizard Done must clear tileSelection');
         hStep.ctx.setLandscapingOption('lushVegetation', true);
         assert.equal(hStep.ctx.ui.tileSelection.tiles.length, 0,
             'Changing Style after Waterfall Wizard Done must NOT re-highlight the old river');
