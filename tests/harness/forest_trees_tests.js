@@ -1,0 +1,270 @@
+// Offline regression tests for Forest 1-5 selectable tree placement,
+// woodland-first ordering, custom per-tree colours, zero-tree warning guard,
+// post-waterfall ordering, rock/edge safety, and Density compliance.
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const pluginPath = process.argv[2] || path.join(__dirname, '../../src/water-wizard.js');
+const source = fs.readFileSync(pluginPath, 'utf8');
+
+const FLAG_FULL = 1;
+const FLAG_TREE = 1 << 28;
+
+function buildSandbox(smallSceneryObjects, W = 50, H = 40) {
+    const tiles = [];
+    for (let y = 0; y < H; y++) {
+        tiles[y] = [];
+        for (let x = 0; x < W; x++) {
+            tiles[y][x] = {
+                numElements: 1,
+                elements: [{
+                    type: 'surface',
+                    baseHeight: 14,
+                    slope: 0,
+                    waterHeight: 0,
+                    surfaceStyle: 0,
+                    edgeStyle: 0,
+                    hasOwnership: true
+                }],
+                getElement(i) { return this.elements[i]; }
+            };
+        }
+    }
+    const placedScenery = [];
+    const logs = [];
+    const uiErrors = [];
+    let timers = [];
+    let nextTimerId = 1;
+
+    const map = {
+        size: { x: W, y: H },
+        getTile(x, y) { return (x >= 0 && y >= 0 && x < W && y < H) ? tiles[y][x] : null; },
+        getAllEntitiesOnTile() { return []; }
+    };
+    const ui = {
+        tileSelection: { range: null, tiles: [] },
+        tool: null,
+        getWindow() { return null; },
+        openWindow() { return { close() {}, bringToFront() {}, findWidget() { return null; } }; },
+        registerMenuItem() {},
+        showError(t, m) { uiErrors.push({ title: t, message: m }); logs.push('SHOW_ERROR: ' + m); }
+    };
+    const context = {
+        sharedStorage: { get() {}, set() {} },
+        setInterval() { return 0; },
+        clearInterval() {},
+        setTimeout(fn) { const id = nextTimerId++; timers.push({ id, fn }); return id; },
+        clearTimeout(id) { timers = timers.filter(t => t.id !== id); },
+        queryAction(action, args, cb) { if (cb) cb({ error: 0 }); },
+        executeAction(action, args, cb) {
+            if (action === 'smallsceneryplace') {
+                const tx = Math.floor(args.x / 32), ty = Math.floor(args.y / 32);
+                placedScenery.push(Object.assign({ tx, ty }, args));
+                const tile = map.getTile(tx, ty);
+                if (tile) {
+                    tile.elements.push({ type: 'small_scenery', object: args.object, direction: args.direction, quadrant: args.quadrant });
+                    tile.numElements = tile.elements.length;
+                }
+            }
+            if (cb) cb({ error: 0 });
+        }
+    };
+    const objectManager = {
+        getAllObjects(kind) {
+            if (kind === 'small_scenery') return smallSceneryObjects;
+            if (kind === 'terrain_surface') return [
+                { identifier: 'rct2.terrain_surface.grass', index: 0 },
+                { identifier: 'rct2.terrain_surface.sand', index: 6 },
+                { identifier: 'rct2.terrain_surface.grass_clumps', index: 7 },
+                { identifier: 'rct2.terrain_surface.rock', index: 8 }
+            ];
+            return [];
+        }
+    };
+    const sandbox = {
+        map, ui, context, objectManager,
+        network: { mode: 'none' },
+        cheats: { disableSupportLimits: true },
+        park: { cash: 100000 },
+        console: { log(m) { logs.push(String(m)); } },
+        registerPlugin() {}
+    };
+    sandbox.globalThis = sandbox;
+    const ctx = vm.createContext(sandbox);
+    new vm.Script(source, { filename: pluginPath }).runInContext(ctx, { timeout: 10000 });
+
+    function flush() {
+        let guard = 0;
+        while (timers.length && guard++ < 5000) {
+            for (const t of timers.splice(0, timers.length)) t.fn();
+        }
+    }
+    return { ctx, tiles, placedScenery, logs, uiErrors, flush };
+}
+
+// 1. Woodland-first ordering for Forest vs palms-first ordering for Tropical Beach (filtering out non-trees)
+{
+    const mixed = [
+        { index: 1, identifier: 'rct2.scenery_small.th1', name: 'Canary Palm', flags: FLAG_TREE | FLAG_FULL },
+        { index: 2, identifier: 'rct2.scenery_small.tco', name: 'Oak Tree', flags: FLAG_TREE | FLAG_FULL },
+        { index: 3, identifier: 'custom.scenery_small.birch', name: 'Silver Birch', flags: FLAG_TREE | FLAG_FULL },
+        { index: 4, identifier: 'fidwell.v1.scenery_small.sb2palm1', name: 'Cabana Porch', flags: FLAG_FULL },
+        { index: 5, identifier: 'fidwell.v2.scenery_small.th2', name: 'Coconut Palm', flags: FLAG_TREE | FLAG_FULL }
+    ];
+    const h = buildSandbox(mixed);
+    const forestOrder = JSON.parse(JSON.stringify(h.ctx.riverGetAvailableTreesV09140('forest')));
+    assert.deepEqual(forestOrder.map(t => t.index), [3, 2, 5, 1],
+        'Forest must list custom woodland then stock woodland before custom & stock palms, excluding Cabana Porch');
+    const beachOrder = JSON.parse(JSON.stringify(h.ctx.riverGetAvailableTreesV09140('tropical')));
+    assert.deepEqual(beachOrder.map(t => t.index), [5, 1, 3, 2],
+        'Tropical Beach must keep custom & stock palms before woodland trees');
+}
+
+// 2. End-to-end Forest build: Edge=3 places selected trees ONLY in dry Grass Clumps Edge tiles with chosen colours; Edge=0 places 0 trees
+{
+    const trees = [
+        { index: 12, identifier: 'rct2.scenery_small.tco', name: 'Oak Tree', flags: FLAG_TREE | FLAG_FULL },
+        { index: 14, identifier: 'custom.scenery_small.pine', name: 'Alpine Pine', flags: FLAG_TREE | FLAG_FULL }
+    ];
+    const h = buildSandbox(trees, 50, 40);
+    h.ctx.toggleTropicalTreeSelectionV09140('rct2.scenery_small.tco', 'forest');
+    h.ctx.toggleTropicalTreeSelectionV09140('custom.scenery_small.pine', 'forest');
+    h.ctx.setTropicalTreeSlotColourV09140(0, 1, 18, 'forest');
+    h.ctx.setTropicalTreeSlotColourV09140(1, 1, 22, 'forest');
+    assert.equal(h.ctx.selectedTropicalTrees.length, 0, 'Selecting Forest trees must leave Tropical Beach list empty');
+
+    // Protect one unowned tile and one occupied tile inside Edge
+    h.tiles[14][20].elements[0].hasOwnership = false;
+    h.tiles[14][22].elements.push({ type: 'small_scenery', object: 99 });
+    h.tiles[14][22].numElements = 2;
+
+    const pts = [];
+    for (let x = 10; x <= 38; x++) pts.push([x, 20]);
+    h.ctx.landscapingDensity = 'high';
+    h.ctx.loadRiverTestSelection({
+        format: 1, mapWidth: 50, mapHeight: 40,
+        points: pts, strokeStarts: [0],
+        riverWidth: 2, riverDepth: 2, waterLevel: 1, landscapingWidth: 3,
+        generateWater: true, selectedBankType: 'gentle_slope',
+        landscapingOptions: { lushVegetation: true, rockyShore: false, pathwaysWalls: false, sandyShore: false, cliffs: false },
+        waterfallSettings: []
+    }, 'Forest River');
+    h.ctx.riverBuildWithFeedback();
+    h.flush();
+
+    assert(h.placedScenery.length > 0, 'Forest with Edge=3 and selected trees must place trees');
+    for (const sc of h.placedScenery) {
+        const surf = h.tiles[sc.ty][sc.tx].elements[0];
+        assert.equal(surf.waterHeight, 0, 'Forest tree must never be placed in water');
+        assert.equal(surf.baseHeight, 14, 'Forest tree must be placed on flat outer Edge, not lowered riverbed/banks');
+        assert.equal(surf.slope, 0, 'Forest tree must be placed in Edge, not sloped riverbanks');
+        assert.equal(surf.surfaceStyle, 7, 'Forest tree must sit on Grass Clumps Edge tile, never Rock outcrop or bare Grass');
+        assert.equal(surf.hasOwnership, true, 'Forest tree must never be placed on unowned land');
+        assert(!(sc.tx === 22 && sc.ty === 14), 'Forest tree must never overwrite pre-existing scenery');
+        assert.equal(sc.z, 0);
+        if (sc.object === 12) assert.equal(sc.primaryColour, 18);
+        else if (sc.object === 14) assert.equal(sc.primaryColour, 22);
+        else assert.fail('Unexpected tree object index ' + sc.object);
+    }
+
+    // Edge=0 with Forest trees selected -> places 0 trees and raises 0 errors
+    const hZero = buildSandbox(trees, 50, 40);
+    hZero.ctx.toggleTropicalTreeSelectionV09140('rct2.scenery_small.tco', 'forest');
+    hZero.ctx.landscapingDensity = 'high';
+    hZero.ctx.loadRiverTestSelection({
+        format: 1, mapWidth: 50, mapHeight: 40,
+        points: pts, strokeStarts: [0],
+        riverWidth: 2, riverDepth: 2, waterLevel: 1, landscapingWidth: 0,
+        generateWater: true, selectedBankType: 'gentle_slope',
+        landscapingOptions: { lushVegetation: true, rockyShore: false, pathwaysWalls: false, sandyShore: false, cliffs: false },
+        waterfallSettings: []
+    }, 'Forest Edge 0');
+    hZero.ctx.riverBuildWithFeedback();
+    hZero.flush();
+    assert.equal(hZero.placedScenery.length, 0, 'Forest with Edge=0 must place 0 trees');
+    assert.equal(hZero.uiErrors.length, 0, 'Forest with Edge=0 must not show a missing-trees alert');
+}
+
+// 3. Post-waterfall ordering: 0 Forest trees placed before Waterfall Wizard finishes; skips waterfall-reshaped/walled tiles
+{
+    const trees = [
+        { index: 12, identifier: 'rct2.scenery_small.tco', name: 'Oak Tree', flags: FLAG_TREE | FLAG_FULL },
+        { index: 14, identifier: 'custom.scenery_small.pine', name: 'Alpine Pine', flags: FLAG_TREE | FLAG_FULL }
+    ];
+    const h = buildSandbox(trees, 60, 40);
+    h.ctx.toggleTropicalTreeSelectionV09140('rct2.scenery_small.tco', 'forest');
+    h.ctx.toggleTropicalTreeSelectionV09140('custom.scenery_small.pine', 'forest');
+    for (let y = 0; y < 40; y++) {
+        for (let x = 0; x < 60; x++) {
+            h.tiles[y][x].elements[0].baseHeight = x < 30 ? 20 : 12;
+        }
+    }
+    const pts = [];
+    for (let x = 8; x <= 50; x++) pts.push([x, 20]);
+    h.ctx.landscapingDensity = 'high';
+    h.ctx.loadRiverTestSelection({
+        format: 1, mapWidth: 60, mapHeight: 40,
+        points: pts, strokeStarts: [0],
+        riverWidth: 2, riverDepth: 2, waterLevel: 1, landscapingWidth: 3,
+        generateWater: true, selectedBankType: 'gentle_slope',
+        landscapingOptions: { lushVegetation: true, rockyShore: false, pathwaysWalls: false, sandyShore: false, cliffs: false },
+        waterfallSettings: []
+    }, 'Stepped Forest Waterfall River');
+    h.ctx.riverBuildWithFeedback();
+    h.flush();
+
+    assert(h.ctx.riverWaterfallCandidates.length >= 1, 'Stepped Forest river must produce waterfall candidates');
+    assert.equal(h.placedScenery.length, 0, 'ZERO Forest trees may be placed before Waterfall Wizard finishes');
+
+    const pendingKeys = Object.keys(h.ctx.riverPendingForestEdgeV09141);
+    assert(pendingKeys.length >= 20, `Expected pending Forest Edge tiles; got ${pendingKeys.length}`);
+    const [rx, ry] = pendingKeys[0].split(',').map(Number);
+    const [wx, wy] = pendingKeys[1].split(',').map(Number);
+    h.tiles[ry][rx].elements[0].baseHeight -= 2;
+    h.tiles[wy][wx].elements.push({ type: 'wall', object: 55 });
+    h.tiles[wy][wx].numElements = h.tiles[wy][wx].elements.length;
+
+    h.ctx.waterfallWizardFinish();
+    h.flush();
+
+    assert(h.placedScenery.length > 0, 'Forest trees must be placed once Waterfall Wizard finishes (Done)');
+    for (const sc of h.placedScenery) {
+        assert(!(sc.tx === rx && sc.ty === ry), 'Forest tree must skip Edge tile reshaped by waterfall construction');
+        assert(!(sc.tx === wx && sc.ty === wy), 'Forest tree must skip Edge tile occupied by waterfall wall');
+    }
+    assert(h.logs.some(l => l.indexOf('FOREST TREES post-waterfall:') >= 0),
+        'Diagnostic log must record post-waterfall Forest tree placement');
+}
+
+// 4. Zero-trees guard (Edge > 0, 0 Forest trees selected): builds Forest terrain/rocks cleanly + warns user
+{
+    const trees = [
+        { index: 12, identifier: 'rct2.scenery_small.tco', name: 'Oak Tree', flags: FLAG_TREE | FLAG_FULL }
+    ];
+    const h = buildSandbox(trees, 50, 40);
+    const pts = [];
+    for (let x = 10; x <= 32; x++) pts.push([x, 20]);
+    h.ctx.landscapingDensity = 'high';
+    h.ctx.loadRiverTestSelection({
+        format: 1, mapWidth: 50, mapHeight: 40,
+        points: pts, strokeStarts: [0],
+        riverWidth: 2, riverDepth: 2, waterLevel: 1, landscapingWidth: 3,
+        generateWater: true, selectedBankType: 'gentle_slope',
+        landscapingOptions: { lushVegetation: true, rockyShore: false, pathwaysWalls: false, sandyShore: false, cliffs: false },
+        waterfallSettings: []
+    }, 'Forest No Trees Selected');
+    h.ctx.riverBuildWithFeedback();
+    h.flush();
+
+    assert.equal(h.placedScenery.length, 0, 'Must place 0 trees when no Forest trees are selected');
+    assert.equal(h.tiles[15][20].elements[0].surfaceStyle, 7, 'Forest Grass Clumps shore terrain must still be painted');
+    assert.equal(h.uiErrors.length, 1, 'Must show in-game message when 0 Forest trees are selected');
+    assert.equal(h.uiErrors[0].title, 'No Forest Trees Selected');
+    assert.equal(h.ctx.statusText, 'No forest trees selected; forest shore built without trees.');
+}
+
+console.log('PASS: Forest tree selection (1-5 trees + custom colours), woodland-first ordering, 0-tree warning, post-waterfall ordering, and Edge safety verified');
