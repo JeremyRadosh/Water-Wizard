@@ -369,4 +369,68 @@ function buildSandbox(smallSceneryObjects, W = 50, H = 40) {
     assert.equal(hZero.placedScenery.length, 0, 'Edge=0 built waterfall must place 0 trees');
 }
 
-console.log('PASS: Forest tree selection (1-5 trees + custom colours), woodland-first ordering, 0-tree warning, post-waterfall ordering, built-waterfall landscaping, and Edge safety verified');
+// 6. Higher Forest density ratios (Low 1/8, Medium 1/4, High 1/2) & diagonal steep-slope hillside tree placement
+{
+    const trees = [
+        { index: 12, identifier: 'rct2.scenery_small.tco', name: 'Oak Tree', flags: FLAG_TREE | FLAG_FULL },
+        { index: 14, identifier: 'custom.scenery_small.pine', name: 'Alpine Pine', flags: FLAG_TREE | FLAG_FULL }
+    ];
+    const h = buildSandbox(trees, 50, 40);
+    const grid = [];
+    for (let x = 0; x < 32; x++) for (let y = 0; y < 5; y++) grid.push({ x, y, slope: 0 }); // 160 tiles
+
+    let seed = 101;
+    function detRng() {
+        seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+        return seed / 4294967296;
+    }
+
+    for (const [density, ratio, expected] of [['low', 8, 20], ['medium', 4, 40], ['high', 2, 80]]) {
+        const fPlan = JSON.parse(JSON.stringify(
+            h.ctx.riverPlanTropicalPalmsV09123(grid, trees, density, detRng, 'forest')
+        ));
+        assert.equal(fPlan.tilesPerTree, ratio, `Forest ${density} tilesPerTree must be ${ratio}`);
+        assert.equal(fPlan.targetCount, expected);
+        assert.equal(fPlan.placements.length, expected, `Forest ${density} should place ${expected} trees on 160 tiles`);
+        // Verify unique tiles and valid 1/3/5 cluster sizes even at high (1/2) density
+        const seen = new Set(fPlan.placements.map(p => p.x + ',' + p.y));
+        assert.equal(seen.size, fPlan.placements.length, 'High-density placement must never double-place on a tile');
+        for (const sz of fPlan.clusters) {
+            assert([1, 3, 5].includes(sz), `Cluster size must stay 1, 3, or 5; got ${sz}`);
+        }
+    }
+    // Tropical Beach density ratios must remain untouched (1/15, 1/10, 1/5)
+    const bHigh = JSON.parse(JSON.stringify(
+        h.ctx.riverPlanTropicalPalmsV09123(grid.slice(0, 150), trees, 'high', detRng, 'tropical')
+    ));
+    assert.equal(bHigh.tilesPerTree, 5);
+    assert.equal(bHigh.placements.length, 30);
+
+    // Diagonal steep-slope Edge hillside (slope=0x1D, bit 16 set) must receive Forest trees too
+    const hSteep = buildSandbox(trees, 50, 40);
+    hSteep.ctx.toggleTropicalTreeSelectionV09140('rct2.scenery_small.tco', 'forest');
+    // Set upper Edge band (y=13..15) along x=12..34 to diagonal steep slopes (0x1D)
+    for (let y = 13; y <= 15; y++) {
+        for (let x = 12; x <= 34; x++) {
+            hSteep.tiles[y][x].elements[0].slope = 0x1d;
+        }
+    }
+    const pts = [];
+    for (let x = 10; x <= 38; x++) pts.push([x, 20]);
+    hSteep.ctx.landscapingDensity = 'high';
+    hSteep.ctx.loadRiverTestSelection({
+        format: 1, mapWidth: 50, mapHeight: 40,
+        points: pts, strokeStarts: [0],
+        riverWidth: 2, riverDepth: 2, waterLevel: 1, landscapingWidth: 3,
+        generateWater: true, selectedBankType: 'gentle_slope',
+        landscapingOptions: { lushVegetation: true, rockyShore: false, pathwaysWalls: false, sandyShore: false, cliffs: false },
+        waterfallSettings: []
+    }, 'Forest Diagonal Steep Slope');
+    hSteep.ctx.riverBuildWithFeedback();
+    hSteep.flush();
+
+    const steepTrees = hSteep.placedScenery.filter(sc => (hSteep.tiles[sc.ty][sc.tx].elements[0].slope & 16) !== 0);
+    assert(steepTrees.length >= 1, 'Expected Forest trees on diagonal steep-slope Edge tiles (0x1D)');
+}
+
+console.log('PASS: Forest tree selection (1-5 trees + custom colours), woodland-first ordering, 0-tree warning, post-waterfall ordering, built-waterfall landscaping, high density, diagonal steep slopes, and Edge safety verified');

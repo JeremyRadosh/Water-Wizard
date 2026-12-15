@@ -132,6 +132,19 @@ var landscapingWidth = 3;
 var LANDSCAPING_WIDTHS = [0,1,2,3,4,5,6,7,8,9,10,12,16,20];
 var LANDSCAPING_DENSITIES = ["low", "medium", "high"];
 var LANDSCAPING_DENSITY_TILES_PER_TREE = { low: 15, medium: 10, high: 5 };
+var FOREST_DENSITY_TILES_PER_TREE_V09141 = { low: 8, medium: 4, high: 2 };
+function riverGetTilesPerTreeV09141(density, mode) {
+    if (mode === "forest") {
+        return FOREST_DENSITY_TILES_PER_TREE_V09141[density] || 4;
+    }
+    return LANDSCAPING_DENSITY_TILES_PER_TREE[density] || 10;
+}
+function formatDensityTooltipV09141() {
+    if (landscapingOptions && landscapingOptions.lushVegetation) {
+        return "Tree density inside Edge (Low: 1/8, Medium: 1/4, High: 1/2 tiles)";
+    }
+    return "Scenery density inside Edge (Low: 1/15, Medium: 1/10, High: 1/5 tiles)";
+}
 var landscapingDensity = "medium";
 var selectedCanalWallEdgeId = "";
 var selectedRiverwalkPathSurfaceId = "";
@@ -11710,6 +11723,7 @@ function refreshWindow() {
         densityPicker.isVisible=!isPathwaysWalls;
         densityPicker.selectedIndex=LANDSCAPING_DENSITIES.indexOf(landscapingDensity);
         densityPicker.isDisabled=!densityActive;
+        densityPicker.tooltip=formatDensityTooltipV09141();
     }
     var wallState=riverGetCanalWallDropdownStateV09126();
     var activeWall=wallState.active;
@@ -14660,9 +14674,11 @@ function riverIsValidPalmClusterV09123(group) {
     if (group.length === 5) return riverMaxCollinearCountV09123(group) <= 3;
     return false;
 }
-function riverPlanTropicalPalmsV09123(edgeTiles, palms, density, rngFn) {
+function riverPlanTropicalPalmsV09123(edgeTiles, palms, density, rngFn, mode) {
     var rng = typeof rngFn === 'function' ? rngFn : Math.random;
-    var tilesPerTree = LANDSCAPING_DENSITY_TILES_PER_TREE[density] || 10;
+    var tilesPerTree = typeof riverGetTilesPerTreeV09141 === 'function'
+        ? riverGetTilesPerTreeV09141(density, mode)
+        : (LANDSCAPING_DENSITY_TILES_PER_TREE[density] || 10);
     if (!palms || !palms.length || !edgeTiles || !edgeTiles.length) {
         return { placements: [], clusters: [], eligibleCount: (edgeTiles || []).length, targetCount: 0, tilesPerTree: tilesPerTree };
     }
@@ -14844,7 +14860,7 @@ function riverFlushEdgeTreesV09141(mode, pendingMap, structural, label) {
         if (structural && structural[k]) continue;
         var p = pendingMap[k];
         var sf = getSurface(p.x, p.y);
-        if (!sf || sf.waterHeight > 0 || (sf.slope & 16) !== 0 || !riverIsOwnedSurface(sf)) continue;
+        if (!sf || sf.waterHeight > 0 || !riverIsOwnedSurface(sf)) continue;
         // Skip any Edge tile whose terrain was reshaped after river painting (e.g., by waterfall construction).
         if (p.origBase !== null && p.origBase !== undefined &&
             (sf.baseHeight !== p.origBase || sf.slope !== p.origSlope)) continue;
@@ -14852,7 +14868,7 @@ function riverFlushEdgeTreesV09141(mode, pendingMap, structural, label) {
         if (!tile || !tile.elements || tile.elements.length !== 1 || tile.elements[0].type !== 'surface') continue;
         eligible.push({ x: p.x, y: p.y, slope: sf.slope });
     }
-    var plan = riverPlanTropicalPalmsV09123(eligible, trees, landscapingDensity);
+    var plan = riverPlanTropicalPalmsV09123(eligible, trees, landscapingDensity, null, mode);
     if (!plan.placements.length) {
         addDiagnostic(meta.diagPrefix + ' ' + label + ': 0 trees planned across ' + plan.eligibleCount +
             ' eligible edge tiles (density=' + landscapingDensity + ' 1/' + plan.tilesPerTree + ').', false);
@@ -14915,7 +14931,7 @@ function riverPromoteWaterfallRimEdgeV09141(wfBanks, wfBedKeys, priorStruct, str
         }
         if (touchesWfBed) continue;
         var sf = getSurface(b.x, b.y);
-        if (!sf || sf.waterHeight > 0 || (sf.slope & 16) !== 0 || !riverIsOwnedSurface(sf)) continue;
+        if (!sf || sf.waterHeight > 0 || !riverIsOwnedSurface(sf)) continue;
         if (typeof excludeSurfaceStyle === 'number' && sf.surfaceStyle === excludeSurfaceStyle) continue;
         var tile = map.getTile(b.x, b.y);
         if (!tile || !tile.elements || tile.elements.length !== 1 || tile.elements[0].type !== 'surface') continue;
@@ -17858,7 +17874,7 @@ function buildRiverTabWidgets() {
             items:["Low","Medium","High"],
             selectedIndex:LANDSCAPING_DENSITIES.indexOf(landscapingDensity),
             isVisible:!isPathwaysWalls, isDisabled:!densityActive,
-            tooltip:"Scenery density inside Edge (Low: 1/15, Medium: 1/10, High: 1/5 tiles)",
+            tooltip:formatDensityTooltipV09141(),
             onChange:function(i){
                 if(i>=0&&i<LANDSCAPING_DENSITIES.length)setLandscapingDensity(LANDSCAPING_DENSITIES[i]);
             } },
