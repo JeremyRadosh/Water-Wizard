@@ -59,6 +59,8 @@ jobs:
         run: node tests/harness/rjtc05_terminal_crest_tests.js src/water-wizard.js
       - name: Waterfall wizard navigation and Build All regression
         run: node tests/harness/waterfall_wizard_ui_workflow_tests.js src/water-wizard.js
+      - name: Per-waterfall Undo (RWR-11d) regression
+        run: node tests/harness/waterfall_undo_tests.js src/water-wizard.js
       - name: Waterfall Settings Naturalize (Off/Low/High) regression
         run: node tests/harness/waterfall_naturalize_tests.js src/water-wizard.js
       - name: TC04 overlapping waterfall candidate dedup regression
