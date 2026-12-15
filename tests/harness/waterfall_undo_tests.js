@@ -20,7 +20,7 @@ function extract(start, end) {
 const helpersSlice =
     extract('function waterfallActionOK(r)', 'function handleMainWindowTabChange(win)') + '\n' +
     extract('function waterfallUndoRecordSurfaceV09142(', 'function waterfallPreviewOpen()') + '\n' +
-    extract('function waterfallChurnSubmergeTile(', 'function waterfallChurnAtBase(');
+    extract('function waterfallChurnSubmergeTile(', 'function waterfallWizardBuild(');
 
 function createScenario(opts) {
     const options = opts || {};
@@ -90,8 +90,8 @@ function createScenario(opts) {
         }
     ];
     const selections = [
-        { steps: 2, poolExtra: 1, state: 'built', churnPending: false },
-        { steps: 0, poolExtra: 0, state: 'covered' }
+        { steps: 2, poolExtra: 1, naturalizeMode: 'high', churnEnabled: false, state: 'built', churnPending: false },
+        { steps: 0, poolExtra: 0, naturalizeMode: 'off', churnEnabled: true, state: 'covered' }
     ];
 
     const sandbox = {
@@ -265,6 +265,8 @@ function createScenario(opts) {
     assert.equal(s.selections[0].state, 'pending');
     assert.equal(s.selections[0].steps, 2, 'drops choice preserved for tweak/rebuild');
     assert.equal(s.selections[0].poolExtra, 1, 'pool width preserved for tweak/rebuild');
+    assert.equal(s.selections[0].naturalizeMode, 'high', 'naturalize choice preserved for tweak/rebuild');
+    assert.equal(s.selections[0].churnEnabled, false, 'churn choice preserved for tweak/rebuild');
     assert.equal(s.candidates[0].builtTilesV09141, null);
     assert.equal(s.candidates[0].undoRecordV09142, null);
     assert.equal(s.candidates[0].stepPlan, null);
@@ -317,6 +319,20 @@ function createScenario(opts) {
     assert.equal(s.sandbox.waterfallUndoCanUndoV09142(0), false);
     s.sandbox.waterfallWizardUndo();
     assert.equal(s.getPreviewReopened(), 0, 'blocked when undoRecord missing');
+}
+
+// Test 5: waterfallChurnAtBase respects per-waterfall churnEnabledOverride even when global default differs
+{
+    const s = createScenario({ rideId: 5 });
+    s.sandbox.waterfallChurnEnabled = true;
+    let res1 = null;
+    s.sandbox.waterfallChurnAtBase({ stages: [] }, {}, r => { res1 = r; }, null, false);
+    assert.equal(res1, 'disabled', 'per-waterfall churnEnabled=false must override global churnEnabled=true');
+
+    s.sandbox.waterfallChurnEnabled = false;
+    let res2 = null;
+    s.sandbox.waterfallChurnAtBase({ stages: [] }, {}, r => { res2 = r; }, null, true);
+    assert.equal(res2, 'no falling faces', 'per-waterfall churnEnabled=true must override global churnEnabled=false');
 }
 
 console.log('PASS: waterfall_undo_tests');
