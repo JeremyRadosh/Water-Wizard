@@ -23,6 +23,8 @@ jobs:
         run: node tests/harness/landscaping_width_tests.js
       - name: Tropical Beach palm tree clustering and Density regression
         run: node tests/harness/tropical_beach_palms_tests.js src/water-wizard.js
+      - name: Forest 1-5 tree selection, custom colours, and Edge placement regression
+        run: node tests/harness/forest_trees_tests.js src/water-wizard.js
       - name: Riverwalk bank style Step 1 vertical walls and straightening regression
         run: node tests/harness/riverwalk_bank_tests.js src/water-wizard.js
       - name: Riverwalk Step 2 boardwalk selection wizard regression

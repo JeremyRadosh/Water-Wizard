@@ -429,4 +429,60 @@ function maxCollinearCount(group) {
     }
 }
 
-console.log('PASS: Tropical Beach tree selection (1-5 trees + colours), 0-tree warning, non-linear 1/3/5 clustering, density, post-waterfall ordering, and Edge safety verified');
+// 8. Built waterfall corridor landscaping & trees for Tropical Beach: paints sandy banks + places beach trees along built waterfalls
+{
+    const palms = [
+        { index: 6, identifier: 'fidwell.v2.scenery_small.th1', name: 'Canary Palm Tree', flags: FLAG_TREE | FLAG_FULL },
+        { index: 7, identifier: 'fidwell.v1.scenery_small.th2', name: 'Palm Tree', flags: FLAG_TREE | FLAG_FULL }
+    ];
+    const h = buildSandbox(palms, 60, 40);
+    h.ctx.toggleTropicalTreeSelectionV09140('fidwell.v2.scenery_small.th1');
+    h.ctx.toggleTropicalTreeSelectionV09140('fidwell.v1.scenery_small.th2');
+    for (let y = 0; y < 40; y++) {
+        for (let x = 0; x < 60; x++) {
+            h.tiles[y][x].elements[0].baseHeight = x < 24 ? 20 : (x < 36 ? 16 : 12);
+        }
+    }
+    const pts = [];
+    for (let x = 8; x <= 50; x++) pts.push([x, 20]);
+    h.ctx.landscapingDensity = 'high';
+    h.ctx.loadRiverTestSelection({
+        format: 1, mapWidth: 60, mapHeight: 40,
+        points: pts, strokeStarts: [0],
+        riverWidth: 2, riverDepth: 2, waterLevel: 1, landscapingWidth: 3,
+        generateWater: true, selectedBankType: 'gentle_slope',
+        landscapingOptions: { lushVegetation: false, rockyShore: false, pathwaysWalls: false, sandyShore: true, cliffs: false },
+        waterfallSettings: []
+    }, 'Tropical Beach Built Waterfall Corridor');
+    h.ctx.riverBuildWithFeedback();
+    h.flush();
+
+    const cand = h.ctx.riverWaterfallCandidates[0];
+    const midX = Math.round((cand.upperContact[0].x + cand.lowerContact[0].x) / 2);
+    const builtTiles = [];
+    for (let x = Math.min(cand.upperContact[0].x, cand.lowerContact[0].x); x <= Math.max(cand.upperContact[0].x, cand.lowerContact[0].x); x++) {
+        for (let y = 20; y <= 21; y++) {
+            builtTiles.push({ x, y });
+            h.tiles[y][x].elements[0].waterHeight = 16;
+            h.tiles[y][x].elements[0].surfaceStyle = 0;
+        }
+    }
+    cand.builtTilesV09141 = builtTiles;
+    h.ctx.waterfallWizardSelections[0].state = 'built';
+
+    h.ctx.waterfallWizardFinish();
+    h.flush();
+
+    assert.equal(h.tiles[20][midX].elements[0].surfaceStyle, 6, 'Built waterfall bed must be Sand-painted');
+    assert.equal(h.tiles[18][midX].elements[0].surfaceStyle, 6, 'Flanking waterfall corridor bank must be Sand-painted');
+    assert.equal(h.tiles[16][midX].elements[0].surfaceStyle, 6, 'Waterfall Edge hillside must be Sand-painted');
+    const wfEdgePalms = h.placedScenery.filter(sc => Math.abs(sc.tx - midX) <= 3 && (sc.ty <= 18 || sc.ty >= 23));
+    assert(wfEdgePalms.length >= 1, 'Expected beach trees in the Edge band flanking the built waterfall');
+    for (const sc of h.placedScenery) {
+        assert.equal(h.tiles[sc.ty][sc.tx].elements[0].waterHeight, 0, 'Palm must never sit in waterfall water');
+        assert.equal(h.tiles[sc.ty][sc.tx].elements[0].surfaceStyle, 6, 'Palm must sit on Sand surface');
+    }
+    assert(h.logs.some(l => l.indexOf('SANDY SHORE waterfalls:') >= 0), 'Diagnostic log must record SANDY SHORE waterfalls paint');
+}
+
+console.log('PASS: Tropical Beach tree selection (1-5 trees + colours), 0-tree warning, non-linear 1/3/5 clustering, density, post-waterfall ordering, built-waterfall landscaping, and Edge safety verified');
