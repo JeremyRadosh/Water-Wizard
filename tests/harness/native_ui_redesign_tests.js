@@ -284,7 +284,7 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     const win = h.ui.getWindow('river-waterfall-builder');
     assert(win, 'Main window must open');
     assert.equal(win.width, 340);
-    assert.equal(win.height, 442);
+    assert.equal(win.height, 462);
     assert.equal(win.findWidget('riverBankTypeDropdown'), null, 'Redundant Bank dropdown must be removed in unified Style UI');
     assert.deepEqual(Array.from(win.findWidget('landscapingTypeDropdown').items),
         ['Natural (Plain)', 'Forest', 'Rocky Shore', 'Riverwalk', 'Tropical Beach', 'Cliffs']);
@@ -327,6 +327,11 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.deepEqual(Array.from(natDropdown.items), ['Off', 'Low', 'High']);
     assert.equal(natDropdown.selectedIndex, 0, 'Naturalize must default to Off');
     assert.equal(natDropdown.isDisabled, false, 'Naturalize must be enabled for user choice');
+    const poolWidthDropdown = win.findWidget('waterfallPoolWidthDropdown');
+    assert(poolWidthDropdown && poolWidthDropdown.type === 'dropdown', 'Waterfall Settings must include Pool width dropdown');
+    assert.deepEqual(Array.from(poolWidthDropdown.items), ['Natural', 'Wider (+1 tile/side)', 'Wider (+2 tiles/side)']);
+    assert.equal(poolWidthDropdown.selectedIndex, 0, 'Pool width must default to Natural');
+    assert.equal(poolWidthDropdown.isDisabled, false, 'Pool width must be enabled for user choice');
 
     // Switch to Info tab natively (no close/reopen) and verify layout
     win.tabIndex = 1;
@@ -706,13 +711,13 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(winReload.findWidget('riverwalkStraightenDropdown').isVisible, false);
     assert.equal(winReload.findWidget('landscapingDensityLabel').isVisible, true);
     assert.equal(winReload.findWidget('landscapingDensityDropdown').isVisible, true);
-    assert.equal(winReload.height, 474, 'Forest style mode must expand River tab to 474px for tree slots');
+    assert.equal(winReload.height, 494, 'Forest style mode must expand River tab to 494px for tree slots');
     assert.equal(winReload.findWidget('riverStyleHintLabel').isVisible, false);
     assert.equal(winReload.findWidget('tropicalTreesCountLabel').isVisible, true);
     assert.equal(winReload.findWidget('tropicalTreeSlotButton_0').isVisible, true);
     assertNoNonGroupOverlap(winReload.widgets, 'River tab (Forest style mode)');
     winReload.findWidget('landscapingTypeDropdown').onChange(2); // Rocky Shore
-    assert.equal(winReload.height, 442, 'Switching to Rocky Shore must collapse River tab to 442px');
+    assert.equal(winReload.height, 462, 'Switching to Rocky Shore must collapse River tab to 462px');
     assert.equal(winReload.findWidget('tropicalTreesCountLabel').isVisible, false);
     assert.equal(winReload.findWidget('riverStyleHintLabel').isVisible, true);
     assert(winReload.findWidget('riverStyleHintLabel').text.includes('rocky shore'));
@@ -774,8 +779,8 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     h.menuItems['Water Wizard']();
     const win = h.ui.getWindow('river-waterfall-builder');
 
-    // Initially Natural -> window is 442px and furniture controls are hidden
-    assert.equal(win.height, 442);
+    // Initially Natural -> window is 462px and furniture controls are hidden
+    assert.equal(win.height, 462);
     for (const wName of [
         'riverwalkBinStyleButton', 'riverwalkLightStyleButton', 'riverwalkBenchStyleButton',
         'riverwalkBinFreqSpinner', 'riverwalkLightFreqSpinner', 'riverwalkBenchFreqSpinner'
@@ -783,9 +788,9 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
         assert.equal(win.findWidget(wName).isVisible, false, wName + ' must hide when Style != Riverwalk');
     }
 
-    // Switch to Riverwalk -> expands cleanly to 570px with zero widget overlap and all widgets inside bounds
+    // Switch to Riverwalk -> expands cleanly to 590px with zero widget overlap and all widgets inside bounds
     win.findWidget('landscapingTypeDropdown').onChange(3);
-    assert.equal(win.height, 570, 'Riverwalk mode must expand River tab height cleanly to 570px for 47x68 swatches');
+    assert.equal(win.height, 590, 'Riverwalk mode must expand River tab height cleanly to 590px for 47x68 swatches');
     for (const w of win.widgets) {
         assert(w.x >= 0 && w.x + w.width <= win.width, 'Expanded widget fits horizontally: ' + (w.name || w.text));
         assert(w.y >= 43 && w.y + w.height <= win.height, 'Expanded widget fits vertically: ' + (w.name || w.text));
@@ -859,23 +864,23 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(win.findWidget('riverwalkBinStyleButton').isDisabled, false);
     assert.equal(win.findWidget('riverwalkBinFreqSpinner').isDisabled, false);
 
-    // Switch to Info tab (height -> 293) and back to River tab (height -> 570), then switch Style to Forest (474) and Rocky Shore (442)
+    // Switch to Info tab (height -> 293) and back to River tab (height -> 590), then switch Style to Forest (494) and Rocky Shore (462)
     win.tabIndex = 1;
     assert.equal(win.height, 293, 'Info tab must stay 293px even when Riverwalk was active');
     win.tabIndex = 0;
-    assert.equal(win.height, 570, 'Returning to River tab must restore Riverwalk 570px height');
+    assert.equal(win.height, 590, 'Returning to River tab must restore Riverwalk 590px height');
     win.findWidget('landscapingTypeDropdown').onChange(1); // Forest
-    assert.equal(win.height, 474, 'Switching from Riverwalk to Forest must resize River tab to 474px');
+    assert.equal(win.height, 494, 'Switching from Riverwalk to Forest must resize River tab to 494px');
     win.findWidget('landscapingTypeDropdown').onChange(2); // Rocky Shore
-    assert.equal(win.height, 442, 'Switching away from Riverwalk/tree styles must collapse River tab back to 442px');
+    assert.equal(win.height, 462, 'Switching away from Riverwalk/tree styles must collapse River tab back to 462px');
     win.findWidget('landscapingTypeDropdown').onChange(3); // Back to Riverwalk before reload check
-    assert.equal(win.height, 570);
+    assert.equal(win.height, 590);
 
     // Reload persistence check for Bin, Light, Bench & Frequencies
     const h2 = createHarness({ sharedStore });
     h2.menuItems['Water Wizard']();
     const win2 = h2.ui.getWindow('river-waterfall-builder');
-    assert.equal(win2.height, 570, 'Reloading in Riverwalk mode must open directly at 570px');
+    assert.equal(win2.height, 590, 'Reloading in Riverwalk mode must open directly at 590px');
     assert.equal(win2.findWidget('riverwalkBinStyleButton').tooltip, 'Bin style: Litter Bin (click to change)');
     assert.equal(win2.findWidget('riverwalkLightStyleButton').tooltip, 'Light style: Daisy Lamp (click to change)');
     assert.equal(win2.findWidget('riverwalkBenchStyleButton').tooltip, 'Bench style: Bench (click to change)');
@@ -894,9 +899,9 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     h.menuItems['Water Wizard']();
     const win = h.ui.getWindow('river-waterfall-builder');
 
-    // Switch Style to Tropical Beach (index 4) -> expands cleanly to 474px for 47x68 tree slots
+    // Switch Style to Tropical Beach (index 4) -> expands cleanly to 494px for 47x68 tree slots
     win.findWidget('landscapingTypeDropdown').onChange(4);
-    assert.equal(win.height, 474, 'Tropical Beach must expand River tab height to 474px for full-height tree previews');
+    assert.equal(win.height, 494, 'Tropical Beach must expand River tab height to 494px for full-height tree previews');
     for (const w of win.widgets) {
         assert(w.x >= 0 && w.x + w.width <= win.width, 'Tropical Beach widget fits horizontally: ' + (w.name || w.text));
         assert(w.y >= 43 && w.y + w.height <= win.height, 'Tropical Beach widget fits vertically: ' + (w.name || w.text));
@@ -988,9 +993,9 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(win2.findWidget('tropicalTreeSlotSecondary_1').colour, 29);
     assert.equal(win2.findWidget('tropicalTreeSlotButton_2').tooltip, 'Beach tree 3: Oak Tree (click to change)');
 
-    // Switching to Forest keeps 474px, shows Forest's independent tree selection, woodland-first picker, and persists independently
+    // Switching to Forest keeps 494px, shows Forest's independent tree selection, woodland-first picker, and persists independently
     win2.findWidget('landscapingTypeDropdown').onChange(1); // Forest
-    assert.equal(win2.height, 474, 'Forest must keep 474px River tab height for 1-5 tree slots');
+    assert.equal(win2.height, 494, 'Forest must keep 494px River tab height for 1-5 tree slots');
     assert.equal(win2.findWidget('riverStyleHintLabel').isVisible, false);
     assert.equal(win2.findWidget('tropicalTreesCountLabel').isVisible, true);
     assert.equal(win2.findWidget('tropicalTreesCountLabel').text, 'Trees: None', 'Forest must maintain its own independent saved trees');
@@ -1028,16 +1033,18 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(h2.ui.getWindow('rwb-visual-object-picker'), null, 'Switching to Tropical Beach must close open Forest Trees popup');
     assert.equal(win2.findWidget('tropicalTreesCountLabel').text, 'Trees: 5 / 5');
     win2.findWidget('landscapingTypeDropdown').onChange(2); // Rocky Shore
-    assert.equal(win2.height, 442, 'Switching from tree style to Rocky Shore must collapse River tab to 442px');
+    assert.equal(win2.height, 462, 'Switching from tree style to Rocky Shore must collapse River tab to 462px');
     assert.equal(win2.findWidget('tropicalTreeSlotButton_0').isVisible, false);
     assert.equal(win2.findWidget('tropicalTreeSlotPrimary_1').isVisible, false);
 
-    // Reload persistence check in Forest mode: both selectedForestTrees and selectedTropicalTrees survive reload
+    // Reload persistence check in Forest mode: both selectedForestTrees and selectedTropicalTrees survive reload + Pool width default
     win2.findWidget('landscapingTypeDropdown').onChange(1); // Forest
+    win2.findWidget('waterfallPoolWidthDropdown').onChange(2); // Wider (+2 tiles/side)
     const h3 = createHarness({ sharedStore });
     h3.menuItems['Water Wizard']();
     const win3 = h3.ui.getWindow('river-waterfall-builder');
-    assert.equal(win3.height, 474);
+    assert.equal(win3.height, 494);
+    assert.equal(win3.findWidget('waterfallPoolWidthDropdown').selectedIndex, 2, 'Default Pool width must persist across reloads');
     assert.equal(win3.findWidget('tropicalTreesCountLabel').text, 'Trees: 2 / 5');
     assert.equal(win3.findWidget('tropicalTreeSlotButton_0').tooltip, 'Forest tree 1: Oak Tree (click to change)');
     assert.equal(win3.findWidget('tropicalTreeSlotPrimary_1').colour, 30);

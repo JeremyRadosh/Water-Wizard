@@ -76,8 +76,8 @@ assert(uiSource.includes('colours:[7,7,7]'));
 assert(!uiSource.includes('colour:3'),'native waterfall buttons have no unsupported color override');
 assert(!uiSource.includes('waterfallFewerArrow'));
 assert(!uiSource.includes('waterfallMoreArrow'));
-assert(uiSource.includes("height:248"));
-assert(uiSource.includes("y:150,width:105,height:24"));
+assert(uiSource.includes("height:300"));
+assert(uiSource.includes("y:200,width:105,height:24"));
 let dialog=null,openCount=0,buildCalls=[],logged=[];
 const candidates=Array.from({length:4},(_,i)=>({
  upper:{z:400-i*16},lower:{z:384-i*16},geometry:{axis:'x'},
@@ -183,21 +183,37 @@ assert.equal(previewState.ui.current,null,'Done permits the wizard to close');
 
 // Verify Undo button enable/disable states in Waterfall Construction popup
 previewState.waterfallWizardDone=false;
-previewState.waterfallWizardSelections=[{steps:1,poolExtra:0,state:'pending'}];
+previewState.waterfallWizardSelections=[{steps:1,poolExtra:0,naturalizeMode:'low',churnEnabled:false,state:'pending'}];
 previewState.waterfallPreviewOpen();
 let undoBtn=previewState.ui.current.desc.widgets.find(w=>w.name==='waterfallUndoAction');
 assert.equal(undoBtn.isDisabled,true,'Undo disabled while waterfall is pending');
 
-previewState.waterfallWizardSelections=[{steps:1,poolExtra:0,state:'built',churnPending:true}];
+// Verify Pool width, Naturalize, and Waterfall churn controls appear and mutate only the current waterfall
+const pwDropdown=previewState.ui.current.desc.widgets.find(w=>w.name==='waterfallPoolWidthPopupDropdown');
+const natDropdown=previewState.ui.current.desc.widgets.find(w=>w.name==='waterfallNaturalizePopupDropdown');
+const churnBox=previewState.ui.current.desc.widgets.find(w=>w.name==='waterfallChurnPopupOption');
+assert(pwDropdown&&pwDropdown.type==='dropdown','Pool width dropdown present on waterfall popup');
+assert(natDropdown&&natDropdown.type==='dropdown','Naturalize dropdown present on waterfall popup');
+assert(churnBox&&churnBox.type==='checkbox','Waterfall churn checkbox present on waterfall popup');
+assert.equal(natDropdown.selectedIndex,1,'Naturalize reflects per-waterfall setting (low)');
+assert.equal(churnBox.isChecked,false,'Churn checkbox reflects per-waterfall setting (false)');
+natDropdown.onChange(2);
+assert.equal(previewState.waterfallWizardSelections[0].naturalizeMode,'high','Popup Naturalize updates candidate only');
+churnBox.onChange(true);
+assert.equal(previewState.waterfallWizardSelections[0].churnEnabled,true,'Popup Churn updates candidate only');
+
+previewState.waterfallWizardSelections=[{steps:1,poolExtra:0,naturalizeMode:'off',churnEnabled:true,state:'built',churnPending:true}];
 previewState.riverWaterfallCandidates[0].undoRecordV09142={surfaces:{},surfaceList:[],walls:[],churnTracks:[],churnRideId:null};
 previewState.waterfallPreviewOpen();
 undoBtn=previewState.ui.current.desc.widgets.find(w=>w.name==='waterfallUndoAction');
 assert.equal(undoBtn.isDisabled,true,'Undo disabled while churn decoration is still running');
+assert.equal(previewState.ui.current.desc.widgets.find(w=>w.name==='waterfallNaturalizePopupDropdown').isDisabled,true,'Naturalize disabled when built');
+assert.equal(previewState.ui.current.desc.widgets.find(w=>w.name==='waterfallChurnPopupOption').isDisabled,true,'Churn disabled when built');
 
-previewState.waterfallWizardSelections=[{steps:1,poolExtra:0,state:'built',churnPending:false}];
+previewState.waterfallWizardSelections=[{steps:1,poolExtra:0,naturalizeMode:'off',churnEnabled:true,state:'built',churnPending:false}];
 previewState.waterfallPreviewOpen();
 undoBtn=previewState.ui.current.desc.widgets.find(w=>w.name==='waterfallUndoAction');
 assert.equal(undoBtn.isDisabled,false,'Undo enabled once waterfall is built and churn finished');
 assert.equal(undoBtn.onClick,previewState.waterfallWizardUndo,'Undo button calls waterfallWizardUndo');
 
-console.log('PASS: v0.9142 Undo button gating, quiet Done, concise spillover prompt, gray native controls and wizard lifecycle');
+console.log('PASS: v0.9143 Per-waterfall settings + Undo button gating, quiet Done, concise spillover prompt, gray native controls and wizard lifecycle');
