@@ -44,6 +44,7 @@ function buildSandbox(smallSceneryObjects, W = 50, H = 40) {
     }
     const placedScenery = [];
     const logs = [];
+    const uiErrors = [];
     let timers = [];
     let nextTimerId = 1;
 
@@ -58,7 +59,7 @@ function buildSandbox(smallSceneryObjects, W = 50, H = 40) {
         getWindow() { return null; },
         openWindow() { return { close() {}, bringToFront() {}, findWidget() { return null; } }; },
         registerMenuItem() {},
-        showError(t, m) { logs.push('SHOW_ERROR: ' + m); }
+        showError(t, m) { uiErrors.push({ title: t, message: m }); logs.push('SHOW_ERROR: ' + m); }
     };
     const context = {
         sharedStorage: { get() {}, set() {} },
@@ -110,7 +111,7 @@ function buildSandbox(smallSceneryObjects, W = 50, H = 40) {
             for (const t of timers.splice(0, timers.length)) t.fn();
         }
     }
-    return { ctx, tiles, placedScenery, logs, flush };
+    return { ctx, tiles, placedScenery, logs, uiErrors, flush };
 }
 
 // 1. Palm tree object detection: filters out Cabana Porch/Top & Baths, prefers Fidwell/custom over stock
@@ -253,9 +254,11 @@ function maxCollinearCount(group) {
 {
     const palms = [
         { index: 6, identifier: 'fidwell.v2.scenery_small.th1', name: 'Canary Palm Tree', flags: FLAG_TREE | FLAG_FULL },
-        { index: 7, identifier: 'fidwell.v2.scenery_small.th2', name: 'Palm Tree', flags: FLAG_TREE | FLAG_FULL }
+        { index: 7, identifier: 'fidwell.v1.scenery_small.th2', name: 'Palm Tree', flags: FLAG_TREE | FLAG_FULL }
     ];
     const h = buildSandbox(palms, 50, 40);
+    h.ctx.toggleTropicalTreeSelectionV09140('fidwell.v2.scenery_small.th1');
+    h.ctx.toggleTropicalTreeSelectionV09140('fidwell.v1.scenery_small.th2');
     // Mark one Edge tile unowned and one occupied to prove safety
     h.tiles[13][20].elements[0].hasOwnership = false;
     h.tiles[13][22].elements.push({ type: 'small_scenery', object: 99 });
@@ -289,6 +292,7 @@ function maxCollinearCount(group) {
 
     // Now test Edge=0 -> 0 palms placed
     const hZero = buildSandbox(palms, 50, 40);
+    hZero.ctx.toggleTropicalTreeSelectionV09140('fidwell.v2.scenery_small.th1');
     hZero.ctx.landscapingDensity = 'high';
     hZero.ctx.loadRiverTestSelection({
         format: 1, mapWidth: 50, mapHeight: 40,
@@ -312,6 +316,8 @@ function maxCollinearCount(group) {
         { index: 7, identifier: 'fidwell.v2.scenery_small.th2', name: 'Palm Tree', flags: FLAG_TREE | FLAG_FULL }
     ];
     const h = buildSandbox(palms, 60, 40);
+    h.ctx.toggleTropicalTreeSelectionV09140('fidwell.v2.scenery_small.th1');
+    h.ctx.toggleTropicalTreeSelectionV09140('fidwell.v2.scenery_small.th2');
     // Two-level terrain with a clean step at x = 30 (upper Z=20 on left, lower Z=12 on right)
     for (let y = 0; y < 40; y++) {
         for (let x = 0; x < 60; x++) {
@@ -362,4 +368,65 @@ function maxCollinearCount(group) {
         'Diagnostic log must record post-waterfall Tropical Beach palm placement');
 }
 
-console.log('PASS: Tropical Beach palm detection, non-linear 1/3/5 clustering, density, post-waterfall ordering, and Edge safety verified');
+// 6. Requirement 2.B: when 0 trees are selected (or saved IDs are unloaded), sandy shore still builds with 0 trees + user message
+{
+    const palms = [
+        { index: 6, identifier: 'fidwell.v2.scenery_small.th1', name: 'Canary Palm Tree', flags: FLAG_TREE | FLAG_FULL }
+    ];
+    const h = buildSandbox(palms, 50, 40);
+    const pts = [];
+    for (let x = 10; x <= 32; x++) pts.push([x, 20]);
+    h.ctx.landscapingDensity = 'high';
+    h.ctx.loadRiverTestSelection({
+        format: 1, mapWidth: 50, mapHeight: 40,
+        points: pts, strokeStarts: [0],
+        riverWidth: 2, riverDepth: 2, waterLevel: 1, landscapingWidth: 3,
+        generateWater: true, selectedBankType: 'gentle_slope',
+        landscapingOptions: { lushVegetation: false, rockyShore: false, pathwaysWalls: false, sandyShore: true, cliffs: false },
+        waterfallSettings: []
+    }, 'Tropical Beach No Trees Selected');
+    h.ctx.riverBuildWithFeedback();
+    h.flush();
+
+    assert.equal(h.placedScenery.length, 0, 'Must place 0 trees when no beach trees are selected');
+    assert.equal(h.tiles[15][20].elements[0].surfaceStyle, 6, 'Sandy shore terrain must still be painted');
+    assert.equal(h.uiErrors.length, 1, 'Must show in-game message when 0 beach trees are selected');
+    assert.equal(h.uiErrors[0].title, 'No Beach Trees Selected');
+    assert(h.ctx.statusText.includes('No beach trees selected'));
+}
+
+// 7. Requirement 1.B: all loaded trees selectable + per-tree custom colours respected on placement
+{
+    const trees = [
+        { index: 12, identifier: 'rct2.scenery_small.tco', name: 'Oak Tree', flags: FLAG_TREE | FLAG_FULL }
+    ];
+    const h = buildSandbox(trees, 50, 40);
+    h.ctx.toggleTropicalTreeSelectionV09140('rct2.scenery_small.tco');
+    h.ctx.setTropicalTreeSlotColourV09140(0, 1, 21);
+    h.ctx.setTropicalTreeSlotColourV09140(0, 2, 29);
+    h.ctx.setTropicalTreeSlotColourV09140(0, 3, 7);
+
+    const pts = [];
+    for (let x = 10; x <= 36; x++) pts.push([x, 20]);
+    h.ctx.landscapingDensity = 'high';
+    h.ctx.loadRiverTestSelection({
+        format: 1, mapWidth: 50, mapHeight: 40,
+        points: pts, strokeStarts: [0],
+        riverWidth: 2, riverDepth: 2, waterLevel: 1, landscapingWidth: 3,
+        generateWater: true, selectedBankType: 'gentle_slope',
+        landscapingOptions: { lushVegetation: false, rockyShore: false, pathwaysWalls: false, sandyShore: true, cliffs: false },
+        waterfallSettings: []
+    }, 'Tropical Beach Custom Non-Palm Tree');
+    h.ctx.riverBuildWithFeedback();
+    h.flush();
+
+    assert(h.placedScenery.length > 0, 'Selected non-palm tree must be placed along Tropical Beach');
+    for (const sc of h.placedScenery) {
+        assert.equal(sc.object, 12);
+        assert.equal(sc.primaryColour, 21);
+        assert.equal(sc.secondaryColour, 29);
+        assert.equal(sc.tertiaryColour, 7);
+    }
+}
+
+console.log('PASS: Tropical Beach tree selection (1-5 trees + colours), 0-tree warning, non-linear 1/3/5 clustering, density, post-waterfall ordering, and Edge safety verified');
