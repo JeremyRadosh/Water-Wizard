@@ -125,9 +125,6 @@ ctx.waterfallWizardBatchContinue();
 assert.equal(ctx.waterfallWizardBatchActive,false,'batch finishes');
 assert.equal(ctx.waterfallWizardIndex,1,'batch stays open on final built waterfall');
 assert.equal(selections[0].state,'built','all pending waterfalls built');
-ctx.waterfallWizardUndoPlaceholder();
-assert(dialog&&dialog[1].includes('not implemented'),'Undo shows no-op message');
-assert.equal(dialog[0],'Undo Waterfall');
 ctx.waterfallWizardIndex=0;
 selections[0].state='pending';
 ctx.waterfallWizardFinish();
@@ -155,7 +152,7 @@ const previewState={
   rwbWaterfallPreviouslyBuiltV09040(){return null;},
   waterfallPreviewRefresh(){},riverWorkflowChildPositionV09020(){return {x:22,y:35};},
   riverWorkflowRememberV09006(){},log(){},waterfallWizardSetSteps(){},
-  waterfallWizardUndoPlaceholder(){},waterfallWizardBuild(){},waterfallWizardBuildAll(){},
+  waterfallWizardUndo(){},waterfallWizardBuild(){},waterfallWizardBuildAll(){},
   waterfallWizardNavigate(){},waterfallWizardFinish(){},
   ui:{current:null,tileSelection:{range:null,tiles:[]},
     getWindow(){return this.current;},
@@ -184,4 +181,23 @@ previewState.waterfallWizardDone=true;
 reopened.close();
 assert.equal(previewState.ui.current,null,'Done permits the wizard to close');
 
-console.log('PASS: v0.9088 quiet Done, concise spillover prompt, gray native controls and wizard lifecycle');
+// Verify Undo button enable/disable states in Waterfall Construction popup
+previewState.waterfallWizardDone=false;
+previewState.waterfallWizardSelections=[{steps:1,poolExtra:0,state:'pending'}];
+previewState.waterfallPreviewOpen();
+let undoBtn=previewState.ui.current.desc.widgets.find(w=>w.name==='waterfallUndoAction');
+assert.equal(undoBtn.isDisabled,true,'Undo disabled while waterfall is pending');
+
+previewState.waterfallWizardSelections=[{steps:1,poolExtra:0,state:'built',churnPending:true}];
+previewState.riverWaterfallCandidates[0].undoRecordV09142={surfaces:{},surfaceList:[],walls:[],churnTracks:[],churnRideId:null};
+previewState.waterfallPreviewOpen();
+undoBtn=previewState.ui.current.desc.widgets.find(w=>w.name==='waterfallUndoAction');
+assert.equal(undoBtn.isDisabled,true,'Undo disabled while churn decoration is still running');
+
+previewState.waterfallWizardSelections=[{steps:1,poolExtra:0,state:'built',churnPending:false}];
+previewState.waterfallPreviewOpen();
+undoBtn=previewState.ui.current.desc.widgets.find(w=>w.name==='waterfallUndoAction');
+assert.equal(undoBtn.isDisabled,false,'Undo enabled once waterfall is built and churn finished');
+assert.equal(undoBtn.onClick,previewState.waterfallWizardUndo,'Undo button calls waterfallWizardUndo');
+
+console.log('PASS: v0.9142 Undo button gating, quiet Done, concise spillover prompt, gray native controls and wizard lifecycle');
