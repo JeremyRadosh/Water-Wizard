@@ -499,17 +499,23 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(wallBtn.isVisible, true);
     assert.equal(wallBtn.isDisabled, false);
     assert.equal(wallBtn.width, 47);
-    assert.equal(wallBtn.height, 36);
-    assert.equal(wallBtn.image, 40003, 'Default Wall swatch must be Brick baseImageId (40003)');
+    assert.equal(wallBtn.height, 68);
+    assert.equal(typeof wallBtn.image, 'number');
+    assert(h.drawnImages.get(wallBtn.image).size.width === 43 && h.drawnImages.get(wallBtn.image).size.height === 64);
+    assert(h.drawnImages.get(wallBtn.image).ops.some(o => o.op === 'image' && o.srcId === 40003),
+        'Default Wall swatch must draw centered Brick sprite (40003)');
     assert.equal(pathBtn.isVisible, true);
     assert.equal(pathBtn.isDisabled, false);
     assert.equal(pathBtn.width, 47);
-    assert.equal(pathBtn.height, 36);
-    assert.equal(pathBtn.image, 50002, 'Default Path swatch must prefer paved Crazy Paving (50002)');
+    assert.equal(pathBtn.height, 68);
+    assert.equal(typeof pathBtn.image, 'number');
+    assert(h.drawnImages.get(pathBtn.image).size.width === 43 && h.drawnImages.get(pathBtn.image).size.height === 64);
+    assert(h.drawnImages.get(pathBtn.image).ops.some(o => o.op === 'image' && o.srcId === 50002),
+        'Default Path swatch must draw centered Crazy Paving sprite (50002)');
     assert.equal(fenceBtn.isVisible, true);
     assert.equal(fenceBtn.isDisabled, false);
     assert.equal(fenceBtn.width, 47);
-    assert.equal(fenceBtn.height, 36);
+    assert.equal(fenceBtn.height, 68);
     assert.equal(typeof fenceBtn.image, 'number', 'Default Fence swatch ("None") must render as an image button via imageManager');
     const noneDraw = h.drawnImages.get(fenceBtn.image);
     assert(noneDraw && noneDraw.ops.some(o => o.op === 'text' && o.text === '{BLACK}None'),
@@ -523,7 +529,12 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert(wallPicker && wallPicker.title === 'Canal Wall Style');
     const wallItems = wallPicker.widgets.filter(w => w.type === 'button');
     assert.equal(wallItems.length, 4, 'Wall popup must exclude Void');
-    assert.deepEqual(Array.from(wallItems, b => b.image), [40001, 40002, 40003, 40004]);
+    assert.equal(wallItems[0].width, 66);
+    assert.equal(wallItems[0].height, 78);
+    assert.deepEqual(
+        Array.from(wallItems, b => h.drawnImages.get(b.image).ops.find(o => o.op === 'image').srcId),
+        [40001, 40002, 40003, 40004]
+    );
     assert.deepEqual(Array.from(wallItems, b => b.tooltip), ['Rock', 'Wood (Red)', 'Brick', 'Stone (Grey)']);
     assert.equal(wallItems[2].isPressed, true);
     assertNoNonGroupOverlap(wallPicker.widgets, 'Canal Wall Style popup');
@@ -531,8 +542,8 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     // Selecting Stone (Grey) MUST keep button in image mode (not cleared by .text assignment!)
     wallItems[3].onClick();
     assert.equal(h.ui.getWindow('rwb-visual-object-picker'), null);
-    assert.equal(win.findWidget('canalWallStyleButton').image, 40004,
-        'Wall swatch image must remain intact after changing selection (never cleared by .text)');
+    assert(h.drawnImages.get(win.findWidget('canalWallStyleButton').image).ops.some(o => o.op === 'image' && o.srcId === 40004),
+        'Wall swatch image must update to Stone (Grey) 40004 and remain intact');
     assert.equal(win.findWidget('canalWallStyleButton').tooltip, 'Canal wall: Stone (Grey) (click to change)');
     assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].canalWallEdgeId,
         'rct1ll.terrain_edge.stone_grey');
@@ -543,7 +554,12 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert(pathPicker && pathPicker.title === 'Path Style');
     const pathItems = pathPicker.widgets.filter(w => w.type === 'button');
     assert.equal(pathItems.length, 3, 'Path popup must exclude queue-line and invisible footpath surfaces');
-    assert.deepEqual(Array.from(pathItems, b => b.image), [50001, 50002, 50003]);
+    assert.equal(pathItems[0].width, 66);
+    assert.equal(pathItems[0].height, 78);
+    assert.deepEqual(
+        Array.from(pathItems, b => h.drawnImages.get(b.image).ops.find(o => o.op === 'image').srcId),
+        [50001, 50002, 50003]
+    );
     assert.deepEqual(Array.from(pathItems, b => b.tooltip), ['Tarmac', 'Crazy Paving', 'Dirt']);
     assert.equal(pathItems[1].isPressed, true, 'Default Crazy Paving must be pressed');
     assertNoNonGroupOverlap(pathPicker.widgets, 'Path Style popup');
@@ -551,8 +567,8 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     // Selecting Dirt (index 2) updates Path swatch live without clearing image and persists
     pathItems[2].onClick();
     assert.equal(h.ui.getWindow('rwb-visual-object-picker'), null);
-    assert.equal(win.findWidget('riverwalkPathStyleButton').image, 50003,
-        'Path swatch image must remain intact after changing selection');
+    assert(h.drawnImages.get(win.findWidget('riverwalkPathStyleButton').image).ops.some(o => o.op === 'image' && o.srcId === 50003),
+        'Path swatch image must update to Dirt 50003 and remain intact');
     assert.equal(win.findWidget('riverwalkPathStyleButton').tooltip, 'Path style: Dirt (click to change)');
     assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].riverwalkPathSurfaceId,
         'rct2.footpath_surface.dirt');
@@ -579,8 +595,8 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(typeof woodImgId, 'number');
     assert.notEqual(woodImgId, noneImgId);
     const woodDraw = h.drawnImages.get(woodImgId);
-    assert(woodDraw && woodDraw.ops.some(o => o.op === 'image' && o.srcId === 60011 && o.x === 21 && o.y === 24 && o.colour === 24 && o.secondaryColour === undefined),
-        '1-color Fence preview must center sprite 60011 and remap Primary colour only');
+    assert(woodDraw && woodDraw.ops.some(o => o.op === 'image' && o.srcId === 60011 && o.x === 21 && o.y === 40 && o.colour === 24 && o.secondaryColour === undefined),
+        '1-color Fence preview must center sprite 60011 inside 43x64 and remap Primary colour only');
     assert.equal(win.findWidget('riverwalkFencePrimaryColourPicker').isVisible, true, '1-color fence must show Primary picker');
     assert.equal(win.findWidget('riverwalkFenceSecondaryColourPicker').isVisible, false, '1-color fence must hide Secondary picker');
     assert.equal(win.findWidget('riverwalkFenceTertiaryColourPicker').isVisible, false, '1-color fence must hide Tertiary picker');
@@ -656,8 +672,10 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     const hReload = createHarness({ sharedStore });
     hReload.menuItems['Water Wizard']();
     const winReload = hReload.ui.getWindow('river-waterfall-builder');
-    assert.equal(winReload.findWidget('canalWallStyleButton').image, 40004, 'Persisted Stone (Grey) wall sprite must reload');
-    assert.equal(winReload.findWidget('riverwalkPathStyleButton').image, 50003, 'Persisted Dirt path sprite must reload');
+    assert(hReload.drawnImages.get(winReload.findWidget('canalWallStyleButton').image).ops.some(o => o.op === 'image' && o.srcId === 40004),
+        'Persisted Stone (Grey) wall sprite must reload');
+    assert(hReload.drawnImages.get(winReload.findWidget('riverwalkPathStyleButton').image).ops.some(o => o.op === 'image' && o.srcId === 50003),
+        'Persisted Dirt path sprite must reload');
     assert.equal(winReload.findWidget('riverwalkFenceStyleButton').tooltip, 'Fence style: Wooden Post Fence (click to change)');
     assert.equal(winReload.findWidget('riverwalkFencePrimaryColourPicker').colour, 14, 'Persisted fence primary colour must reload');
     assert.equal(hReload.ctx.riverwalkFenceSecondaryColour, 19, 'Persisted fence secondary colour must reload');
@@ -697,7 +715,7 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(hReload.allocatedImages.size, 0, 'map.change must free all cached fence preview allocations');
 }
 
-// 5. Large park with 35+ wall objects paginates Fence Style picker cleanly (6x5 = 30 per page)
+// 5. Large park with 35+ wall objects paginates Fence Style picker cleanly (6x4 = 24 per page)
 {
     const manyWalls = [];
     for (let i = 0; i < 35; i++) {
@@ -719,16 +737,16 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(p1.findWidget('visualPickerPageLabel').text, 'Page 1 / 2');
     assert.equal(p1.findWidget('visualPickerPrevPage').isDisabled, true);
     assert.equal(p1.findWidget('visualPickerNextPage').isDisabled, false);
-    assert.equal(p1.widgets.filter(w => w.name && w.name.startsWith('visualPickerItem_')).length, 30);
+    assert.equal(p1.widgets.filter(w => w.name && w.name.startsWith('visualPickerItem_')).length, 24);
     assertNoNonGroupOverlap(p1.widgets, 'Fence Style paginated page 1');
 
-    // Navigate to Page 2 -> remaining 6 swatches (36 total including None)
+    // Navigate to Page 2 -> remaining 12 swatches (36 total including None)
     p1.findWidget('visualPickerNextPage').onClick();
     const p2 = h.ui.getWindow('rwb-visual-object-picker');
     assert.equal(p2.findWidget('visualPickerPageLabel').text, 'Page 2 / 2');
     assert.equal(p2.findWidget('visualPickerPrevPage').isDisabled, false);
     assert.equal(p2.findWidget('visualPickerNextPage').isDisabled, true);
-    assert.equal(p2.widgets.filter(w => w.name && w.name.startsWith('visualPickerItem_')).length, 6);
+    assert.equal(p2.widgets.filter(w => w.name && w.name.startsWith('visualPickerItem_')).length, 12);
     assertNoNonGroupOverlap(p2.widgets, 'Fence Style paginated page 2');
 
     // Pick item 33 on Page 2 -> reopening picker opens directly on Page 2 with item 33 pressed
@@ -756,17 +774,23 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
         assert.equal(win.findWidget(wName).isVisible, false, wName + ' must hide when Style != Riverwalk');
     }
 
-    // Switch to Riverwalk -> expands cleanly to 506px with zero widget overlap and all widgets inside bounds
+    // Switch to Riverwalk -> expands cleanly to 570px with zero widget overlap and all widgets inside bounds
     win.findWidget('landscapingTypeDropdown').onChange(3);
-    assert.equal(win.height, 506, 'Riverwalk mode must expand River tab height cleanly to 506px');
+    assert.equal(win.height, 570, 'Riverwalk mode must expand River tab height cleanly to 570px for 47x68 swatches');
     for (const w of win.widgets) {
         assert(w.x >= 0 && w.x + w.width <= win.width, 'Expanded widget fits horizontally: ' + (w.name || w.text));
         assert(w.y >= 43 && w.y + w.height <= win.height, 'Expanded widget fits vertically: ' + (w.name || w.text));
     }
     assertNoNonGroupOverlap(win.widgets, 'River tab (Riverwalk with furniture pickers)');
 
-    // Defaults to None -> Freq spinners visible but disabled until an object is chosen
+    // Defaults to None -> 47x68 preview buttons & disabled Freq spinners until an object is chosen
     assert.equal(win.findWidget('riverwalkBinStyleButton').isVisible, true);
+    assert.equal(win.findWidget('riverwalkBinStyleButton').width, 47);
+    assert.equal(win.findWidget('riverwalkBinStyleButton').height, 68);
+    assert.equal(win.findWidget('riverwalkLightStyleButton').width, 47);
+    assert.equal(win.findWidget('riverwalkLightStyleButton').height, 68);
+    assert.equal(win.findWidget('riverwalkBenchStyleButton').width, 47);
+    assert.equal(win.findWidget('riverwalkBenchStyleButton').height, 68);
     assert.equal(win.findWidget('riverwalkBinStyleButton').tooltip, 'Bin style: None (click to choose)');
     assert.equal(win.findWidget('riverwalkBinFreqSpinner').isVisible, true);
     assert.equal(win.findWidget('riverwalkBinFreqSpinner').isDisabled, true);
@@ -826,21 +850,21 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(win.findWidget('riverwalkBinStyleButton').isDisabled, false);
     assert.equal(win.findWidget('riverwalkBinFreqSpinner').isDisabled, false);
 
-    // Switch to Info tab (height -> 293) and back to River tab (height -> 506), then switch Style to Forest (height -> 442)
+    // Switch to Info tab (height -> 293) and back to River tab (height -> 570), then switch Style to Forest (height -> 442)
     win.tabIndex = 1;
     assert.equal(win.height, 293, 'Info tab must stay 293px even when Riverwalk was active');
     win.tabIndex = 0;
-    assert.equal(win.height, 506, 'Returning to River tab must restore Riverwalk 506px height');
+    assert.equal(win.height, 570, 'Returning to River tab must restore Riverwalk 570px height');
     win.findWidget('landscapingTypeDropdown').onChange(1); // Forest
     assert.equal(win.height, 442, 'Switching away from Riverwalk must collapse River tab back to 442px');
     win.findWidget('landscapingTypeDropdown').onChange(3); // Back to Riverwalk before reload check
-    assert.equal(win.height, 506);
+    assert.equal(win.height, 570);
 
     // Reload persistence check for Bin, Light, Bench & Frequencies
     const h2 = createHarness({ sharedStore });
     h2.menuItems['Water Wizard']();
     const win2 = h2.ui.getWindow('river-waterfall-builder');
-    assert.equal(win2.height, 506, 'Reloading in Riverwalk mode must open directly at 506px');
+    assert.equal(win2.height, 570, 'Reloading in Riverwalk mode must open directly at 570px');
     assert.equal(win2.findWidget('riverwalkBinStyleButton').tooltip, 'Bin style: Litter Bin (click to change)');
     assert.equal(win2.findWidget('riverwalkLightStyleButton').tooltip, 'Light style: Daisy Lamp (click to change)');
     assert.equal(win2.findWidget('riverwalkBenchStyleButton').tooltip, 'Bench style: Bench (click to change)');
@@ -859,7 +883,7 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     h.menuItems['Water Wizard']();
     const win = h.ui.getWindow('river-waterfall-builder');
 
-    // Switch Style to Tropical Beach (index 4) -> expands cleanly to 474px for 45x68 tree slots
+    // Switch Style to Tropical Beach (index 4) -> expands cleanly to 474px for 47x68 tree slots
     win.findWidget('landscapingTypeDropdown').onChange(4);
     assert.equal(win.height, 474, 'Tropical Beach must expand River tab height to 474px for full-height tree previews');
     for (const w of win.widgets) {
@@ -873,10 +897,10 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
         const sb = win.findWidget('tropicalTreeSlotButton_' + s);
         assert.equal(sb.isVisible, true);
         assert.equal(sb.isDisabled, false);
-        assert.equal(sb.width, 45);
+        assert.equal(sb.width, 47);
         assert.equal(sb.height, 68);
         const draw = h.drawnImages.get(sb.image);
-        assert(draw && draw.size.width === 41 && draw.size.height === 64);
+        assert(draw && draw.size.width === 43 && draw.size.height === 64);
         assert(draw.ops.some(o => o.op === 'text' && o.text === '{BLACK}None'),
             'Empty tree slot must draw crisp black "{BLACK}None" text');
     }

@@ -13,9 +13,17 @@ var WINDOW_CLASS = "river-waterfall-builder";
 var TOOL_ID = "river-waterfall-builder-draw";
 var MAIN_WINDOW_WIDTH = 340;
 var MAIN_WINDOW_RIVER_HEIGHT = 442;
-var MAIN_WINDOW_RIVERWALK_EXTRA_HEIGHT = 64;
+var MAIN_WINDOW_RIVERWALK_EXTRA_HEIGHT = 128;
 var MAIN_WINDOW_TROPICAL_EXTRA_HEIGHT = 32;
 var MAIN_WINDOW_INFO_HEIGHT = 293;
+var SWATCH_BTN_WIDTH = 47;
+var SWATCH_BTN_HEIGHT = 68;
+var SWATCH_CANVAS_W = 43;
+var SWATCH_CANVAS_H = 64;
+var PICKER_CELL_WIDTH = 66;
+var PICKER_CELL_HEIGHT = 78;
+var PICKER_CANVAS_W = 62;
+var PICKER_CANVAS_H = 74;
 function getRiverStyleExtraHeightV09140() {
     if (selectedBankType === "riverwalk" || !!(landscapingOptions && landscapingOptions.pathwaysWalls)) {
         return MAIN_WINDOW_RIVERWALK_EXTRA_HEIGHT;
@@ -11660,10 +11668,11 @@ function refreshWindow() {
     if(wallBtn){
         wallBtn.isVisible=isPathwaysWalls;
         wallBtn.isDisabled=wallState.disabled||generationInProgress;
+        var wallPreviewId=activeWall?riverGetStaticSwatchPreviewImageIdV09140(activeWall,"wall-btn",SWATCH_CANVAS_W,SWATCH_CANVAS_H):null;
         // In OpenRCT2, ButtonWidget text and image share a union: NEVER set .text
         // after .image, or OpenRCT2 switches the button back to text mode and wipes the icon.
-        if(activeWall&&typeof activeWall.baseImageId==="number"){
-            wallBtn.image=activeWall.baseImageId;
+        if(typeof wallPreviewId==="number"){
+            wallBtn.image=wallPreviewId;
         }else{
             wallBtn.text=activeWall?activeWall.name.slice(0,6):"Wall";
         }
@@ -11683,8 +11692,9 @@ function refreshWindow() {
     if(pathBtn){
         pathBtn.isVisible=isPathwaysWalls;
         pathBtn.isDisabled=pathDisabled;
-        if(activePath&&typeof activePath.baseImageId==="number"){
-            pathBtn.image=activePath.baseImageId;
+        var pathPreviewId=activePath?riverGetStaticSwatchPreviewImageIdV09140(activePath,"path-btn",SWATCH_CANVAS_W,SWATCH_CANVAS_H):null;
+        if(typeof pathPreviewId==="number"){
+            pathBtn.image=pathPreviewId;
         }else{
             pathBtn.text=activePath?activePath.name.slice(0,6):"Path";
         }
@@ -11695,7 +11705,7 @@ function refreshWindow() {
     var fenceState=riverGetFencePickerStateV09128();
     var activeFence=fenceState.active;
     var fenceDisabled=landscapingWidth<=0||generationInProgress;
-    var fencePreviewId=activeFence?riverGetFencePreviewImageIdV09128(activeFence):null;
+    var fencePreviewId=activeFence?riverGetFencePreviewImageIdV09128(activeFence,SWATCH_CANVAS_W,SWATCH_CANVAS_H):null;
     var fenceLabel=win.findWidget("riverwalkFenceStyleLabel");
     if(fenceLabel){
         fenceLabel.isVisible=isPathwaysWalls;
@@ -12266,9 +12276,13 @@ function openCanalWallStylePickerV09126() {
         title: "Canal Wall Style",
         items: state.edges,
         selectedIndex: state.selectedIndex,
-        maxCols: 5,
-        cellWidth: 47,
-        cellHeight: 36,
+        maxCols: 6,
+        maxRows: 4,
+        cellWidth: PICKER_CELL_WIDTH,
+        cellHeight: PICKER_CELL_HEIGHT,
+        resolvePreviewImage: function (item) {
+            return riverGetStaticSwatchPreviewImageIdV09140(item, "wall-pick", PICKER_CANVAS_W, PICKER_CANVAS_H);
+        },
         onSelect: function (item, idx) {
             setCanalWallEdgeByIndex(idx);
         }
@@ -12287,9 +12301,13 @@ function openPathStylePickerV09126() {
         title: "Path Style",
         items: state.surfaces,
         selectedIndex: state.selectedIndex,
-        maxCols: 5,
-        cellWidth: 47,
-        cellHeight: 36,
+        maxCols: 6,
+        maxRows: 4,
+        cellWidth: PICKER_CELL_WIDTH,
+        cellHeight: PICKER_CELL_HEIGHT,
+        resolvePreviewImage: function (item) {
+            return riverGetStaticSwatchPreviewImageIdV09140(item, "path-pick", PICKER_CANVAS_W, PICKER_CANVAS_H);
+        },
         onSelect: function (item, idx) {
             setRiverwalkPathSurfaceByIndex(idx);
         }
@@ -12309,11 +12327,11 @@ function openFenceStylePickerV09128() {
         items: state.fences,
         selectedIndex: state.selectedIndex,
         maxCols: 6,
-        maxRows: 5,
-        cellWidth: 47,
-        cellHeight: 36,
+        maxRows: 4,
+        cellWidth: PICKER_CELL_WIDTH,
+        cellHeight: PICKER_CELL_HEIGHT,
         resolvePreviewImage: function (item) {
-            return riverGetFencePreviewImageIdV09128(item);
+            return riverGetFencePreviewImageIdV09128(item, PICKER_CANVAS_W, PICKER_CANVAS_H);
         },
         onSelect: function (item, idx) {
             setRiverwalkFenceByIndex(idx);
@@ -12335,12 +12353,12 @@ function openFurnitureStylePickerV09139(kind) {
         title: meta.pickerTitle,
         items: state.itemsList,
         selectedIndex: state.selectedIndex,
-        maxCols: 5,
-        maxRows: 5,
-        cellWidth: 47,
-        cellHeight: 36,
+        maxCols: 6,
+        maxRows: 4,
+        cellWidth: PICKER_CELL_WIDTH,
+        cellHeight: PICKER_CELL_HEIGHT,
         resolvePreviewImage: function (item) {
-            return riverGetFurniturePreviewImageIdV09139(item);
+            return riverGetFurniturePreviewImageIdV09139(item, PICKER_CANVAS_W, PICKER_CANVAS_H);
         },
         onSelect: function (item, idx) {
             setRiverwalkFurnitureByIndex(kind, idx);
@@ -12376,8 +12394,8 @@ function openTropicalTreePickerV09140(requestedPage) {
     var pageItems = items.slice(startIdx, startIdx + pageSize);
     var cols = totalPages > 1 ? maxCols : Math.min(maxCols, Math.max(1, pageItems.length));
     var rows = totalPages > 1 ? Math.min(maxRows, Math.ceil(pageItems.length / cols)) : Math.ceil(pageItems.length / cols);
-    var cellW = 66;
-    var cellH = 78;
+    var cellW = PICKER_CELL_WIDTH;
+    var cellH = PICKER_CELL_HEIGHT;
     var gap = 2;
     var pad = 8;
     var topY = 20;
@@ -12415,7 +12433,7 @@ function openTropicalTreePickerV09140(requestedPage) {
                     openTropicalTreePickerV09140(page);
                 }
             };
-            var imgId = riverGetTreePreviewImageIdV09140(item, sel ? sel.config : null, "picker", 62, 74);
+            var imgId = riverGetTreePreviewImageIdV09140(item, sel ? sel.config : null, "picker", PICKER_CANVAS_W, PICKER_CANVAS_H);
             if (typeof imgId === "number") btn.image = imgId;
             else btn.text = String(item.name || "").slice(0, 6);
             widgets.push(btn);
@@ -14938,12 +14956,75 @@ function riverClearFencePreviewCacheV09128() {
     if (typeof riverClearTreePreviewCacheV09140 === 'function') {
         riverClearTreePreviewCacheV09140();
     }
+    if (typeof riverClearStaticPreviewCacheV09140 === 'function') {
+        riverClearStaticPreviewCacheV09140();
+    }
 }
 
 function riverDrawNonePreviewV09140(g, W, H) {
     g.colour = 0;
     var sz = typeof g.measureText === 'function' ? g.measureText('None') : { width: 26, height: 10 };
     g.text('{BLACK}None', Math.max(0, Math.floor((W - sz.width) / 2)), Math.max(0, Math.floor((H - sz.height) / 2)));
+}
+
+function riverDrawCenteredSpritePreviewV09140(g, imageId, W, H) {
+    var info = typeof g.getImage === 'function' ? g.getImage(imageId) : null;
+    if (info && info.width > 0 && info.height > 0 && info.offset) {
+        var dx = Math.floor((W - info.width) / 2) - info.offset.x;
+        // Anchor extra-tall sprites near the top so canopies / tall tops stay visible.
+        var dy = info.height <= H
+            ? (Math.floor((H - info.height) / 2) - info.offset.y)
+            : (1 - info.offset.y);
+        g.image(imageId, dx, dy);
+    } else {
+        g.image(imageId, Math.floor(W / 2), H - 6);
+    }
+}
+
+var riverStaticPreviewCacheV09140 = {};
+
+function riverClearStaticPreviewCacheV09140() {
+    if (typeof ui !== 'undefined' && ui && ui.imageManager && typeof ui.imageManager.free === 'function') {
+        var keys = Object.keys(riverStaticPreviewCacheV09140);
+        for (var i = 0; i < keys.length; i++) {
+            var entry = riverStaticPreviewCacheV09140[keys[i]];
+            if (entry && entry.range) {
+                try { ui.imageManager.free(entry.range); } catch (err) { /* ignore free errors */ }
+            }
+        }
+    }
+    riverStaticPreviewCacheV09140 = {};
+}
+
+function riverGetStaticSwatchPreviewImageIdV09140(item, cachePrefix, widthPx, heightPx) {
+    if (!item || typeof item.baseImageId !== 'number') return null;
+    var hasMgr = typeof ui !== 'undefined' && ui && ui.imageManager &&
+        typeof ui.imageManager.allocate === 'function' &&
+        typeof ui.imageManager.draw === 'function';
+    if (!hasMgr) return item.baseImageId;
+    var W = widthPx || SWATCH_CANVAS_W;
+    var H = heightPx || SWATCH_CANVAS_H;
+    var key = (cachePrefix || 'static') + ':' + item.baseImageId + ':' + W + 'x' + H;
+    if (riverStaticPreviewCacheV09140[key]) {
+        return riverStaticPreviewCacheV09140[key].id;
+    }
+    var range;
+    try { range = ui.imageManager.allocate(1); } catch (err) { return item.baseImageId; }
+    if (!range || typeof range.start !== 'number') return item.baseImageId;
+    var imgId = range.start;
+    try {
+        ui.imageManager.draw(imgId, { width: W, height: H }, function (g) {
+            g.fill = 0;
+            g.clear();
+            g.colour = undefined;
+            riverDrawCenteredSpritePreviewV09140(g, item.baseImageId, W, H);
+        });
+    } catch (drawErr) {
+        try { ui.imageManager.free(range); } catch (ignore) { /* ignore */ }
+        return item.baseImageId;
+    }
+    riverStaticPreviewCacheV09140[key] = { id: imgId, range: range };
+    return imgId;
 }
 
 // Inspects a wall/fence sprite's 8bpp palette pixels via ui.imageManager.getPixelData
@@ -15011,7 +15092,7 @@ function riverDetectFenceColourSlotsV09132(item) {
 // Renders a centered 43x32 preview sprite via ui.imageManager so both "None" and
 // negative-offset isometric wall/fence sprites fit cleanly inside 47x36 image buttons
 // without ever toggling ButtonWidget between text and image union modes.
-function riverGetFencePreviewImageIdV09128(item) {
+function riverGetFencePreviewImageIdV09128(item, widthPx, heightPx) {
     if (!item) return null;
     var hasMgr = typeof ui !== 'undefined' && ui && ui.imageManager &&
         typeof ui.imageManager.allocate === 'function' &&
@@ -15019,7 +15100,9 @@ function riverGetFencePreviewImageIdV09128(item) {
     if (!hasMgr) {
         return (!item.isNone && typeof item.baseImageId === 'number') ? item.baseImageId : null;
     }
-    var key = item.isNone ? 'none' : ('wall:' + item.baseImageId);
+    var W = widthPx || SWATCH_CANVAS_W;
+    var H = heightPx || SWATCH_CANVAS_H;
+    var key = (item.isNone ? 'none' : ('wall:' + item.baseImageId)) + ':' + W + 'x' + H;
     var slots = item.isNone ? null : riverDetectFenceColourSlotsV09132(item);
     var colourSig = item.isNone
         ? 'none'
@@ -15039,7 +15122,6 @@ function riverGetFencePreviewImageIdV09128(item) {
         if (!range || typeof range.start !== 'number') return null;
         imgId = range.start;
     }
-    var W = 43, H = 32;
     try {
         ui.imageManager.draw(imgId, { width: W, height: H }, function (g) {
             g.fill = 0;
@@ -15051,17 +15133,7 @@ function riverGetFencePreviewImageIdV09128(item) {
                 g.colour = slots.primary ? riverwalkFencePrimaryColour : undefined;
                 g.secondaryColour = slots.secondary ? riverwalkFenceSecondaryColour : undefined;
                 g.tertiaryColour = slots.tertiary ? riverwalkFenceTertiaryColour : undefined;
-                var info = typeof g.getImage === 'function' ? g.getImage(item.baseImageId) : null;
-                if (info && info.width > 0 && info.height > 0 && info.offset) {
-                    var dx = Math.floor((W - info.width) / 2) - info.offset.x;
-                    // Anchor extra-tall trees near the top so palm fronds / canopies remain visible.
-                    var dy = info.height <= H
-                        ? (Math.floor((H - info.height) / 2) - info.offset.y)
-                        : (1 - info.offset.y);
-                    g.image(item.baseImageId, dx, dy);
-                } else {
-                    g.image(item.baseImageId, 22, 26);
-                }
+                riverDrawCenteredSpritePreviewV09140(g, item.baseImageId, W, H);
             }
         });
     } catch (drawErr) {
@@ -15306,7 +15378,7 @@ function riverClearFurniturePreviewCacheV09139() {
     riverFurniturePreviewCacheV09139 = {};
 }
 
-function riverGetFurniturePreviewImageIdV09139(item) {
+function riverGetFurniturePreviewImageIdV09139(item, widthPx, heightPx) {
     if (!item) return null;
     var hasMgr = typeof ui !== 'undefined' && ui && ui.imageManager &&
         typeof ui.imageManager.allocate === 'function' &&
@@ -15314,7 +15386,9 @@ function riverGetFurniturePreviewImageIdV09139(item) {
     if (!hasMgr) {
         return (!item.isNone && typeof item.baseImageId === 'number') ? item.baseImageId : null;
     }
-    var key = item.isNone ? 'none' : ('add:' + item.baseImageId);
+    var W = widthPx || SWATCH_CANVAS_W;
+    var H = heightPx || SWATCH_CANVAS_H;
+    var key = (item.isNone ? 'none' : ('add:' + item.baseImageId)) + ':' + W + 'x' + H;
     if (riverFurniturePreviewCacheV09139[key]) {
         return riverFurniturePreviewCacheV09139[key].id;
     }
@@ -15323,7 +15397,6 @@ function riverGetFurniturePreviewImageIdV09139(item) {
     try { range = ui.imageManager.allocate(1); } catch (err) { return null; }
     if (!range || typeof range.start !== 'number') return null;
     var imgId = range.start;
-    var W = 43, H = 32;
     try {
         ui.imageManager.draw(imgId, { width: W, height: H }, function (g) {
             g.fill = 0;
@@ -15332,17 +15405,7 @@ function riverGetFurniturePreviewImageIdV09139(item) {
                 riverDrawNonePreviewV09140(g, W, H);
             } else {
                 g.colour = undefined;
-                var info = typeof g.getImage === 'function' ? g.getImage(item.baseImageId) : null;
-                if (info && info.width > 0 && info.height > 0 && info.offset) {
-                    var dx = Math.floor((W - info.width) / 2) - info.offset.x;
-                    // Anchor extra-tall trees near the top so palm fronds / canopies remain visible.
-                    var dy = info.height <= H
-                        ? (Math.floor((H - info.height) / 2) - info.offset.y)
-                        : (1 - info.offset.y);
-                    g.image(item.baseImageId, dx, dy);
-                } else {
-                    g.image(item.baseImageId, 22, 26);
-                }
+                riverDrawCenteredSpritePreviewV09140(g, item.baseImageId, W, H);
             }
         });
     } catch (drawErr) {
@@ -15360,7 +15423,7 @@ function refreshRiverwalkFurnitureControlV09139(win, kind, isPathwaysWalls) {
     var active = state.active;
     var baseDisabled = landscapingWidth <= 0 || generationInProgress;
     var freqDisabled = baseDisabled || !active || active.isNone;
-    var previewId = active ? riverGetFurniturePreviewImageIdV09139(active) : null;
+    var previewId = active ? riverGetFurniturePreviewImageIdV09139(active, SWATCH_CANVAS_W, SWATCH_CANVAS_H) : null;
     var lbl = win.findWidget(meta.labelWidget);
     if (lbl) {
         lbl.isVisible = isPathwaysWalls;
@@ -15439,8 +15502,8 @@ function riverGetTreePreviewImageIdV09140(item, colours, cachePrefix, widthPx, h
     if (!hasMgr) {
         return (item && typeof item.baseImageId === 'number') ? item.baseImageId : null;
     }
-    var W = widthPx || 41;
-    var H = heightPx || 64;
+    var W = widthPx || SWATCH_CANVAS_W;
+    var H = heightPx || SWATCH_CANVAS_H;
     var prefix = cachePrefix || 'slot';
     var key = item ? (prefix + ':tree:' + item.baseImageId + ':' + W + 'x' + H) : ('none:' + W + 'x' + H);
     var slots = item ? riverDetectFenceColourSlotsV09132(item) : { primary: false, secondary: false, tertiary: false };
@@ -15473,17 +15536,7 @@ function riverGetTreePreviewImageIdV09140(item, colours, cachePrefix, widthPx, h
                 g.colour = slots.primary ? pCol : undefined;
                 g.secondaryColour = slots.secondary ? sCol : undefined;
                 g.tertiaryColour = slots.tertiary ? tCol : undefined;
-                var info = typeof g.getImage === 'function' ? g.getImage(item.baseImageId) : null;
-                if (info && info.width > 0 && info.height > 0 && info.offset) {
-                    var dx = Math.floor((W - info.width) / 2) - info.offset.x;
-                    // Anchor extra-tall trees near the top so palm fronds / canopies remain visible.
-                    var dy = info.height <= H
-                        ? (Math.floor((H - info.height) / 2) - info.offset.y)
-                        : (1 - info.offset.y);
-                    g.image(item.baseImageId, dx, dy);
-                } else {
-                    g.image(item.baseImageId, Math.floor(W / 2), H - 6);
-                }
+                riverDrawCenteredSpritePreviewV09140(g, item.baseImageId, W, H);
             }
         });
     } catch (drawErr) {
@@ -15516,7 +15569,7 @@ function refreshTropicalTreeControlsV09140(win, isTropicalBeach) {
         if (btn) {
             btn.isVisible = isTropicalBeach;
             btn.isDisabled = treeDisabled;
-            var previewId = riverGetTreePreviewImageIdV09140(item, cfg, 'slot' + s, 41, 64);
+            var previewId = riverGetTreePreviewImageIdV09140(item, cfg, 'slot' + s, SWATCH_CANVAS_W, SWATCH_CANVAS_H);
             if (typeof previewId === 'number') btn.image = previewId;
             else btn.text = item ? item.name.slice(0, 6) : 'None';
             btn.tooltip = item
@@ -17369,16 +17422,16 @@ function buildRiverwalkFurnitureRowWidgetsV09139(isPathwaysWalls) {
             var meta = RIVERWALK_FURNITURE_META_V09139[kind];
             var state = riverGetFurniturePickerStateV09139(kind);
             var active = state.active;
-            var previewId = active ? riverGetFurniturePreviewImageIdV09139(active) : null;
+            var previewId = active ? riverGetFurniturePreviewImageIdV09139(active, SWATCH_CANVAS_W, SWATCH_CANVAS_H) : null;
             var freqDisabled = baseDisabled || !active || active.isNone;
             widgets.push({
-                type: "label", name: meta.labelWidget, x: meta.colXLabel, y: 251,
+                type: "label", name: meta.labelWidget, x: meta.colXLabel, y: 298,
                 width: meta.colLabelW, height: 14, text: meta.label,
                 isVisible: isPathwaysWalls, isDisabled: baseDisabled
             });
             widgets.push(Object.assign({
-                type: "button", name: meta.buttonWidget, x: meta.colControlX, y: 239,
-                width: 47, height: 36, border: true,
+                type: "button", name: meta.buttonWidget, x: meta.colControlX, y: 271,
+                width: SWATCH_BTN_WIDTH, height: SWATCH_BTN_HEIGHT, border: true,
                 isVisible: isPathwaysWalls, isDisabled: baseDisabled,
                 tooltip: (active && !active.isNone)
                     ? (meta.displayName + ": " + active.name + (landscapingWidth <= 0 ? " (set Edge > 0 to enable)" : " (click to change)"))
@@ -17388,7 +17441,7 @@ function buildRiverwalkFurnitureRowWidgetsV09139(isPathwaysWalls) {
                 ? { image: previewId }
                 : { text: active ? active.name.slice(0, 6) : "None" }));
             var spinnerPair = nativeSpinnerWidgets(
-                meta.freqOption, "Freq:", meta.colXLabel, 280, meta.colLabelW, meta.colControlX, 56,
+                meta.freqOption, "Freq:", meta.colXLabel, 344, meta.colLabelW, meta.colControlX, 56,
                 getFurnitureFrequencyV09139(kind), meta.freqTooltip,
                 function (v) { setRiverwalkFurnitureFrequency(kind, v); },
                 freqDisabled
@@ -17416,13 +17469,13 @@ function buildTropicalTreeRowWidgetsV09140(isTropicalBeach) {
             var entry = resolved[slotIdx] || null;
             var item = entry ? entry.tree : null;
             var cfg = entry ? entry.config : null;
-            var previewId = riverGetTreePreviewImageIdV09140(item, cfg, "slot" + slotIdx, 41, 64);
+            var previewId = riverGetTreePreviewImageIdV09140(item, cfg, "slot" + slotIdx, SWATCH_CANVAS_W, SWATCH_CANVAS_H);
             var slots = (isTropicalBeach && item)
                 ? riverDetectFenceColourSlotsV09132(item)
                 : { primary: false, secondary: false, tertiary: false };
             widgets.push(Object.assign({
                 type: "button", name: "tropicalTreeSlotButton_" + slotIdx, x: baseX, y: 195,
-                width: 45, height: 68, border: true,
+                width: SWATCH_BTN_WIDTH, height: SWATCH_BTN_HEIGHT, border: true,
                 isVisible: isTropicalBeach, isDisabled: treeDisabled,
                 tooltip: item
                     ? ("Beach tree " + (slotIdx + 1) + ": " + item.name + (landscapingWidth <= 0 ? " (set Edge > 0 to enable)" : " (click to change)"))
@@ -17433,7 +17486,7 @@ function buildTropicalTreeRowWidgetsV09140(isTropicalBeach) {
                 : { text: item ? item.name.slice(0, 6) : "None" }));
             widgets.push({
                 type: "colourpicker", name: "tropicalTreeSlotPrimary_" + slotIdx,
-                x: baseX + 46, y: 195, width: 12, height: 12,
+                x: baseX + 48, y: 195, width: 12, height: 12,
                 colour: cfg ? cfg.primaryColour : TROPICAL_TREE_DEFAULT_PRIMARY,
                 isVisible: slots.primary, isDisabled: treeDisabled,
                 tooltip: "Tree " + (slotIdx + 1) + " primary color",
@@ -17441,7 +17494,7 @@ function buildTropicalTreeRowWidgetsV09140(isTropicalBeach) {
             });
             widgets.push({
                 type: "colourpicker", name: "tropicalTreeSlotSecondary_" + slotIdx,
-                x: baseX + 46, y: 207, width: 12, height: 12,
+                x: baseX + 48, y: 207, width: 12, height: 12,
                 colour: cfg ? cfg.secondaryColour : TROPICAL_TREE_DEFAULT_SECONDARY,
                 isVisible: slots.secondary, isDisabled: treeDisabled,
                 tooltip: "Tree " + (slotIdx + 1) + " secondary color",
@@ -17449,7 +17502,7 @@ function buildTropicalTreeRowWidgetsV09140(isTropicalBeach) {
             });
             widgets.push({
                 type: "colourpicker", name: "tropicalTreeSlotTertiary_" + slotIdx,
-                x: baseX + 46, y: 219, width: 12, height: 12,
+                x: baseX + 48, y: 219, width: 12, height: 12,
                 colour: cfg ? cfg.tertiaryColour : TROPICAL_TREE_DEFAULT_TERTIARY,
                 isVisible: slots.tertiary, isDisabled: treeDisabled,
                 tooltip: "Tree " + (slotIdx + 1) + " tertiary color",
@@ -17469,11 +17522,16 @@ function buildRiverTabWidgets() {
     var yOff = getRiverStyleExtraHeightV09140();
     var densityActive = landscapingActive && landscapingWidth > 0 && !isPathwaysWalls;
     var wallState = riverGetCanalWallDropdownStateV09126();
+    var wallPreviewId = wallState.active
+        ? riverGetStaticSwatchPreviewImageIdV09140(wallState.active, "wall-btn", SWATCH_CANVAS_W, SWATCH_CANVAS_H) : null;
     var pathState = riverGetPathSurfacePickerStateV09126();
+    var pathPreviewId = pathState.active
+        ? riverGetStaticSwatchPreviewImageIdV09140(pathState.active, "path-btn", SWATCH_CANVAS_W, SWATCH_CANVAS_H) : null;
     var pathDisabled = pathState.disabled || landscapingWidth <= 0 || generationInProgress;
     var fenceState = riverGetFencePickerStateV09128();
     var fenceDisabled = landscapingWidth <= 0 || generationInProgress;
-    var fencePreviewId = fenceState.active ? riverGetFencePreviewImageIdV09128(fenceState.active) : null;
+    var fencePreviewId = fenceState.active
+        ? riverGetFencePreviewImageIdV09128(fenceState.active, SWATCH_CANVAS_W, SWATCH_CANVAS_H) : null;
     var fenceSlots = (isPathwaysWalls && fenceState.active && !fenceState.active.isNone)
         ? riverDetectFenceColourSlotsV09132(fenceState.active)
         : { primary: false, secondary: false, tertiary: false };
@@ -17543,30 +17601,30 @@ function buildRiverTabWidgets() {
             } },
         { type:"label", name:"riverStyleHintLabel", x:16, y:207, width:308, height:14,
             text:formatRiverStyleHint(), isVisible:!isRiverwalkSelected&&!isTropicalBeach },
-        { type:"label", name:"canalWallStyleLabel", x:16, y:207, width:32, height:14,
+        { type:"label", name:"canalWallStyleLabel", x:16, y:222, width:32, height:14,
             text:"Wall:", isVisible:isPathwaysWalls, isDisabled:wallState.disabled||generationInProgress },
         Object.assign({
-            type:"button", name:"canalWallStyleButton", x:50, y:195, width:47, height:36,
+            type:"button", name:"canalWallStyleButton", x:50, y:195, width:SWATCH_BTN_WIDTH, height:SWATCH_BTN_HEIGHT,
             border:true, isVisible:isPathwaysWalls, isDisabled:wallState.disabled||generationInProgress,
             tooltip:wallState.active?("Canal wall: "+wallState.active.name+" (click to change)"):"Click to choose canal wall style",
             onClick:function(){openCanalWallStylePickerV09126();}
-        }, (wallState.active&&typeof wallState.active.baseImageId==="number")
-            ? { image:wallState.active.baseImageId }
+        }, (typeof wallPreviewId==="number")
+            ? { image:wallPreviewId }
             : { text:wallState.active?wallState.active.name.slice(0,6):"Wall" }),
-        { type:"label", name:"riverwalkPathStyleLabel", x:116, y:207, width:34, height:14,
+        { type:"label", name:"riverwalkPathStyleLabel", x:116, y:222, width:34, height:14,
             text:"Path:", isVisible:isPathwaysWalls, isDisabled:pathDisabled },
         Object.assign({
-            type:"button", name:"riverwalkPathStyleButton", x:152, y:195, width:47, height:36,
+            type:"button", name:"riverwalkPathStyleButton", x:152, y:195, width:SWATCH_BTN_WIDTH, height:SWATCH_BTN_HEIGHT,
             border:true, isVisible:isPathwaysWalls, isDisabled:pathDisabled,
             tooltip:pathState.active?("Path style: "+pathState.active.name+(landscapingWidth<=0?" (set Edge > 0 to enable)":" (click to change)")):"Click to choose path style",
             onClick:function(){openPathStylePickerV09126();}
-        }, (pathState.active&&typeof pathState.active.baseImageId==="number")
-            ? { image:pathState.active.baseImageId }
+        }, (typeof pathPreviewId==="number")
+            ? { image:pathPreviewId }
             : { text:pathState.active?pathState.active.name.slice(0,6):"Path" }),
-        { type:"label", name:"riverwalkFenceStyleLabel", x:216, y:207, width:42, height:14,
+        { type:"label", name:"riverwalkFenceStyleLabel", x:216, y:222, width:42, height:14,
             text:"Fence:", isVisible:isPathwaysWalls, isDisabled:fenceDisabled },
         Object.assign({
-            type:"button", name:"riverwalkFenceStyleButton", x:260, y:195, width:47, height:36,
+            type:"button", name:"riverwalkFenceStyleButton", x:260, y:195, width:SWATCH_BTN_WIDTH, height:SWATCH_BTN_HEIGHT,
             border:true, isVisible:isPathwaysWalls, isDisabled:fenceDisabled,
             tooltip:(fenceState.active&&!fenceState.active.isNone)
                 ? ("Fence style: "+fenceState.active.name+(landscapingWidth<=0?" (set Edge > 0 to enable)":" (click to change)"))
