@@ -692,7 +692,8 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(winReload.findWidget('riverwalkFenceStyleButton').tooltip, 'Fence style: None (click to choose canal fence)');
     assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].riverwalkFenceId, '');
 
-    // Switching unified Style away from Riverwalk closes any open picker, hides swatches + Auto-straighten, restores Density + hint
+    // Switching unified Style away from Riverwalk closes any open picker, hides swatches + Auto-straighten, restores Density,
+    // shows Forest tree slots at 474px, and switching to Rocky Shore collapses back to 442px with style hint
     winReload.findWidget('canalWallStyleButton').onClick();
     assert(hReload.ui.getWindow('rwb-visual-object-picker'));
     winReload.findWidget('landscapingTypeDropdown').onChange(1); // Forest
@@ -705,9 +706,17 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(winReload.findWidget('riverwalkStraightenDropdown').isVisible, false);
     assert.equal(winReload.findWidget('landscapingDensityLabel').isVisible, true);
     assert.equal(winReload.findWidget('landscapingDensityDropdown').isVisible, true);
-    assert.equal(winReload.findWidget('riverStyleHintLabel').isVisible, true);
-    assert(winReload.findWidget('riverStyleHintLabel').text.includes('dirt'));
+    assert.equal(winReload.height, 474, 'Forest style mode must expand River tab to 474px for tree slots');
+    assert.equal(winReload.findWidget('riverStyleHintLabel').isVisible, false);
+    assert.equal(winReload.findWidget('tropicalTreesCountLabel').isVisible, true);
+    assert.equal(winReload.findWidget('tropicalTreeSlotButton_0').isVisible, true);
     assertNoNonGroupOverlap(winReload.widgets, 'River tab (Forest style mode)');
+    winReload.findWidget('landscapingTypeDropdown').onChange(2); // Rocky Shore
+    assert.equal(winReload.height, 442, 'Switching to Rocky Shore must collapse River tab to 442px');
+    assert.equal(winReload.findWidget('tropicalTreesCountLabel').isVisible, false);
+    assert.equal(winReload.findWidget('riverStyleHintLabel').isVisible, true);
+    assert(winReload.findWidget('riverStyleHintLabel').text.includes('rocky shore'));
+    assertNoNonGroupOverlap(winReload.widgets, 'River tab (Rocky Shore style mode)');
 
     // Map change frees cached imageManager preview allocations
     assert(hReload.allocatedImages.size > 0);
@@ -850,13 +859,15 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(win.findWidget('riverwalkBinStyleButton').isDisabled, false);
     assert.equal(win.findWidget('riverwalkBinFreqSpinner').isDisabled, false);
 
-    // Switch to Info tab (height -> 293) and back to River tab (height -> 570), then switch Style to Forest (height -> 442)
+    // Switch to Info tab (height -> 293) and back to River tab (height -> 570), then switch Style to Forest (474) and Rocky Shore (442)
     win.tabIndex = 1;
     assert.equal(win.height, 293, 'Info tab must stay 293px even when Riverwalk was active');
     win.tabIndex = 0;
     assert.equal(win.height, 570, 'Returning to River tab must restore Riverwalk 570px height');
     win.findWidget('landscapingTypeDropdown').onChange(1); // Forest
-    assert.equal(win.height, 442, 'Switching away from Riverwalk must collapse River tab back to 442px');
+    assert.equal(win.height, 474, 'Switching from Riverwalk to Forest must resize River tab to 474px');
+    win.findWidget('landscapingTypeDropdown').onChange(2); // Rocky Shore
+    assert.equal(win.height, 442, 'Switching away from Riverwalk/tree styles must collapse River tab back to 442px');
     win.findWidget('landscapingTypeDropdown').onChange(3); // Back to Riverwalk before reload check
     assert.equal(win.height, 570);
 
@@ -977,13 +988,63 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(win2.findWidget('tropicalTreeSlotSecondary_1').colour, 29);
     assert.equal(win2.findWidget('tropicalTreeSlotButton_2').tooltip, 'Beach tree 3: Oak Tree (click to change)');
 
+    // Switching to Forest keeps 474px, shows Forest's independent tree selection, woodland-first picker, and persists independently
     win2.findWidget('landscapingTypeDropdown').onChange(1); // Forest
-    assert.equal(win2.height, 442, 'Switching from Tropical Beach back to Forest must restore 442px height');
+    assert.equal(win2.height, 474, 'Forest must keep 474px River tab height for 1-5 tree slots');
+    assert.equal(win2.findWidget('riverStyleHintLabel').isVisible, false);
+    assert.equal(win2.findWidget('tropicalTreesCountLabel').isVisible, true);
+    assert.equal(win2.findWidget('tropicalTreesCountLabel').text, 'Trees: None', 'Forest must maintain its own independent saved trees');
+    assert.equal(win2.findWidget('tropicalTreeSlotButton_0').tooltip, 'Forest tree 1: None (click to choose trees)');
+    assert.equal(win2.findWidget('tropicalTreeSlotPrimary_1').isVisible, false);
+
+    // Clicking slot 0 in Forest opens "Forest Trees" with woodland/non-palm trees listed first
+    win2.findWidget('tropicalTreeSlotButton_0').onClick();
+    const forestPicker = h2.ui.getWindow('rwb-visual-object-picker');
+    assert(forestPicker && forestPicker.title === 'Forest Trees');
+    const forestItemBtns = forestPicker.widgets.filter(w => w.name && w.name.startsWith('visualPickerItem_'));
+    assert.deepEqual(
+        Array.from(forestItemBtns, b => b.tooltip),
+        [
+            'Neon Tree (click to select)',
+            'Oak Tree (click to select)',
+            'Caucasian Fir (click to select)',
+            'Canary Palm (click to select)',
+            'Colorable Palm (click to select)',
+            'Stock Palm (click to select)'
+        ]
+    );
+    // Select Oak Tree (index 1) and Colorable Palm (index 4), customize Slot 1 colour, and verify stale picker closes on style switch
+    forestPicker.findWidget('visualPickerItem_1').onClick();
+    h2.ui.getWindow('rwb-visual-object-picker').findWidget('visualPickerItem_4').onClick();
+    assert.equal(win2.findWidget('tropicalTreesCountLabel').text, 'Trees: 2 / 5');
+    assert.equal(win2.findWidget('tropicalTreeSlotButton_0').tooltip, 'Forest tree 1: Oak Tree (click to change)');
+    win2.findWidget('tropicalTreeSlotPrimary_1').onChange(30);
+    assert.equal(h2.ctx.selectedForestTrees.length, 2);
+    assert.equal(h2.ctx.selectedTropicalTrees.length, 5, 'Editing Forest trees must not alter saved Tropical Beach trees');
+
+    // Switching to Tropical Beach closes the "Forest Trees" picker and restores Beach trees; Rocky Shore collapses to 442px
+    assert(h2.ui.getWindow('rwb-visual-object-picker'));
+    win2.findWidget('landscapingTypeDropdown').onChange(4); // Tropical Beach
+    assert.equal(h2.ui.getWindow('rwb-visual-object-picker'), null, 'Switching to Tropical Beach must close open Forest Trees popup');
+    assert.equal(win2.findWidget('tropicalTreesCountLabel').text, 'Trees: 5 / 5');
+    win2.findWidget('landscapingTypeDropdown').onChange(2); // Rocky Shore
+    assert.equal(win2.height, 442, 'Switching from tree style to Rocky Shore must collapse River tab to 442px');
     assert.equal(win2.findWidget('tropicalTreeSlotButton_0').isVisible, false);
     assert.equal(win2.findWidget('tropicalTreeSlotPrimary_1').isVisible, false);
 
-    h2.triggerMapChange();
-    assert.equal(h2.allocatedImages.size, 0, 'map.change must free all cached preview allocations including tree slots');
+    // Reload persistence check in Forest mode: both selectedForestTrees and selectedTropicalTrees survive reload
+    win2.findWidget('landscapingTypeDropdown').onChange(1); // Forest
+    const h3 = createHarness({ sharedStore });
+    h3.menuItems['Water Wizard']();
+    const win3 = h3.ui.getWindow('river-waterfall-builder');
+    assert.equal(win3.height, 474);
+    assert.equal(win3.findWidget('tropicalTreesCountLabel').text, 'Trees: 2 / 5');
+    assert.equal(win3.findWidget('tropicalTreeSlotButton_0').tooltip, 'Forest tree 1: Oak Tree (click to change)');
+    assert.equal(win3.findWidget('tropicalTreeSlotPrimary_1').colour, 30);
+    assert.equal(h3.ctx.selectedTropicalTrees.length, 5);
+
+    h3.triggerMapChange();
+    assert.equal(h3.allocatedImages.size, 0, 'map.change must free all cached preview allocations including tree slots');
 }
 
 console.log('PASS: OpenRCT2-native tabbed UI, colour picker auto-hide, spinners, visual Wall/Path/Fence/Furniture/Tree pickers, pagination, and auto-save persistence verified');
