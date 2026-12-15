@@ -172,7 +172,10 @@ function createHarness(opts) {
                     fill: 0,
                     clear() { ops.push({ op: 'clear', fill: this.fill }); },
                     measureText(t) { return { width: String(t).length * 6, height: 10 }; },
-                    getImage(srcId) { return { id: srcId, width: 32, height: 24, offset: { x: -16, y: -20 } }; },
+                    getImage(srcId) {
+                        if (srcId === 85001) return { id: srcId, width: 40, height: 100, offset: { x: -20, y: -90 } };
+                        return { id: srcId, width: 32, height: 24, offset: { x: -16, y: -20 } };
+                    },
                     text(t, x, y) { ops.push({ op: 'text', text: t, x, y, colour: this.colour }); },
                     image(srcId, x, y) {
                         ops.push({
@@ -856,9 +859,13 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     h.menuItems['Water Wizard']();
     const win = h.ui.getWindow('river-waterfall-builder');
 
-    // Switch Style to Tropical Beach (index 4) -> height stays 442, hint hides, 5 tree slots + count label show
+    // Switch Style to Tropical Beach (index 4) -> expands cleanly to 474px for 45x68 tree slots
     win.findWidget('landscapingTypeDropdown').onChange(4);
-    assert.equal(win.height, 442, 'Tropical Beach must keep compact 442px height');
+    assert.equal(win.height, 474, 'Tropical Beach must expand River tab height to 474px for full-height tree previews');
+    for (const w of win.widgets) {
+        assert(w.x >= 0 && w.x + w.width <= win.width, 'Tropical Beach widget fits horizontally: ' + (w.name || w.text));
+        assert(w.y >= 43 && w.y + w.height <= win.height, 'Tropical Beach widget fits vertically: ' + (w.name || w.text));
+    }
     assert.equal(win.findWidget('riverStyleHintLabel').isVisible, false);
     assert.equal(win.findWidget('tropicalTreesCountLabel').isVisible, true);
     assert.equal(win.findWidget('tropicalTreesCountLabel').text, 'Trees: None');
@@ -866,18 +873,27 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
         const sb = win.findWidget('tropicalTreeSlotButton_' + s);
         assert.equal(sb.isVisible, true);
         assert.equal(sb.isDisabled, false);
+        assert.equal(sb.width, 45);
+        assert.equal(sb.height, 68);
         const draw = h.drawnImages.get(sb.image);
-        assert(draw && draw.ops.some(o => o.op === 'text' && o.text === '{BLACK}None'),
+        assert(draw && draw.size.width === 41 && draw.size.height === 64);
+        assert(draw.ops.some(o => o.op === 'text' && o.text === '{BLACK}None'),
             'Empty tree slot must draw crisp black "{BLACK}None" text');
     }
     assertNoNonGroupOverlap(win.widgets, 'River tab (Tropical Beach empty tree slots)');
 
-    // Click slot 0 -> opens multi-select Tropical Beach Trees popup showing ALL loaded trees (palms first, non-tree Cabana excluded)
+    // Click slot 0 -> opens multi-select Tropical Beach Trees popup with larger 66x78 swatches (62x74 canvas)
     win.findWidget('tropicalTreeSlotButton_0').onClick();
     const treeWin = h.ui.getWindow('rwb-visual-object-picker');
     assert(treeWin && treeWin.title === 'Tropical Beach Trees');
     const itemBtns = treeWin.widgets.filter(w => w.name && w.name.startsWith('visualPickerItem_'));
     assert.equal(itemBtns.length, 6, 'Must list all 6 loaded trees (palms + non-palms) while excluding non-tree Cabana Porch');
+    assert.equal(itemBtns[0].width, 66);
+    assert.equal(itemBtns[0].height, 78);
+    const tallPalmDraw = h.drawnImages.get(itemBtns[0].image);
+    assert(tallPalmDraw && tallPalmDraw.size.width === 62 && tallPalmDraw.size.height === 74);
+    assert(tallPalmDraw.ops.some(o => o.op === 'image' && o.srcId === 85001 && o.y === 91),
+        'Tall 100px tree sprite must anchor near top (dy = 1 - (-90) = 91) so fronds are not cropped');
     assert.deepEqual(
         Array.from(itemBtns, b => b.tooltip),
         [
@@ -938,6 +954,7 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(win2.findWidget('tropicalTreeSlotButton_2').tooltip, 'Beach tree 3: Oak Tree (click to change)');
 
     win2.findWidget('landscapingTypeDropdown').onChange(1); // Forest
+    assert.equal(win2.height, 442, 'Switching from Tropical Beach back to Forest must restore 442px height');
     assert.equal(win2.findWidget('tropicalTreeSlotButton_0').isVisible, false);
     assert.equal(win2.findWidget('tropicalTreeSlotPrimary_1').isVisible, false);
 

@@ -14,10 +14,19 @@ var TOOL_ID = "river-waterfall-builder-draw";
 var MAIN_WINDOW_WIDTH = 340;
 var MAIN_WINDOW_RIVER_HEIGHT = 442;
 var MAIN_WINDOW_RIVERWALK_EXTRA_HEIGHT = 64;
+var MAIN_WINDOW_TROPICAL_EXTRA_HEIGHT = 32;
 var MAIN_WINDOW_INFO_HEIGHT = 293;
+function getRiverStyleExtraHeightV09140() {
+    if (selectedBankType === "riverwalk" || !!(landscapingOptions && landscapingOptions.pathwaysWalls)) {
+        return MAIN_WINDOW_RIVERWALK_EXTRA_HEIGHT;
+    }
+    if (landscapingOptions && landscapingOptions.sandyShore) {
+        return MAIN_WINDOW_TROPICAL_EXTRA_HEIGHT;
+    }
+    return 0;
+}
 function getRiverTabWindowHeight() {
-    var isRiverwalk = selectedBankType === "riverwalk" || !!(landscapingOptions && landscapingOptions.pathwaysWalls);
-    return MAIN_WINDOW_RIVER_HEIGHT + (isRiverwalk ? MAIN_WINDOW_RIVERWALK_EXTRA_HEIGHT : 0);
+    return MAIN_WINDOW_RIVER_HEIGHT + getRiverStyleExtraHeightV09140();
 }
 var VISUAL_PICKER_WINDOW_CLASS = "rwb-visual-object-picker";
 var activeTab = "river";
@@ -11731,7 +11740,7 @@ function refreshWindow() {
         refreshRiverwalkFurnitureControlV09139(win,RIVERWALK_FURNITURE_KINDS_V09139[fkIdx],isPathwaysWalls);
     }
     refreshTropicalTreeControlsV09140(win,isTropicalBeach);
-    applyRiverwalkLayoutV09139(win,isPathwaysWalls);
+    applyRiverwalkLayoutV09139(win);
 
     var selectButton = win.findWidget("selectPathButton");
     if(selectButton){
@@ -12232,7 +12241,7 @@ function openVisualObjectPickerV09126(config) {
     var mainWin = ui.getWindow(WINDOW_CLASS);
     if (mainWin && typeof mainWin.x === "number" && typeof mainWin.y === "number") {
         var targetX = mainWin.x + mainWin.width + 6;
-        var targetY = mainWin.y + 120;
+        var targetY = Math.max(30, mainWin.y + 40);
         if (typeof ui.width === "number" && targetX + winW > ui.width - 8) {
             targetX = Math.max(8, mainWin.x - winW - 6);
         }
@@ -12356,7 +12365,7 @@ function openTropicalTreePickerV09140(requestedPage) {
     }
     closeVisualObjectPickerV09126();
     var maxCols = 6;
-    var maxRows = 5;
+    var maxRows = 4;
     var pageSize = maxCols * maxRows;
     var totalPages = Math.max(1, Math.ceil(items.length / pageSize));
     var page = typeof requestedPage === "number"
@@ -12367,8 +12376,8 @@ function openTropicalTreePickerV09140(requestedPage) {
     var pageItems = items.slice(startIdx, startIdx + pageSize);
     var cols = totalPages > 1 ? maxCols : Math.min(maxCols, Math.max(1, pageItems.length));
     var rows = totalPages > 1 ? Math.min(maxRows, Math.ceil(pageItems.length / cols)) : Math.ceil(pageItems.length / cols);
-    var cellW = 47;
-    var cellH = 36;
+    var cellW = 66;
+    var cellH = 78;
     var gap = 2;
     var pad = 8;
     var topY = 20;
@@ -12406,7 +12415,7 @@ function openTropicalTreePickerV09140(requestedPage) {
                     openTropicalTreePickerV09140(page);
                 }
             };
-            var imgId = riverGetTreePreviewImageIdV09140(item, sel ? sel.config : null, "picker", 43);
+            var imgId = riverGetTreePreviewImageIdV09140(item, sel ? sel.config : null, "picker", 62, 74);
             if (typeof imgId === "number") btn.image = imgId;
             else btn.text = String(item.name || "").slice(0, 6);
             widgets.push(btn);
@@ -12500,7 +12509,7 @@ function openTropicalTreePickerV09140(requestedPage) {
     var mainWin = ui.getWindow(WINDOW_CLASS);
     if (mainWin && typeof mainWin.x === "number" && typeof mainWin.y === "number") {
         var targetX = mainWin.x + mainWin.width + 6;
-        var targetY = mainWin.y + 120;
+        var targetY = Math.max(30, mainWin.y + 40);
         if (typeof ui.width === "number" && targetX + winW > ui.width - 8) {
             targetX = Math.max(8, mainWin.x - winW - 6);
         }
@@ -15045,9 +15054,10 @@ function riverGetFencePreviewImageIdV09128(item) {
                 var info = typeof g.getImage === 'function' ? g.getImage(item.baseImageId) : null;
                 if (info && info.width > 0 && info.height > 0 && info.offset) {
                     var dx = Math.floor((W - info.width) / 2) - info.offset.x;
+                    // Anchor extra-tall trees near the top so palm fronds / canopies remain visible.
                     var dy = info.height <= H
                         ? (Math.floor((H - info.height) / 2) - info.offset.y)
-                        : ((H - info.height) - info.offset.y);
+                        : (1 - info.offset.y);
                     g.image(item.baseImageId, dx, dy);
                 } else {
                     g.image(item.baseImageId, 22, 26);
@@ -15325,9 +15335,10 @@ function riverGetFurniturePreviewImageIdV09139(item) {
                 var info = typeof g.getImage === 'function' ? g.getImage(item.baseImageId) : null;
                 if (info && info.width > 0 && info.height > 0 && info.offset) {
                     var dx = Math.floor((W - info.width) / 2) - info.offset.x;
+                    // Anchor extra-tall trees near the top so palm fronds / canopies remain visible.
                     var dy = info.height <= H
                         ? (Math.floor((H - info.height) / 2) - info.offset.y)
-                        : ((H - info.height) - info.offset.y);
+                        : (1 - info.offset.y);
                     g.image(item.baseImageId, dx, dy);
                 } else {
                     g.image(item.baseImageId, 22, 26);
@@ -15378,9 +15389,9 @@ function refreshRiverwalkFurnitureControlV09139(win, kind, isPathwaysWalls) {
     refreshNumericOption(win, meta.freqOption);
 }
 
-function applyRiverwalkLayoutV09139(win, isRiverwalk) {
+function applyRiverwalkLayoutV09139(win) {
     if (!win || win.tabIndex === 1 || activeTab === 'info') return;
-    var yOff = isRiverwalk ? MAIN_WINDOW_RIVERWALK_EXTRA_HEIGHT : 0;
+    var yOff = getRiverStyleExtraHeightV09140();
     var styleBox = win.findWidget('riverStyleGroupBox');
     if (styleBox) styleBox.height = 102 + yOff;
     var shifted = [
@@ -15421,7 +15432,7 @@ function riverClearTreePreviewCacheV09140() {
     riverTreePreviewCacheV09140 = {};
 }
 
-function riverGetTreePreviewImageIdV09140(item, colours, cachePrefix, widthPx) {
+function riverGetTreePreviewImageIdV09140(item, colours, cachePrefix, widthPx, heightPx) {
     var hasMgr = typeof ui !== 'undefined' && ui && ui.imageManager &&
         typeof ui.imageManager.allocate === 'function' &&
         typeof ui.imageManager.draw === 'function';
@@ -15429,9 +15440,9 @@ function riverGetTreePreviewImageIdV09140(item, colours, cachePrefix, widthPx) {
         return (item && typeof item.baseImageId === 'number') ? item.baseImageId : null;
     }
     var W = widthPx || 41;
-    var H = 32;
+    var H = heightPx || 64;
     var prefix = cachePrefix || 'slot';
-    var key = item ? (prefix + ':tree:' + item.baseImageId + ':' + W) : ('none:' + W);
+    var key = item ? (prefix + ':tree:' + item.baseImageId + ':' + W + 'x' + H) : ('none:' + W + 'x' + H);
     var slots = item ? riverDetectFenceColourSlotsV09132(item) : { primary: false, secondary: false, tertiary: false };
     var pCol = colours && isValidWaterfallColour(colours.primaryColour) ? colours.primaryColour : TROPICAL_TREE_DEFAULT_PRIMARY;
     var sCol = colours && isValidWaterfallColour(colours.secondaryColour) ? colours.secondaryColour : TROPICAL_TREE_DEFAULT_SECONDARY;
@@ -15465,9 +15476,10 @@ function riverGetTreePreviewImageIdV09140(item, colours, cachePrefix, widthPx) {
                 var info = typeof g.getImage === 'function' ? g.getImage(item.baseImageId) : null;
                 if (info && info.width > 0 && info.height > 0 && info.offset) {
                     var dx = Math.floor((W - info.width) / 2) - info.offset.x;
+                    // Anchor extra-tall trees near the top so palm fronds / canopies remain visible.
                     var dy = info.height <= H
                         ? (Math.floor((H - info.height) / 2) - info.offset.y)
-                        : ((H - info.height) - info.offset.y);
+                        : (1 - info.offset.y);
                     g.image(item.baseImageId, dx, dy);
                 } else {
                     g.image(item.baseImageId, Math.floor(W / 2), H - 6);
@@ -15504,7 +15516,7 @@ function refreshTropicalTreeControlsV09140(win, isTropicalBeach) {
         if (btn) {
             btn.isVisible = isTropicalBeach;
             btn.isDisabled = treeDisabled;
-            var previewId = riverGetTreePreviewImageIdV09140(item, cfg, 'slot' + s, 41);
+            var previewId = riverGetTreePreviewImageIdV09140(item, cfg, 'slot' + s, 41, 64);
             if (typeof previewId === 'number') btn.image = previewId;
             else btn.text = item ? item.name.slice(0, 6) : 'None';
             btn.tooltip = item
@@ -17404,13 +17416,13 @@ function buildTropicalTreeRowWidgetsV09140(isTropicalBeach) {
             var entry = resolved[slotIdx] || null;
             var item = entry ? entry.tree : null;
             var cfg = entry ? entry.config : null;
-            var previewId = riverGetTreePreviewImageIdV09140(item, cfg, "slot" + slotIdx, 41);
+            var previewId = riverGetTreePreviewImageIdV09140(item, cfg, "slot" + slotIdx, 41, 64);
             var slots = (isTropicalBeach && item)
                 ? riverDetectFenceColourSlotsV09132(item)
                 : { primary: false, secondary: false, tertiary: false };
             widgets.push(Object.assign({
                 type: "button", name: "tropicalTreeSlotButton_" + slotIdx, x: baseX, y: 195,
-                width: 45, height: 36, border: true,
+                width: 45, height: 68, border: true,
                 isVisible: isTropicalBeach, isDisabled: treeDisabled,
                 tooltip: item
                     ? ("Beach tree " + (slotIdx + 1) + ": " + item.name + (landscapingWidth <= 0 ? " (set Edge > 0 to enable)" : " (click to change)"))
@@ -17454,7 +17466,7 @@ function buildRiverTabWidgets() {
     var isRiverwalkSelected = selectedBankType === "riverwalk" || !!landscapingOptions.pathwaysWalls;
     var isPathwaysWalls = isRiverwalkSelected;
     var isTropicalBeach = !!landscapingOptions.sandyShore && !isRiverwalkSelected;
-    var yOff = isPathwaysWalls ? MAIN_WINDOW_RIVERWALK_EXTRA_HEIGHT : 0;
+    var yOff = getRiverStyleExtraHeightV09140();
     var densityActive = landscapingActive && landscapingWidth > 0 && !isPathwaysWalls;
     var wallState = riverGetCanalWallDropdownStateV09126();
     var pathState = riverGetPathSurfacePickerStateV09126();
