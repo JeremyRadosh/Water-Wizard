@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9139 (Riverwalk path furniture: garbage bins, lights, and benches with visual pickers & frequency).
+// Water Wizard — experimental v0.9140 (Tropical Beach 1-5 selectable trees with colours & crisp black None preview).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9139";
+var PLUGIN_VERSION = "0.9140";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // OpenRCT2 colour index for recolorable waterfall walls (7 = Light blue).
 var WATERFALL_WALL_DEFAULT_COLOUR = 7;
@@ -94,6 +94,11 @@ var selectedRiverwalkBenchId = "";
 var riverwalkBinFrequency = 5;
 var riverwalkLightFrequency = 4;
 var riverwalkBenchFrequency = 5;
+var TROPICAL_TREE_MAX_SLOTS = 5;
+var TROPICAL_TREE_DEFAULT_PRIMARY = 13;   // Moss Green
+var TROPICAL_TREE_DEFAULT_SECONDARY = 24; // Dark Brown
+var TROPICAL_TREE_DEFAULT_TERTIARY = 16;  // Dark Olive Green
+var selectedTropicalTrees = [];
 var RIVERWALK_FENCE_DEFAULT_PRIMARY = 24;   // Dark Brown
 var RIVERWALK_FENCE_DEFAULT_SECONDARY = 2;  // White
 var RIVERWALK_FENCE_DEFAULT_TERTIARY = 0;   // Black
@@ -142,6 +147,7 @@ function buildUserSettingsPayload(){
         riverwalkBinFrequency:riverwalkBinFrequency,
         riverwalkLightFrequency:riverwalkLightFrequency,
         riverwalkBenchFrequency:riverwalkBenchFrequency,
+        selectedTropicalTrees:JSON.parse(JSON.stringify(selectedTropicalTrees)),
         landscapingOptions:JSON.parse(JSON.stringify(landscapingOptions)),
         waterfallChurnEnabled:!!waterfallChurnEnabled,
         waterfallNaturalizeMode:waterfallNaturalizeMode,
@@ -246,6 +252,23 @@ function loadUserSettings(){
             riverwalkLightFrequency=p.riverwalkLightFrequency;
         if(RIVERWALK_FURNITURE_FREQUENCIES.indexOf(p.riverwalkBenchFrequency)>=0)
             riverwalkBenchFrequency=p.riverwalkBenchFrequency;
+        if(Array.isArray(p.selectedTropicalTrees)){
+            var cleanTrees=[],seenTreeIds={};
+            for(var ti=0;ti<p.selectedTropicalTrees.length&&cleanTrees.length<TROPICAL_TREE_MAX_SLOTS;ti++){
+                var te=p.selectedTropicalTrees[ti];
+                if(!te||typeof te.id!=="string"||!te.id)continue;
+                var tl=te.id.toLowerCase();
+                if(seenTreeIds[tl])continue;
+                seenTreeIds[tl]=true;
+                cleanTrees.push({
+                    id:te.id,
+                    primaryColour:isValidWaterfallColour(te.primaryColour)?te.primaryColour:TROPICAL_TREE_DEFAULT_PRIMARY,
+                    secondaryColour:isValidWaterfallColour(te.secondaryColour)?te.secondaryColour:TROPICAL_TREE_DEFAULT_SECONDARY,
+                    tertiaryColour:isValidWaterfallColour(te.tertiaryColour)?te.tertiaryColour:TROPICAL_TREE_DEFAULT_TERTIARY
+                });
+            }
+            selectedTropicalTrees=cleanTrees;
+        }
         if(BANK_TYPES.indexOf(p.selectedBankType)>=0)selectedBankType=p.selectedBankType;
         if(RIVERWALK_STRAIGHTEN_MODES.indexOf(p.riverwalkStraightenMode)>=0)
             riverwalkStraightenMode=p.riverwalkStraightenMode;
@@ -5919,13 +5942,15 @@ function waterfallPreviewOpen(){
             typeof riverPaintRiverwalkEdgesV09125==='function'&&builtCount>0){
             riverPaintRiverwalkEdgesV09125(getPaintedRiverbedTiles());
         }
+        var postWfPalmRes='';
         if(typeof riverFlushTropicalPalmsV09123==='function')
-            riverFlushTropicalPalmsV09123('post-waterfall');
+            postWfPalmRes=riverFlushTropicalPalmsV09123('post-waterfall')||'';
         if(typeof riverFlushRiverwalkPathwaysV09127==='function')
             riverFlushRiverwalkPathwaysV09127('post-waterfall');
         riverClearCompletedSelectionV09134();
         riverWorkClose();
         statusText='';
+        if(postWfPalmRes==='no_trees')statusText='No beach trees selected; sandy shore built without trees.';
         refreshWindow();
         return;
     }
@@ -11582,6 +11607,7 @@ function refreshWindow() {
     var landscapingActive=isLandscapingStyleSelected();
     var isRiverwalkSelected=selectedBankType==="riverwalk"||!!landscapingOptions.pathwaysWalls;
     var isPathwaysWalls=isRiverwalkSelected;
+    var isTropicalBeach=!!landscapingOptions.sandyShore&&!isRiverwalkSelected;
     var densityActive=landscapingActive&&landscapingWidth>0&&!isPathwaysWalls;
     var edgeLabel=win.findWidget("landscapingWidthLabel");
     if(edgeLabel)edgeLabel.isDisabled=!landscapingActive;
@@ -11600,7 +11626,7 @@ function refreshWindow() {
     }
     var styleHintLabel=win.findWidget("riverStyleHintLabel");
     if(styleHintLabel){
-        styleHintLabel.isVisible=!isRiverwalkSelected;
+        styleHintLabel.isVisible=!isRiverwalkSelected&&!isTropicalBeach;
         styleHintLabel.text=formatRiverStyleHint();
     }
     var densityLabel=win.findWidget("landscapingDensityLabel");
@@ -11700,10 +11726,11 @@ function refreshWindow() {
         fenceP3.isDisabled=fenceDisabled;
         fenceP3.colour=riverwalkFenceTertiaryColour;
     }
-    if(!isPathwaysWalls)closeVisualObjectPickerV09126();
+    if(!isPathwaysWalls&&!isTropicalBeach)closeVisualObjectPickerV09126();
     for(var fkIdx=0;fkIdx<RIVERWALK_FURNITURE_KINDS_V09139.length;fkIdx++){
         refreshRiverwalkFurnitureControlV09139(win,RIVERWALK_FURNITURE_KINDS_V09139[fkIdx],isPathwaysWalls);
     }
+    refreshTropicalTreeControlsV09140(win,isTropicalBeach);
     applyRiverwalkLayoutV09139(win,isPathwaysWalls);
 
     var selectButton = win.findWidget("selectPathButton");
@@ -12020,6 +12047,67 @@ function setRiverwalkFurnitureFrequency(kind, freq) {
     refreshWindow();
 }
 
+function toggleTropicalTreeSelectionV09140(identifier) {
+    if (!identifier || typeof identifier !== 'string') return { ok: false, reason: 'invalid' };
+    var target = identifier.toLowerCase();
+    for (var i = 0; i < selectedTropicalTrees.length; i++) {
+        if (String(selectedTropicalTrees[i].id || '').toLowerCase() === target) {
+            selectedTropicalTrees.splice(i, 1);
+            log('Tropical Beach tree removed: ' + identifier + '.');
+            maybeAutoSaveUserSettings();
+            refreshWindow();
+            return { ok: true, selected: false };
+        }
+    }
+    var resolved = riverResolveSelectedTropicalTreesV09140();
+    if (resolved.length >= TROPICAL_TREE_MAX_SLOTS) {
+        statusText = 'Maximum ' + TROPICAL_TREE_MAX_SLOTS + ' trees selected. Click a highlighted tree to remove it.';
+        refreshWindow();
+        return { ok: false, reason: 'max' };
+    }
+    // Trim stale unloaded IDs first if needed so we never drop an active loaded slot.
+    var kept = [];
+    for (var r = 0; r < resolved.length; r++) kept.push(resolved[r].config);
+    kept.push({
+        id: identifier,
+        primaryColour: TROPICAL_TREE_DEFAULT_PRIMARY,
+        secondaryColour: TROPICAL_TREE_DEFAULT_SECONDARY,
+        tertiaryColour: TROPICAL_TREE_DEFAULT_TERTIARY
+    });
+    selectedTropicalTrees = kept;
+    log('Tropical Beach tree added: ' + identifier + ' (' + selectedTropicalTrees.length + '/' + TROPICAL_TREE_MAX_SLOTS + ').');
+    maybeAutoSaveUserSettings();
+    refreshWindow();
+    return { ok: true, selected: true };
+}
+
+function clearTropicalTreeSelectionV09140() {
+    selectedTropicalTrees = [];
+    statusText = '';
+    log('Tropical Beach tree selection cleared.');
+    maybeAutoSaveUserSettings();
+    refreshWindow();
+}
+
+function setTropicalTreeSlotColourV09140(slotIdx, colourSlot, colour) {
+    if (!isValidWaterfallColour(colour)) return;
+    var resolved = riverResolveSelectedTropicalTreesV09140();
+    if (slotIdx < 0 || slotIdx >= resolved.length) return;
+    var cfg = resolved[slotIdx].config;
+    if (colourSlot === 1) cfg.primaryColour = colour;
+    else if (colourSlot === 2) cfg.secondaryColour = colour;
+    else if (colourSlot === 3) cfg.tertiaryColour = colour;
+    else return;
+    log('Tropical Beach tree slot ' + (slotIdx + 1) + ' colour ' + colourSlot + ' set to ' + colour + '.');
+    maybeAutoSaveUserSettings();
+    refreshWindow();
+    var existing = typeof ui !== 'undefined' && ui && typeof ui.getWindow === 'function'
+        ? ui.getWindow(VISUAL_PICKER_WINDOW_CLASS) : null;
+    if (existing && existing.title === 'Tropical Beach Trees') {
+        openTropicalTreePickerV09140(tropicalTreePickerPageV09140);
+    }
+}
+
 function closeVisualObjectPickerV09126() {
     try {
         var existing = ui.getWindow(VISUAL_PICKER_WINDOW_CLASS);
@@ -12249,6 +12337,180 @@ function openFurnitureStylePickerV09139(kind) {
             setRiverwalkFurnitureByIndex(kind, idx);
         }
     });
+}
+
+var tropicalTreePickerPageV09140 = 0;
+
+function openTropicalTreePickerV09140(requestedPage) {
+    var existing = ui.getWindow(VISUAL_PICKER_WINDOW_CLASS);
+    if (requestedPage === undefined && existing && existing.title === "Tropical Beach Trees") {
+        closeVisualObjectPickerV09126();
+        return null;
+    }
+    if (landscapingWidth <= 0) return null;
+    var items = riverGetAvailableTreesV09140();
+    if (!items.length) {
+        statusText = "No tree objects are loaded in this park.";
+        refreshWindow();
+        return null;
+    }
+    closeVisualObjectPickerV09126();
+    var maxCols = 6;
+    var maxRows = 5;
+    var pageSize = maxCols * maxRows;
+    var totalPages = Math.max(1, Math.ceil(items.length / pageSize));
+    var page = typeof requestedPage === "number"
+        ? Math.max(0, Math.min(totalPages - 1, requestedPage))
+        : 0;
+    tropicalTreePickerPageV09140 = page;
+    var startIdx = page * pageSize;
+    var pageItems = items.slice(startIdx, startIdx + pageSize);
+    var cols = totalPages > 1 ? maxCols : Math.min(maxCols, Math.max(1, pageItems.length));
+    var rows = totalPages > 1 ? Math.min(maxRows, Math.ceil(pageItems.length / cols)) : Math.ceil(pageItems.length / cols);
+    var cellW = 47;
+    var cellH = 36;
+    var gap = 2;
+    var pad = 8;
+    var topY = 20;
+    var gridW = cols * cellW + (cols - 1) * gap;
+    var gridH = rows * cellH + (rows - 1) * gap;
+    var winW = Math.max(220, gridW + pad * 2);
+    var pagerY = topY + gridH + 5;
+    var footerY = totalPages > 1 ? (pagerY + 21) : (topY + gridH + 6);
+    var winH = footerY + 22;
+
+    var resolved = riverResolveSelectedTropicalTreesV09140();
+    var selectedMap = {};
+    for (var r = 0; r < resolved.length; r++) {
+        selectedMap[resolved[r].tree.identifier.toLowerCase()] = resolved[r];
+    }
+
+    var widgets = [];
+    for (var i = 0; i < pageItems.length; i++) {
+        (function (item, localIdx, globalIdx) {
+            var col = localIdx % cols;
+            var row = Math.floor(localIdx / cols);
+            var sel = selectedMap[item.identifier.toLowerCase()] || null;
+            var btn = {
+                type: "button",
+                name: "visualPickerItem_" + globalIdx,
+                x: pad + col * (cellW + gap),
+                y: topY + row * (cellH + gap),
+                width: cellW,
+                height: cellH,
+                border: true,
+                isPressed: !!sel,
+                tooltip: item.name + (sel ? " (selected - click to remove)" : " (click to select)"),
+                onClick: function () {
+                    toggleTropicalTreeSelectionV09140(item.identifier);
+                    openTropicalTreePickerV09140(page);
+                }
+            };
+            var imgId = riverGetTreePreviewImageIdV09140(item, sel ? sel.config : null, "picker", 43);
+            if (typeof imgId === "number") btn.image = imgId;
+            else btn.text = String(item.name || "").slice(0, 6);
+            widgets.push(btn);
+        })(pageItems[i], i, startIdx + i);
+    }
+
+    if (totalPages > 1) {
+        widgets.push({
+            type: "button",
+            name: "visualPickerPrevPage",
+            x: pad,
+            y: pagerY,
+            width: 52,
+            height: 16,
+            text: "< Prev",
+            isDisabled: page <= 0,
+            onClick: function () {
+                if (page > 0) openTropicalTreePickerV09140(page - 1);
+            }
+        });
+        widgets.push({
+            type: "label",
+            name: "visualPickerPageLabel",
+            x: pad + 56,
+            y: pagerY + 2,
+            width: winW - pad * 2 - 112,
+            height: 14,
+            textAlign: "centred",
+            text: "Page " + (page + 1) + " / " + totalPages
+        });
+        widgets.push({
+            type: "button",
+            name: "visualPickerNextPage",
+            x: winW - pad - 52,
+            y: pagerY,
+            width: 52,
+            height: 16,
+            text: "Next >",
+            isDisabled: page >= totalPages - 1,
+            onClick: function () {
+                if (page < totalPages - 1) openTropicalTreePickerV09140(page + 1);
+            }
+        });
+    }
+
+    widgets.push({
+        type: "button",
+        name: "tropicalTreePickerClear",
+        x: pad,
+        y: footerY,
+        width: 44,
+        height: 16,
+        text: "Clear",
+        isDisabled: resolved.length === 0,
+        onClick: function () {
+            clearTropicalTreeSelectionV09140();
+            openTropicalTreePickerV09140(page);
+        }
+    });
+    widgets.push({
+        type: "label",
+        name: "visualPickerFooterLabel",
+        x: pad + 48,
+        y: footerY + 2,
+        width: winW - pad * 2 - 96,
+        height: 14,
+        textAlign: "centred",
+        text: "Selected: " + resolved.length + " / " + TROPICAL_TREE_MAX_SLOTS
+    });
+    widgets.push({
+        type: "button",
+        name: "tropicalTreePickerDone",
+        x: winW - pad - 44,
+        y: footerY,
+        width: 44,
+        height: 16,
+        text: "Done",
+        onClick: function () {
+            closeVisualObjectPickerV09126();
+        }
+    });
+
+    var desc = {
+        classification: VISUAL_PICKER_WINDOW_CLASS,
+        title: "Tropical Beach Trees",
+        width: winW,
+        height: winH,
+        colours: [7, 7, 7],
+        widgets: widgets
+    };
+    var mainWin = ui.getWindow(WINDOW_CLASS);
+    if (mainWin && typeof mainWin.x === "number" && typeof mainWin.y === "number") {
+        var targetX = mainWin.x + mainWin.width + 6;
+        var targetY = mainWin.y + 120;
+        if (typeof ui.width === "number" && targetX + winW > ui.width - 8) {
+            targetX = Math.max(8, mainWin.x - winW - 6);
+        }
+        if (typeof ui.height === "number" && targetY + winH > ui.height - 8) {
+            targetY = Math.max(30, ui.height - winH - 8);
+        }
+        desc.x = targetX;
+        desc.y = targetY;
+    }
+    return ui.openWindow(desc);
 }
 
 function setLandscapingOption(optionName, isChecked) {
@@ -14164,6 +14426,76 @@ function riverFindPalmTreeObjectsV09123() {
     }
     return preferred.length ? preferred : stock;
 }
+
+function riverIsTreeSceneryV09140(obj) {
+    if (!obj) return false;
+    var flags = obj.flags;
+    if (typeof flags === 'number') {
+        return (flags & SMALL_SCENERY_FLAG_IS_TREE) !== 0;
+    }
+    var name = String(obj.name || '').toLowerCase();
+    if (/\b(porch|roof|wall|top|cabana|fence|floor|window|sign|arch|pillar)\b/.test(name)) return false;
+    if (riverIsKnownPalmSceneryV09123(obj)) return true;
+    return /\b(tree|palm|coconut|pine|oak|cedar|cypress|fir|maple|birch|willow|poplar|elm|larch|juniper|yew|redwood|bamboo|cactus|bush|shrub)\b/.test(name);
+}
+
+function riverGetAvailableTreesV09140() {
+    if (typeof objectManager === 'undefined' || !objectManager ||
+        typeof objectManager.getAllObjects !== 'function') return [];
+    var all;
+    try { all = objectManager.getAllObjects('small_scenery') || []; }
+    catch (e) { return []; }
+    var customPalms = [], stockPalms = [], customOther = [], stockOther = [];
+    for (var i = 0; i < all.length; i++) {
+        var o = all[i];
+        if (!riverIsTreeSceneryV09140(o)) continue;
+        var idx = typeof o.index === 'number' ? o.index : i;
+        var flags = typeof o.flags === 'number' ? o.flags : SMALL_SCENERY_FLAG_FULL_TILE;
+        var id = String(o.identifier || '');
+        var rawName = String(o.name || '').trim();
+        var displayName = rawName;
+        if (!displayName) {
+            var tail = id.split('.').pop() || ('Tree ' + i);
+            displayName = tail.replace(/_/g, ' ').replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+        }
+        var isPalm = riverIsKnownPalmSceneryV09123(o);
+        var isStock = /^(rct1|rct1aa|rct1ll|rct2|rct2ww|rct2tt)\./i.test(id);
+        var entry = {
+            index: idx,
+            identifier: id,
+            name: displayName,
+            baseImageId: typeof o.baseImageId === 'number' ? o.baseImageId : null,
+            numImages: typeof o.numImages === 'number' ? o.numImages : 1,
+            fullTile: (flags & SMALL_SCENERY_FLAG_FULL_TILE) !== 0,
+            requiresFlat: (flags & SMALL_SCENERY_FLAG_REQUIRES_FLAT) !== 0,
+            isPalm: isPalm
+        };
+        if (isPalm && !isStock) customPalms.push(entry);
+        else if (isPalm) stockPalms.push(entry);
+        else if (!isStock) customOther.push(entry);
+        else stockOther.push(entry);
+    }
+    return customPalms.concat(stockPalms, customOther, stockOther);
+}
+
+function riverResolveSelectedTropicalTreesV09140() {
+    var available = riverGetAvailableTreesV09140();
+    if (!available.length || !selectedTropicalTrees.length) return [];
+    var byId = {};
+    for (var i = 0; i < available.length; i++) {
+        byId[available[i].identifier.toLowerCase()] = available[i];
+    }
+    var resolved = [];
+    for (var j = 0; j < selectedTropicalTrees.length && resolved.length < TROPICAL_TREE_MAX_SLOTS; j++) {
+        var cfg = selectedTropicalTrees[j];
+        if (!cfg || !cfg.id) continue;
+        var tree = byId[String(cfg.id).toLowerCase()];
+        if (tree) {
+            resolved.push({ tree: tree, config: cfg, configIndex: j });
+        }
+    }
+    return resolved;
+}
 function riverShuffleArrayV09123(arr, rng) {
     for (var i = arr.length - 1; i > 0; i--) {
         var j = Math.floor(rng() * (i + 1));
@@ -14301,6 +14633,7 @@ function riverPlanTropicalPalmsV09123(edgeTiles, palms, density, rngFn) {
                     : palms;
                 if (!usablePalms.length) usablePalms = palms;
                 var palm = usablePalms[Math.floor(rng() * usablePalms.length)];
+                var useCustomColours = !!palm.useCustomColours;
                 placements.push({
                     x: cell.x,
                     y: cell.y,
@@ -14308,9 +14641,15 @@ function riverPlanTropicalPalmsV09123(edgeTiles, palms, density, rngFn) {
                     identifier: palm.identifier,
                     direction: Math.floor(rng() * 4),
                     quadrant: palm.fullTile ? 0 : Math.floor(rng() * 4),
-                    primaryColour: TROPICAL_PALM_LEAF_COLOURS[Math.floor(rng() * TROPICAL_PALM_LEAF_COLOURS.length)],
-                    secondaryColour: TROPICAL_PALM_TRUNK_COLOURS[Math.floor(rng() * TROPICAL_PALM_TRUNK_COLOURS.length)],
-                    tertiaryColour: TROPICAL_PALM_TERTIARY_COLOUR
+                    primaryColour: useCustomColours
+                        ? palm.primaryColour
+                        : TROPICAL_PALM_LEAF_COLOURS[Math.floor(rng() * TROPICAL_PALM_LEAF_COLOURS.length)],
+                    secondaryColour: useCustomColours
+                        ? palm.secondaryColour
+                        : TROPICAL_PALM_TRUNK_COLOURS[Math.floor(rng() * TROPICAL_PALM_TRUNK_COLOURS.length)],
+                    tertiaryColour: useCustomColours
+                        ? palm.tertiaryColour
+                        : TROPICAL_PALM_TERTIARY_COLOUR
                 });
             }
         }
@@ -14330,10 +14669,30 @@ function riverFlushTropicalPalmsV09123(label) {
     riverResetPendingTropicalEdgeV09123();
     if (!landscapingOptions.sandyShore || landscapingWidth <= 0 || !pendingKeys.length) return;
     if (typeof network !== 'undefined' && network.mode !== 'none') return;
-    var palms = riverFindPalmTreeObjectsV09123();
-    if (!palms.length) {
-        addDiagnostic('TROPICAL BEACH PALMS ' + label + ' skipped: no palm tree scenery objects are loaded in this park.', false);
-        return;
+    var resolvedTrees = riverResolveSelectedTropicalTreesV09140();
+    if (!resolvedTrees.length) {
+        addDiagnostic('TROPICAL BEACH PALMS ' + label + ' skipped: no beach trees selected (0/' + TROPICAL_TREE_MAX_SLOTS + ').', false);
+        statusText = 'No beach trees selected; sandy shore built without trees.';
+        refreshWindow();
+        if (typeof ui !== 'undefined' && ui && typeof ui.showError === 'function') {
+            ui.showError('No Beach Trees Selected', 'Sandy shore was built without trees. Click a tree slot under River Style to choose 1-5 trees.');
+        }
+        return 'no_trees';
+    }
+    var palms = [];
+    for (var ri = 0; ri < resolvedTrees.length; ri++) {
+        var rItem = resolvedTrees[ri];
+        palms.push({
+            index: rItem.tree.index,
+            identifier: rItem.tree.identifier,
+            name: rItem.tree.name,
+            fullTile: rItem.tree.fullTile,
+            requiresFlat: rItem.tree.requiresFlat,
+            useCustomColours: true,
+            primaryColour: rItem.config.primaryColour,
+            secondaryColour: rItem.config.secondaryColour,
+            tertiaryColour: rItem.config.tertiaryColour
+        });
     }
     var eligible = [];
     for (var i = 0; i < pendingKeys.length; i++) {
@@ -14567,6 +14926,15 @@ function riverClearFencePreviewCacheV09128() {
     if (typeof riverClearFurniturePreviewCacheV09139 === 'function') {
         riverClearFurniturePreviewCacheV09139();
     }
+    if (typeof riverClearTreePreviewCacheV09140 === 'function') {
+        riverClearTreePreviewCacheV09140();
+    }
+}
+
+function riverDrawNonePreviewV09140(g, W, H) {
+    g.colour = 0;
+    var sz = typeof g.measureText === 'function' ? g.measureText('None') : { width: 26, height: 10 };
+    g.text('{BLACK}None', Math.max(0, Math.floor((W - sz.width) / 2)), Math.max(0, Math.floor((H - sz.height) / 2)));
 }
 
 // Inspects a wall/fence sprite's 8bpp palette pixels via ui.imageManager.getPixelData
@@ -14668,11 +15036,7 @@ function riverGetFencePreviewImageIdV09128(item) {
             g.fill = 0;
             g.clear();
             if (item.isNone) {
-                g.colour = 0;
-                var sz = typeof g.measureText === 'function' ? g.measureText('None') : { width: 26, height: 10 };
-                var tx = Math.max(0, Math.floor((W - sz.width) / 2));
-                var ty = Math.max(0, Math.floor((H - sz.height) / 2));
-                g.text('None', tx, ty);
+                riverDrawNonePreviewV09140(g, W, H);
             } else {
                 // Only apply colour remapping for detected colour slots so non-colorable walls render natively.
                 g.colour = slots.primary ? riverwalkFencePrimaryColour : undefined;
@@ -14955,9 +15319,7 @@ function riverGetFurniturePreviewImageIdV09139(item) {
             g.fill = 0;
             g.clear();
             if (item.isNone) {
-                g.colour = 0;
-                var sz = typeof g.measureText === 'function' ? g.measureText('None') : { width: 26, height: 10 };
-                g.text('None', Math.max(0, Math.floor((W - sz.width) / 2)), Math.max(0, Math.floor((H - sz.height) / 2)));
+                riverDrawNonePreviewV09140(g, W, H);
             } else {
                 g.colour = undefined;
                 var info = typeof g.getImage === 'function' ? g.getImage(item.baseImageId) : null;
@@ -15042,6 +15404,135 @@ function applyRiverwalkLayoutV09139(win, isRiverwalk) {
         if (w) w.y = shifted[i][1] + yOff;
     }
     win.height = MAIN_WINDOW_RIVER_HEIGHT + yOff;
+}
+
+var riverTreePreviewCacheV09140 = {};
+
+function riverClearTreePreviewCacheV09140() {
+    if (typeof ui !== 'undefined' && ui && ui.imageManager && typeof ui.imageManager.free === 'function') {
+        var keys = Object.keys(riverTreePreviewCacheV09140);
+        for (var i = 0; i < keys.length; i++) {
+            var entry = riverTreePreviewCacheV09140[keys[i]];
+            if (entry && entry.range) {
+                try { ui.imageManager.free(entry.range); } catch (err) { /* ignore free errors */ }
+            }
+        }
+    }
+    riverTreePreviewCacheV09140 = {};
+}
+
+function riverGetTreePreviewImageIdV09140(item, colours, cachePrefix, widthPx) {
+    var hasMgr = typeof ui !== 'undefined' && ui && ui.imageManager &&
+        typeof ui.imageManager.allocate === 'function' &&
+        typeof ui.imageManager.draw === 'function';
+    if (!hasMgr) {
+        return (item && typeof item.baseImageId === 'number') ? item.baseImageId : null;
+    }
+    var W = widthPx || 41;
+    var H = 32;
+    var prefix = cachePrefix || 'slot';
+    var key = item ? (prefix + ':tree:' + item.baseImageId + ':' + W) : ('none:' + W);
+    var slots = item ? riverDetectFenceColourSlotsV09132(item) : { primary: false, secondary: false, tertiary: false };
+    var pCol = colours && isValidWaterfallColour(colours.primaryColour) ? colours.primaryColour : TROPICAL_TREE_DEFAULT_PRIMARY;
+    var sCol = colours && isValidWaterfallColour(colours.secondaryColour) ? colours.secondaryColour : TROPICAL_TREE_DEFAULT_SECONDARY;
+    var tCol = colours && isValidWaterfallColour(colours.tertiaryColour) ? colours.tertiaryColour : TROPICAL_TREE_DEFAULT_TERTIARY;
+    var colourSig = !item ? 'none'
+        : (slots.primary
+            ? (pCol + ',' + (slots.secondary ? sCol : '-') + ',' + (slots.tertiary ? tCol : '-'))
+            : 'native');
+    var cached = riverTreePreviewCacheV09140[key];
+    if (cached && cached.colourSig === colourSig) {
+        return cached.id;
+    }
+    if (item && typeof item.baseImageId !== 'number') return null;
+    var range = cached ? cached.range : null;
+    var imgId = cached ? cached.id : null;
+    if (!cached) {
+        try { range = ui.imageManager.allocate(1); } catch (err) { return null; }
+        if (!range || typeof range.start !== 'number') return null;
+        imgId = range.start;
+    }
+    try {
+        ui.imageManager.draw(imgId, { width: W, height: H }, function (g) {
+            g.fill = 0;
+            g.clear();
+            if (!item) {
+                riverDrawNonePreviewV09140(g, W, H);
+            } else {
+                g.colour = slots.primary ? pCol : undefined;
+                g.secondaryColour = slots.secondary ? sCol : undefined;
+                g.tertiaryColour = slots.tertiary ? tCol : undefined;
+                var info = typeof g.getImage === 'function' ? g.getImage(item.baseImageId) : null;
+                if (info && info.width > 0 && info.height > 0 && info.offset) {
+                    var dx = Math.floor((W - info.width) / 2) - info.offset.x;
+                    var dy = info.height <= H
+                        ? (Math.floor((H - info.height) / 2) - info.offset.y)
+                        : ((H - info.height) - info.offset.y);
+                    g.image(item.baseImageId, dx, dy);
+                } else {
+                    g.image(item.baseImageId, Math.floor(W / 2), H - 6);
+                }
+            }
+        });
+    } catch (drawErr) {
+        if (!cached) {
+            try { ui.imageManager.free(range); } catch (ignore) { /* ignore */ }
+        }
+        return (item && typeof item.baseImageId === 'number') ? item.baseImageId : null;
+    }
+    riverTreePreviewCacheV09140[key] = { id: imgId, range: range, colourSig: colourSig };
+    return imgId;
+}
+
+function refreshTropicalTreeControlsV09140(win, isTropicalBeach) {
+    if (!win) return;
+    var resolved = riverResolveSelectedTropicalTreesV09140();
+    var treeDisabled = landscapingWidth <= 0 || generationInProgress;
+    var countLbl = win.findWidget('tropicalTreesCountLabel');
+    if (countLbl) {
+        countLbl.isVisible = isTropicalBeach;
+        countLbl.isDisabled = treeDisabled;
+        countLbl.text = resolved.length > 0
+            ? ('Trees: ' + resolved.length + ' / ' + TROPICAL_TREE_MAX_SLOTS)
+            : 'Trees: None';
+    }
+    for (var s = 0; s < TROPICAL_TREE_MAX_SLOTS; s++) {
+        var entry = resolved[s] || null;
+        var item = entry ? entry.tree : null;
+        var cfg = entry ? entry.config : null;
+        var btn = win.findWidget('tropicalTreeSlotButton_' + s);
+        if (btn) {
+            btn.isVisible = isTropicalBeach;
+            btn.isDisabled = treeDisabled;
+            var previewId = riverGetTreePreviewImageIdV09140(item, cfg, 'slot' + s, 41);
+            if (typeof previewId === 'number') btn.image = previewId;
+            else btn.text = item ? item.name.slice(0, 6) : 'None';
+            btn.tooltip = item
+                ? ('Beach tree ' + (s + 1) + ': ' + item.name + (landscapingWidth <= 0 ? ' (set Edge > 0 to enable)' : ' (click to change)'))
+                : ('Beach tree ' + (s + 1) + ': None' + (landscapingWidth <= 0 ? ' (set Edge > 0 to enable)' : ' (click to choose trees)'));
+        }
+        var slots = (isTropicalBeach && item)
+            ? riverDetectFenceColourSlotsV09132(item)
+            : { primary: false, secondary: false, tertiary: false };
+        var pW = win.findWidget('tropicalTreeSlotPrimary_' + s);
+        if (pW) {
+            pW.isVisible = slots.primary;
+            pW.isDisabled = treeDisabled;
+            pW.colour = cfg ? cfg.primaryColour : TROPICAL_TREE_DEFAULT_PRIMARY;
+        }
+        var sW = win.findWidget('tropicalTreeSlotSecondary_' + s);
+        if (sW) {
+            sW.isVisible = slots.secondary;
+            sW.isDisabled = treeDisabled;
+            sW.colour = cfg ? cfg.secondaryColour : TROPICAL_TREE_DEFAULT_SECONDARY;
+        }
+        var tW = win.findWidget('tropicalTreeSlotTertiary_' + s);
+        if (tW) {
+            tW.isVisible = slots.tertiary;
+            tW.isDisabled = treeDisabled;
+            tW.colour = cfg ? cfg.tertiaryColour : TROPICAL_TREE_DEFAULT_TERTIARY;
+        }
+    }
 }
 
 function riverPaintRiverwalkEdgesV09125(bedTiles) {
@@ -16665,17 +17156,20 @@ function generateRiver(overrideTiles, completedCallback, constructionOptions) {
                 addDiagnostic('SANDY SHORE EXPERIMENT: painted '+sandResult.painted+
                     ' bed/bank tiles with loaded Sand surface index '+sandResult.sandIndex+
                     '; river terrain, water and edge styles unchanged.',false);
+            var palmFlushRes = '';
             if (!terrainBuildQueue) {
                 dismissCompletedRiverPreview();
                 if (typeof riverFlushTropicalPalmsV09123 === 'function')
-                    riverFlushTropicalPalmsV09123('ordinary river');
+                    palmFlushRes = riverFlushTropicalPalmsV09123('ordinary river') || '';
                 if (typeof riverFlushRiverwalkPathwaysV09127 === 'function')
                     riverFlushRiverwalkPathwaysV09127('ordinary river');
                 riverClearCompletedSelectionV09134();
             }
-            statusText = generateWater
-                ? "River, banks, and water generated successfully. Water Level: " + waterLevel + ". Total River Width: " + totalWidth + " tiles."
-                : "Riverbed and all bank rings generated successfully. Total River Width: " + totalWidth + " tiles.";
+            statusText = palmFlushRes === 'no_trees'
+                ? 'No beach trees selected; sandy shore built without trees.'
+                : (generateWater
+                    ? "River, banks, and water generated successfully. Water Level: " + waterLevel + ". Total River Width: " + totalWidth + " tiles."
+                    : "Riverbed and all bank rings generated successfully. Total River Width: " + totalWidth + " tiles.");
             addDiagnostic("GENERATION COMPLETE: " + terrainActionCount + " terrain actions and " + waterBatchOperationCount +
                 " water batch steps completed; all bank rings reach the original surrounding-ground height." +
                 (generateWater ? " Water processed on " + waterTileCount + " river cross-section tiles at height " + waterHeight +
@@ -16895,11 +17389,71 @@ function buildRiverwalkFurnitureRowWidgetsV09139(isPathwaysWalls) {
     return widgets;
 }
 
+function buildTropicalTreeRowWidgetsV09140(isTropicalBeach) {
+    var widgets = [];
+    var resolved = riverResolveSelectedTropicalTreesV09140();
+    var treeDisabled = landscapingWidth <= 0 || generationInProgress;
+    widgets.push({
+        type: "label", name: "tropicalTreesCountLabel", x: 218, y: 175, width: 106, height: 14,
+        text: resolved.length > 0 ? ("Trees: " + resolved.length + " / " + TROPICAL_TREE_MAX_SLOTS) : "Trees: None",
+        isVisible: isTropicalBeach, isDisabled: treeDisabled
+    });
+    for (var s = 0; s < TROPICAL_TREE_MAX_SLOTS; s++) {
+        (function (slotIdx) {
+            var baseX = 16 + slotIdx * 62;
+            var entry = resolved[slotIdx] || null;
+            var item = entry ? entry.tree : null;
+            var cfg = entry ? entry.config : null;
+            var previewId = riverGetTreePreviewImageIdV09140(item, cfg, "slot" + slotIdx, 41);
+            var slots = (isTropicalBeach && item)
+                ? riverDetectFenceColourSlotsV09132(item)
+                : { primary: false, secondary: false, tertiary: false };
+            widgets.push(Object.assign({
+                type: "button", name: "tropicalTreeSlotButton_" + slotIdx, x: baseX, y: 195,
+                width: 45, height: 36, border: true,
+                isVisible: isTropicalBeach, isDisabled: treeDisabled,
+                tooltip: item
+                    ? ("Beach tree " + (slotIdx + 1) + ": " + item.name + (landscapingWidth <= 0 ? " (set Edge > 0 to enable)" : " (click to change)"))
+                    : ("Beach tree " + (slotIdx + 1) + ": None" + (landscapingWidth <= 0 ? " (set Edge > 0 to enable)" : " (click to choose trees)")),
+                onClick: function () { openTropicalTreePickerV09140(); }
+            }, (typeof previewId === "number")
+                ? { image: previewId }
+                : { text: item ? item.name.slice(0, 6) : "None" }));
+            widgets.push({
+                type: "colourpicker", name: "tropicalTreeSlotPrimary_" + slotIdx,
+                x: baseX + 46, y: 195, width: 12, height: 12,
+                colour: cfg ? cfg.primaryColour : TROPICAL_TREE_DEFAULT_PRIMARY,
+                isVisible: slots.primary, isDisabled: treeDisabled,
+                tooltip: "Tree " + (slotIdx + 1) + " primary color",
+                onChange: function (c) { setTropicalTreeSlotColourV09140(slotIdx, 1, c); }
+            });
+            widgets.push({
+                type: "colourpicker", name: "tropicalTreeSlotSecondary_" + slotIdx,
+                x: baseX + 46, y: 207, width: 12, height: 12,
+                colour: cfg ? cfg.secondaryColour : TROPICAL_TREE_DEFAULT_SECONDARY,
+                isVisible: slots.secondary, isDisabled: treeDisabled,
+                tooltip: "Tree " + (slotIdx + 1) + " secondary color",
+                onChange: function (c) { setTropicalTreeSlotColourV09140(slotIdx, 2, c); }
+            });
+            widgets.push({
+                type: "colourpicker", name: "tropicalTreeSlotTertiary_" + slotIdx,
+                x: baseX + 46, y: 219, width: 12, height: 12,
+                colour: cfg ? cfg.tertiaryColour : TROPICAL_TREE_DEFAULT_TERTIARY,
+                isVisible: slots.tertiary, isDisabled: treeDisabled,
+                tooltip: "Tree " + (slotIdx + 1) + " tertiary color",
+                onChange: function (c) { setTropicalTreeSlotColourV09140(slotIdx, 3, c); }
+            });
+        })(s);
+    }
+    return widgets;
+}
+
 function buildRiverTabWidgets() {
     var colorable = isWaterfallColorable();
     var landscapingActive = isLandscapingStyleSelected();
     var isRiverwalkSelected = selectedBankType === "riverwalk" || !!landscapingOptions.pathwaysWalls;
     var isPathwaysWalls = isRiverwalkSelected;
+    var isTropicalBeach = !!landscapingOptions.sandyShore && !isRiverwalkSelected;
     var yOff = isPathwaysWalls ? MAIN_WINDOW_RIVERWALK_EXTRA_HEIGHT : 0;
     var densityActive = landscapingActive && landscapingWidth > 0 && !isPathwaysWalls;
     var wallState = riverGetCanalWallDropdownStateV09126();
@@ -16976,7 +17530,7 @@ function buildRiverTabWidgets() {
                 if(i>=0&&i<RIVERWALK_STRAIGHTEN_MODES.length)setRiverwalkStraightenMode(RIVERWALK_STRAIGHTEN_MODES[i]);
             } },
         { type:"label", name:"riverStyleHintLabel", x:16, y:207, width:308, height:14,
-            text:formatRiverStyleHint(), isVisible:!isRiverwalkSelected },
+            text:formatRiverStyleHint(), isVisible:!isRiverwalkSelected&&!isTropicalBeach },
         { type:"label", name:"canalWallStyleLabel", x:16, y:207, width:32, height:14,
             text:"Wall:", isVisible:isPathwaysWalls, isDisabled:wallState.disabled||generationInProgress },
         Object.assign({
@@ -17023,6 +17577,7 @@ function buildRiverTabWidgets() {
             tooltip:"Fence tertiary color",
             onChange:function(c){setRiverwalkFenceColour(3,c);} },
         ...buildRiverwalkFurnitureRowWidgetsV09139(isPathwaysWalls),
+        ...buildTropicalTreeRowWidgetsV09140(isTropicalBeach),
 
         // Group 3: Waterfall Settings (dedicated section for waterfall options)
         { type:"groupbox", name:"waterfallSettingsGroupBox", x:8, y:245+yOff, width:324, height:62, text:"Waterfall Settings" },
@@ -17100,8 +17655,8 @@ function buildInfoTabWidgets() {
         { type:"label", x:16, y:189, width:308, height:14, text:"3. Click Build River, then configure waterfalls." },
 
         { type:"groupbox", x:8, y:219, width:324, height:64, text:"Latest Changes" },
-        { type:"label", x:16, y:235, width:308, height:14, text:"v"+PLUGIN_VERSION+": Riverwalk path furniture (bins," },
-        { type:"label", x:16, y:251, width:308, height:14, text:"lights, benches) with visual pickers & spacing." },
+        { type:"label", x:16, y:235, width:308, height:14, text:"v"+PLUGIN_VERSION+": Tropical Beach 1-5 tree picker" },
+        { type:"label", x:16, y:251, width:308, height:14, text:"with custom colours & crisp black None text." },
         { type:"label", x:16, y:267, width:308, height:14, text:"See CHANGELOG.md on GitHub for full history." }
     ];
 }

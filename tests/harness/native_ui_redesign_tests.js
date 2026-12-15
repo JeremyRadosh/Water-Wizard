@@ -47,6 +47,15 @@ function createHarness(opts) {
         { index: 7, identifier: 'rct2.footpath_item.jumpfnt1', name: 'Jumping Fountains', baseImageId: 80008 },
         { index: 8, identifier: 'rct2tt.footpath_item.firhydrt', name: 'Fire Hydrant', baseImageId: 80009 }
     ];
+    const smallScenery = (opts && opts.smallScenery) || [
+        { index: 0, identifier: 'fidwell.v2.scenery_small.th1', name: 'Canary Palm', flags: (1 << 28) | 1, baseImageId: 85001 },
+        { index: 1, identifier: 'fidwell.v1.scenery_small.sbh3plm2', name: 'Colorable Palm', flags: (1 << 28) | 1, baseImageId: 85002 },
+        { index: 2, identifier: 'rct2.scenery_small.tpm', name: 'Stock Palm', flags: (1 << 28) | 1, baseImageId: 85003 },
+        { index: 3, identifier: 'rct2.scenery_small.tco', name: 'Oak Tree', flags: (1 << 28) | 1, baseImageId: 85004 },
+        { index: 4, identifier: 'custom.scenery_small.neonpalm', name: 'Neon Tree', flags: (1 << 28) | 1, baseImageId: 85005 },
+        { index: 5, identifier: 'rct2.scenery_small.tcf', name: 'Caucasian Fir', flags: (1 << 28) | 1, baseImageId: 85006 },
+        { index: 6, identifier: 'fidwell.v1.scenery_small.sb2palm1', name: 'Cabana Porch', flags: 1, baseImageId: 85007 }
+    ];
     const windows = new Map();
     const menuItems = {};
     let activeTool = null;
@@ -147,6 +156,9 @@ function createHarness(opts) {
                 if (id === 60012) return makeRle([245, 205, 50, 100]);      // Railings: 3 colors (Primary + Secondary + Tertiary)
                 if (id === 60010) return { type: 'raw', width: 2, height: 1, data: new Uint8Array([245, 206]) }; // Brick Wall: 2 colors
                 if (id === 60013) return { type: 'raw', width: 2, height: 1, data: new Uint8Array([120, 121]) }; // Hedge: non-colorable (0 colors)
+                if (id === 85001) return { type: 'raw', width: 2, height: 1, data: new Uint8Array([120, 121]) }; // Canary Palm: 0 colors
+                if (id === 85002) return makeRle([245, 205]); // Colorable Palm: 2 colors (Primary + Secondary)
+                if (id === 85005) return makeRle([245, 205, 50]); // Neon Tree: 3 colors
                 return { type: 'raw', width: 1, height: 1, data: new Uint8Array([120]) };
             },
             draw(id, size, cb) {
@@ -227,6 +239,7 @@ function createHarness(opts) {
                 if (kind === 'terrain_edge') return terrainEdges;
                 if (kind === 'footpath_surface') return footpathSurfaces;
                 if (kind === 'footpath_addition') return footpathAdditions;
+                if (kind === 'small_scenery') return smallScenery;
                 return [];
             }
         },
@@ -496,8 +509,8 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(fenceBtn.height, 36);
     assert.equal(typeof fenceBtn.image, 'number', 'Default Fence swatch ("None") must render as an image button via imageManager');
     const noneDraw = h.drawnImages.get(fenceBtn.image);
-    assert(noneDraw && noneDraw.ops.some(o => o.op === 'text' && o.text === 'None'),
-        'Default Fence preview sprite must draw centered "None" text');
+    assert(noneDraw && noneDraw.ops.some(o => o.op === 'text' && o.text === '{BLACK}None'),
+        'Default Fence preview sprite must draw crisp black "{BLACK}None" text');
     assert.equal(fenceBtn.tooltip, 'Fence style: None (click to choose canal fence)');
     assertNoNonGroupOverlap(win.widgets, 'River tab (Pathways & Walls Wall+Path+Fence swatch mode)');
 
@@ -836,4 +849,100 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(h2.allocatedImages.size, 0, 'map.change must free both fence and furniture preview allocations');
 }
 
-console.log('PASS: OpenRCT2-native tabbed UI, colour picker auto-hide, spinners, visual Wall/Path/Fence/Furniture pickers, pagination, and auto-save persistence verified');
+// 7. Tropical Beach 1-5 tree selector: all loaded trees, crisp {BLACK}None, 1-3 per-slot colour pickers, persistence & max-5 cap
+{
+    const sharedStore = {};
+    const h = createHarness({ sharedStore });
+    h.menuItems['Water Wizard']();
+    const win = h.ui.getWindow('river-waterfall-builder');
+
+    // Switch Style to Tropical Beach (index 4) -> height stays 442, hint hides, 5 tree slots + count label show
+    win.findWidget('landscapingTypeDropdown').onChange(4);
+    assert.equal(win.height, 442, 'Tropical Beach must keep compact 442px height');
+    assert.equal(win.findWidget('riverStyleHintLabel').isVisible, false);
+    assert.equal(win.findWidget('tropicalTreesCountLabel').isVisible, true);
+    assert.equal(win.findWidget('tropicalTreesCountLabel').text, 'Trees: None');
+    for (let s = 0; s < 5; s++) {
+        const sb = win.findWidget('tropicalTreeSlotButton_' + s);
+        assert.equal(sb.isVisible, true);
+        assert.equal(sb.isDisabled, false);
+        const draw = h.drawnImages.get(sb.image);
+        assert(draw && draw.ops.some(o => o.op === 'text' && o.text === '{BLACK}None'),
+            'Empty tree slot must draw crisp black "{BLACK}None" text');
+    }
+    assertNoNonGroupOverlap(win.widgets, 'River tab (Tropical Beach empty tree slots)');
+
+    // Click slot 0 -> opens multi-select Tropical Beach Trees popup showing ALL loaded trees (palms first, non-tree Cabana excluded)
+    win.findWidget('tropicalTreeSlotButton_0').onClick();
+    const treeWin = h.ui.getWindow('rwb-visual-object-picker');
+    assert(treeWin && treeWin.title === 'Tropical Beach Trees');
+    const itemBtns = treeWin.widgets.filter(w => w.name && w.name.startsWith('visualPickerItem_'));
+    assert.equal(itemBtns.length, 6, 'Must list all 6 loaded trees (palms + non-palms) while excluding non-tree Cabana Porch');
+    assert.deepEqual(
+        Array.from(itemBtns, b => b.tooltip),
+        [
+            'Canary Palm (click to select)',
+            'Colorable Palm (click to select)',
+            'Stock Palm (click to select)',
+            'Neon Tree (click to select)',
+            'Oak Tree (click to select)',
+            'Caucasian Fir (click to select)'
+        ]
+    );
+    assertNoNonGroupOverlap(treeWin.widgets, 'Tropical Beach Trees popup');
+
+    // Pick 0-color Canary Palm (index 0) and 2-color Colorable Palm (index 1), then non-palm Oak Tree (index 4)
+    h.ui.getWindow('rwb-visual-object-picker').findWidget('visualPickerItem_0').onClick();
+    h.ui.getWindow('rwb-visual-object-picker').findWidget('visualPickerItem_1').onClick();
+    h.ui.getWindow('rwb-visual-object-picker').findWidget('visualPickerItem_4').onClick();
+    const afterPick = h.ui.getWindow('rwb-visual-object-picker');
+    assert(afterPick && afterPick.title === 'Tropical Beach Trees', 'Multi-select tree picker must remain open while toggling trees');
+    assert.equal(afterPick.findWidget('visualPickerFooterLabel').text, 'Selected: 3 / 5');
+    assert.equal(win.findWidget('tropicalTreesCountLabel').text, 'Trees: 3 / 5');
+
+    // Slot 0 (Canary Palm: 0 colors) hides colour pickers; Slot 1 (Colorable Palm: 2 colors) shows Primary & Secondary only
+    assert.equal(win.findWidget('tropicalTreeSlotPrimary_0').isVisible, false);
+    assert.equal(win.findWidget('tropicalTreeSlotPrimary_1').isVisible, true);
+    assert.equal(win.findWidget('tropicalTreeSlotSecondary_1').isVisible, true);
+    assert.equal(win.findWidget('tropicalTreeSlotTertiary_1').isVisible, false);
+    assertNoNonGroupOverlap(win.widgets, 'River tab (Tropical Beach 3 trees + colour pickers)');
+
+    // Change Slot 1 primary & secondary colour -> persists and redraws preview in-place with 0 leaked allocations
+    const allocBefore = h.allocatedImages.size;
+    win.findWidget('tropicalTreeSlotPrimary_1').onChange(21);
+    win.findWidget('tropicalTreeSlotSecondary_1').onChange(29);
+    assert.equal(h.allocatedImages.size, allocBefore, 'Changing tree slot colour must redraw in-place without leaking image slots');
+
+    // Select 2 more (Stock Palm + Neon Tree -> 5/5) then attempt a 6th (Caucasian Fir) -> capped cleanly at 5
+    h.ui.getWindow('rwb-visual-object-picker').findWidget('visualPickerItem_2').onClick();
+    h.ui.getWindow('rwb-visual-object-picker').findWidget('visualPickerItem_3').onClick();
+    h.ui.getWindow('rwb-visual-object-picker').findWidget('visualPickerItem_5').onClick();
+    assert.equal(win.findWidget('tropicalTreesCountLabel').text, 'Trees: 5 / 5');
+    assert.equal(h.ctx.selectedTropicalTrees.length, 5);
+    h.ui.getWindow('rwb-visual-object-picker').findWidget('tropicalTreePickerDone').onClick();
+    assert.equal(h.ui.getWindow('rwb-visual-object-picker'), null);
+
+    // Edge=0 disables slots and colour pickers; Forest hides them
+    for (let d = 0; d < 3; d++) win.findWidget('landscapingWidthSpinner').onDecrement();
+    assert.equal(win.findWidget('tropicalTreeSlotButton_0').isDisabled, true);
+    assert.equal(win.findWidget('tropicalTreeSlotPrimary_1').isDisabled, true);
+    win.findWidget('landscapingWidthSpinner').onIncrement();
+
+    // Reload persistence check for selectedTropicalTrees and slot colours
+    const h2 = createHarness({ sharedStore });
+    h2.menuItems['Water Wizard']();
+    const win2 = h2.ui.getWindow('river-waterfall-builder');
+    assert.equal(win2.findWidget('tropicalTreesCountLabel').text, 'Trees: 5 / 5');
+    assert.equal(win2.findWidget('tropicalTreeSlotPrimary_1').colour, 21);
+    assert.equal(win2.findWidget('tropicalTreeSlotSecondary_1').colour, 29);
+    assert.equal(win2.findWidget('tropicalTreeSlotButton_2').tooltip, 'Beach tree 3: Oak Tree (click to change)');
+
+    win2.findWidget('landscapingTypeDropdown').onChange(1); // Forest
+    assert.equal(win2.findWidget('tropicalTreeSlotButton_0').isVisible, false);
+    assert.equal(win2.findWidget('tropicalTreeSlotPrimary_1').isVisible, false);
+
+    h2.triggerMapChange();
+    assert.equal(h2.allocatedImages.size, 0, 'map.change must free all cached preview allocations including tree slots');
+}
+
+console.log('PASS: OpenRCT2-native tabbed UI, colour picker auto-hide, spinners, visual Wall/Path/Fence/Furniture/Tree pickers, pagination, and auto-save persistence verified');
