@@ -267,4 +267,106 @@ function buildSandbox(smallSceneryObjects, W = 50, H = 40) {
     assert.equal(h.ctx.statusText, 'No forest trees selected; forest shore built without trees.');
 }
 
-console.log('PASS: Forest tree selection (1-5 trees + custom colours), woodland-first ordering, 0-tree warning, post-waterfall ordering, and Edge safety verified');
+// 5. Built waterfall corridor landscaping & trees: painted Forest textures + trees along built waterfalls, skipped ignored, Edge=0 paints 0 trees
+{
+    const trees = [
+        { index: 12, identifier: 'rct2.scenery_small.tco', name: 'Oak Tree', flags: FLAG_TREE | FLAG_FULL },
+        { index: 14, identifier: 'custom.scenery_small.pine', name: 'Alpine Pine', flags: FLAG_TREE | FLAG_FULL }
+    ];
+    const h = buildSandbox(trees, 60, 40);
+    h.ctx.toggleTropicalTreeSelectionV09140('rct2.scenery_small.tco', 'forest');
+    h.ctx.toggleTropicalTreeSelectionV09140('custom.scenery_small.pine', 'forest');
+    for (let y = 0; y < 40; y++) {
+        for (let x = 0; x < 60; x++) {
+            h.tiles[y][x].elements[0].baseHeight = x < 24 ? 20 : (x < 36 ? 16 : 12);
+        }
+    }
+    const pts = [];
+    for (let x = 8; x <= 50; x++) pts.push([x, 20]);
+    h.ctx.landscapingDensity = 'high';
+    h.ctx.loadRiverTestSelection({
+        format: 1, mapWidth: 60, mapHeight: 40,
+        points: pts, strokeStarts: [0],
+        riverWidth: 2, riverDepth: 2, waterLevel: 1, landscapingWidth: 3,
+        generateWater: true, selectedBankType: 'gentle_slope',
+        landscapingOptions: { lushVegetation: true, rockyShore: false, pathwaysWalls: false, sandyShore: false, cliffs: false },
+        waterfallSettings: []
+    }, 'Forest Built Waterfall Corridor');
+    h.ctx.riverBuildWithFeedback();
+    h.flush();
+
+    const candCount = h.ctx.riverWaterfallCandidates.length;
+    assert(candCount >= 1, `Expected >=1 waterfall candidate; got ${candCount}`);
+    const cand = h.ctx.riverWaterfallCandidates[0];
+    // Simulate candidate 0 built with a narrow wet drop/pool down y=20..21 inside a wider corridor,
+    // plus outer dry Edge outside the painted flat sections at midX
+    const midX = Math.round((cand.upperContact[0].x + cand.lowerContact[0].x) / 2);
+    const builtTiles = [];
+    for (let x = Math.min(cand.upperContact[0].x, cand.lowerContact[0].x); x <= Math.max(cand.upperContact[0].x, cand.lowerContact[0].x); x++) {
+        for (let y = 20; y <= 21; y++) {
+            builtTiles.push({ x, y });
+            h.tiles[y][x].elements[0].waterHeight = 16;
+            h.tiles[y][x].elements[0].surfaceStyle = 0;
+        }
+    }
+    cand.builtTilesV09141 = builtTiles;
+    h.ctx.waterfallWizardSelections[0].state = 'built';
+    if (candCount > 1) {
+        h.ctx.waterfallWizardSelections[1].state = 'skipped';
+    }
+
+    h.ctx.waterfallWizardFinish();
+    h.flush();
+
+    // Verify waterfall wet bed, flanking corridor banks, and outer Edge hillside around midX were painted with Forest textures
+    assert([7, 8].includes(h.tiles[20][midX].elements[0].surfaceStyle), 'Built waterfall bed must be Forest-painted');
+    assert([7, 8].includes(h.tiles[18][midX].elements[0].surfaceStyle), 'Flanking waterfall corridor bank must be Forest-painted');
+    assert([7, 8].includes(h.tiles[16][midX].elements[0].surfaceStyle), 'Waterfall Edge hillside must be Forest-painted');
+    // Verify trees were placed in the flanking Edge band along the waterfall (and never on water, rock, or dist<=1 rim)
+    const wfEdgeTrees = h.placedScenery.filter(sc => Math.abs(sc.tx - midX) <= 3 && (sc.ty <= 18 || sc.ty >= 23));
+    assert(wfEdgeTrees.length >= 1, 'Expected Forest trees in the Edge band flanking the built waterfall');
+    for (const sc of h.placedScenery) {
+        const surf = h.tiles[sc.ty][sc.tx].elements[0];
+        assert.equal(surf.waterHeight, 0, 'Tree must never sit in waterfall water');
+        assert.equal(surf.surfaceStyle, 7, 'Tree must never sit on Rock outcrop');
+        const touchesWater = builtTiles.some(bt => Math.max(Math.abs(bt.x - sc.tx), Math.abs(bt.y - sc.ty)) <= 1);
+        assert.equal(touchesWater, false, 'Tree must never sit on the 1-tile rim directly touching waterfall water');
+    }
+    assert(h.logs.some(l => l.indexOf('FOREST waterfalls:') >= 0), 'Diagnostic log must record FOREST waterfalls paint');
+
+    // Also verify Edge=0 paints the built waterfall corridor cleanly with 0 trees and 0 spill outside corridor
+    const hZero = buildSandbox(trees, 60, 40);
+    hZero.ctx.toggleTropicalTreeSelectionV09140('rct2.scenery_small.tco', 'forest');
+    for (let y = 0; y < 40; y++) {
+        for (let x = 0; x < 60; x++) {
+            hZero.tiles[y][x].elements[0].baseHeight = x < 24 ? 20 : (x < 36 ? 16 : 12);
+        }
+    }
+    hZero.ctx.landscapingDensity = 'high';
+    hZero.ctx.loadRiverTestSelection({
+        format: 1, mapWidth: 60, mapHeight: 40,
+        points: pts, strokeStarts: [0],
+        riverWidth: 2, riverDepth: 2, waterLevel: 1, landscapingWidth: 0,
+        generateWater: true, selectedBankType: 'gentle_slope',
+        landscapingOptions: { lushVegetation: true, rockyShore: false, pathwaysWalls: false, sandyShore: false, cliffs: false },
+        waterfallSettings: []
+    }, 'Forest Built Waterfall Edge 0');
+    hZero.ctx.riverBuildWithFeedback();
+    hZero.flush();
+    const zCand = hZero.ctx.riverWaterfallCandidates[0];
+    const zMidX = Math.round((zCand.upperContact[0].x + zCand.lowerContact[0].x) / 2);
+    const zBuilt = [];
+    for (let x = Math.min(zCand.upperContact[0].x, zCand.lowerContact[0].x); x <= Math.max(zCand.upperContact[0].x, zCand.lowerContact[0].x); x++) {
+        zBuilt.push({ x, y: 20 });
+        hZero.tiles[20][x].elements[0].waterHeight = 16;
+    }
+    zCand.builtTilesV09141 = zBuilt;
+    hZero.ctx.waterfallWizardSelections[0].state = 'built';
+    hZero.ctx.waterfallWizardFinish();
+    hZero.flush();
+    assert([7, 8].includes(hZero.tiles[20][zMidX].elements[0].surfaceStyle), 'Edge=0 built waterfall corridor must still be painted');
+    assert.equal(hZero.tiles[14][zMidX].elements[0].surfaceStyle, 0, 'Edge=0 must not spill outside waterfall corridor');
+    assert.equal(hZero.placedScenery.length, 0, 'Edge=0 built waterfall must place 0 trees');
+}
+
+console.log('PASS: Forest tree selection (1-5 trees + custom colours), woodland-first ordering, 0-tree warning, post-waterfall ordering, built-waterfall landscaping, and Edge safety verified');

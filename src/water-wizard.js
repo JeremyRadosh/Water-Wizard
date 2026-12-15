@@ -6001,6 +6001,9 @@ function waterfallPreviewOpen(){
             typeof riverPaintRiverwalkEdgesV09125==='function'&&builtCount>0){
             riverPaintRiverwalkEdgesV09125(getPaintedRiverbedTiles());
         }
+        if(builtCount>0&&typeof riverPaintBuiltWaterfallsLandscapingV09141==='function'){
+            riverPaintBuiltWaterfallsLandscapingV09141();
+        }
         var postWfPalmRes='';
         var postWfForestRes='';
         if(typeof riverFlushTropicalPalmsV09123==='function')
@@ -7976,6 +7979,7 @@ function waterfallWizardBuildCore(perf){
         var moreFalls=waterfallWizardIndex+1<riverWaterfallCandidates.length;
         riverWorkClose(); // Done alone completes/ends the wizard; work progress still closes after each build.
         var nextAt=Date.now();
+        c.builtTilesV09141=changed.map(function(t){return {x:t.x,y:t.y};});
         waterfallWizardNext('built');
         if(shouldChurn)waterfallChurnAtBase(churnPlan,churnCandidate,function(result){
             log('CHURN DECORATION FINISHED #'+perf.ordinal+': '+result);
@@ -14478,17 +14482,20 @@ function riverResetPendingForestEdgeV09141() {
     riverPendingForestStructuralV09141 = {};
 }
 function riverRecordPendingEdgeMapV09141(edgeMap, structuralMap, edgeTiles, structuralTiles) {
-    var i, p, sf;
+    var i, p, sf, ek;
     for (i = 0; i < (edgeTiles || []).length; i++) {
         p = edgeTiles[i];
         if (p && Number.isInteger(p.x) && Number.isInteger(p.y)) {
-            sf = typeof getSurface === 'function' ? getSurface(p.x, p.y) : null;
-            edgeMap[p.x + ',' + p.y] = {
-                x: p.x,
-                y: p.y,
-                origBase: sf ? sf.baseHeight : null,
-                origSlope: sf ? sf.slope : null
-            };
+            ek = p.x + ',' + p.y;
+            if (!edgeMap[ek]) {
+                sf = typeof getSurface === 'function' ? getSurface(p.x, p.y) : null;
+                edgeMap[ek] = {
+                    x: p.x,
+                    y: p.y,
+                    origBase: sf ? sf.baseHeight : null,
+                    origSlope: sf ? sf.slope : null
+                };
+            }
         }
     }
     for (i = 0; i < (structuralTiles || []).length; i++) {
@@ -14891,6 +14898,139 @@ function riverFlushForestTreesV09141(label) {
     var pendingMap = riverPendingForestEdgeV09141;
     riverResetPendingForestEdgeV09141();
     return riverFlushEdgeTreesV09141('forest', pendingMap, structural, label);
+}
+function riverPromoteWaterfallRimEdgeV09141(wfBanks, wfBedKeys, priorStruct, structuralMap, recordFn, excludeSurfaceStyle) {
+    var rimEdge = [];
+    for (var i = 0; i < wfBanks.length; i++) {
+        var b = wfBanks[i], bk = b.x + ',' + b.y;
+        if (priorStruct[bk]) continue;
+        var touchesWfBed = false;
+        for (var dy = -1; dy <= 1 && !touchesWfBed; dy++) {
+            for (var dx = -1; dx <= 1; dx++) {
+                if (wfBedKeys[(b.x + dx) + ',' + (b.y + dy)]) {
+                    touchesWfBed = true;
+                    break;
+                }
+            }
+        }
+        if (touchesWfBed) continue;
+        var sf = getSurface(b.x, b.y);
+        if (!sf || sf.waterHeight > 0 || (sf.slope & 16) !== 0 || !riverIsOwnedSurface(sf)) continue;
+        if (typeof excludeSurfaceStyle === 'number' && sf.surfaceStyle === excludeSurfaceStyle) continue;
+        var tile = map.getTile(b.x, b.y);
+        if (!tile || !tile.elements || tile.elements.length !== 1 || tile.elements[0].type !== 'surface') continue;
+        delete structuralMap[bk];
+        rimEdge.push({ x: b.x, y: b.y });
+    }
+    if (rimEdge.length) recordFn(rimEdge, []);
+}
+function riverPaintBuiltWaterfallsLandscapingV09141() {
+    var isForest = !!(landscapingOptions && landscapingOptions.lushVegetation);
+    var isBeach = !!(landscapingOptions && landscapingOptions.sandyShore);
+    if (!isForest && !isBeach) return;
+    if (typeof riverWaterfallCandidates === 'undefined' || !riverWaterfallCandidates || !riverWaterfallCandidates.length) return;
+    if (typeof waterfallWizardSelections === 'undefined' || !waterfallWizardSelections) return;
+
+    var wfBed = [], wfBedKeys = {}, wfBankRaw = [], wfBankRawKeys = {};
+    function addBedPt(pt) {
+        if (!pt || !Number.isInteger(pt.x) || !Number.isInteger(pt.y)) return;
+        var k = pt.x + ',' + pt.y;
+        if (wfBedKeys[k]) return;
+        wfBedKeys[k] = true;
+        wfBed.push({ x: pt.x, y: pt.y });
+    }
+    function addBankRawPt(pt) {
+        if (!pt || !Number.isInteger(pt.x) || !Number.isInteger(pt.y)) return;
+        var k = pt.x + ',' + pt.y;
+        if (wfBankRawKeys[k]) return;
+        wfBankRawKeys[k] = true;
+        wfBankRaw.push({ x: pt.x, y: pt.y });
+    }
+
+    for (var i = 0; i < riverWaterfallCandidates.length; i++) {
+        var st = waterfallWizardSelections[i];
+        var c = riverWaterfallCandidates[i];
+        if (!st || st.state !== 'built' || !c) continue;
+        var j;
+        if (Array.isArray(c.builtTilesV09141)) {
+            for (j = 0; j < c.builtTilesV09141.length; j++) addBedPt(c.builtTilesV09141[j]);
+        }
+        if (c.stepPlan && Array.isArray(c.stepPlan.allTiles)) {
+            for (j = 0; j < c.stepPlan.allTiles.length; j++) addBedPt(c.stepPlan.allTiles[j]);
+        }
+        if (c.stepPlan && Array.isArray(c.stepPlan.rows)) {
+            for (j = 0; j < c.stepPlan.rows.length; j++) {
+                var rowTiles = c.stepPlan.rows[j] && c.stepPlan.rows[j].tiles;
+                if (Array.isArray(rowTiles)) {
+                    for (var rj = 0; rj < rowTiles.length; rj++) addBedPt(rowTiles[rj]);
+                }
+            }
+        }
+        if (Array.isArray(c.tiles)) {
+            for (j = 0; j < c.tiles.length; j++) {
+                var ct = c.tiles[j];
+                var csf = (ct && Number.isInteger(ct.x) && Number.isInteger(ct.y)) ? getSurface(ct.x, ct.y) : null;
+                if (csf && csf.waterHeight > 0) addBedPt(ct);
+                else addBankRawPt(ct);
+            }
+        }
+    }
+    if (!wfBed.length) return;
+
+    var bankReach = Math.max((typeof riverDepth === 'number' ? riverDepth : 2) + 1, 2);
+    if (typeof waterfallGetAuthorizedFootprint === 'function') {
+        var auth = waterfallGetAuthorizedFootprint() || {};
+        for (var bi = 0; bi < wfBed.length; bi++) {
+            var bp = wfBed[bi];
+            for (var dy = -bankReach; dy <= bankReach; dy++) {
+                for (var dx = -bankReach; dx <= bankReach; dx++) {
+                    var ak = (bp.x + dx) + ',' + (bp.y + dy);
+                    if (auth[ak]) addBankRawPt({ x: bp.x + dx, y: bp.y + dy });
+                }
+            }
+        }
+    }
+
+    var wfBanks = [];
+    for (var kIdx = 0; kIdx < wfBankRaw.length; kIdx++) {
+        var bPt = wfBankRaw[kIdx], bKey = bPt.x + ',' + bPt.y;
+        if (wfBedKeys[bKey]) continue;
+        var bsf = getSurface(bPt.x, bPt.y);
+        if (!bsf || bsf.waterHeight > 0) continue;
+        wfBanks.push(bPt);
+    }
+
+    if (isForest) {
+        var priorForestStruct = Object.assign({}, riverPendingForestStructuralV09141);
+        var wfForestRes = riverPaintForestV09102(wfBed, wfBanks, false);
+        riverLogForestV09102(wfForestRes, 'waterfalls');
+        if (wfForestRes && !wfForestRes.error && !wfForestRes.skipped && landscapingWidth > 0) {
+            riverPromoteWaterfallRimEdgeV09141(
+                wfBanks, wfBedKeys, priorForestStruct, riverPendingForestStructuralV09141,
+                riverRecordForestEdgeV09141, wfForestRes.rockIndex
+            );
+        }
+    }
+    if (isBeach) {
+        var priorBeachStruct = Object.assign({}, riverPendingTropicalStructuralV09123);
+        var wfSandRes = riverPaintSandyTerrainV09099(wfBed, wfBanks);
+        if (wfSandRes.error) {
+            addDiagnostic('SANDY SHORE waterfalls: ' + wfSandRes.error +
+                '; texture rollback errors=' + wfSandRes.rollbackErrors, true);
+        } else if (wfSandRes.skipped) {
+            addDiagnostic('SANDY SHORE waterfalls skipped: ' + wfSandRes.skipped, true);
+        } else if (wfSandRes.painted !== undefined) {
+            addDiagnostic('SANDY SHORE waterfalls: painted ' + wfSandRes.painted +
+                ' bed/bank tiles with loaded Sand surface index ' + wfSandRes.sandIndex +
+                '; waterfall terrain, water and edge styles unchanged.', false);
+        }
+        if (wfSandRes && !wfSandRes.error && !wfSandRes.skipped && landscapingWidth > 0) {
+            riverPromoteWaterfallRimEdgeV09141(
+                wfBanks, wfBedKeys, priorBeachStruct, riverPendingTropicalStructuralV09123,
+                riverRecordTropicalEdgeV09123, null
+            );
+        }
+    }
 }
 
 function riverFindRetainingWallEdgeStyleV09125() {
