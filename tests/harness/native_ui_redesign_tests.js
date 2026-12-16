@@ -288,11 +288,11 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     const win = h.ui.getWindow('river-waterfall-builder');
     assert(win, 'Main window must open');
     assert.equal(win.width, 340);
-    assert.equal(win.height, 442);
+    assert.equal(win.height, 596);
     assert.equal(win.findWidget('statusLabel'), null, 'Cramped statusLabel line must be removed from main window');
     assert.equal(win.findWidget('riverBankTypeDropdown'), null, 'Redundant Bank dropdown must be removed in unified Style UI');
     assert.deepEqual(Array.from(win.findWidget('landscapingTypeDropdown').items),
-        ['Natural (Plain)', 'Forest', 'Rocky Shore', 'Riverwalk', 'Tropical Beach']);
+        ['Grassy', 'Forest', 'Rocky Shore', 'Riverwalk', 'Tropical Beach']);
     assert.equal(win.findWidget('landscapingDensityLabel'), null, 'Obsolete single global Density label must be removed');
     assert.equal(win.findWidget('landscapingDensityDropdown'), null, 'Obsolete single global Density dropdown must be removed');
     assert.equal(win.tabs.length, 2);
@@ -383,19 +383,19 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(autoBox.isChecked, true, 'Auto-save defaults ON');
     assert.equal(saveBtn.isDisabled, true, 'Save Now is disabled while Auto-save is ON');
 
-    // Style defaults to None -> Edge is disabled, unified scenery rows are hidden, legacy saved Cliffs prefs fall back to Natural (Plain)
+    // Style defaults to Grassy -> Edge is enabled, unified scenery rows are visible at 596px, legacy saved Cliffs prefs fall back to Grassy
     assert.equal(win.findWidget('landscapingTypeDropdown').selectedIndex, 0);
-    assert.equal(win.findWidget('landscapingWidthLabel').isDisabled, true, 'Edge label disabled when Style is None');
-    assert.equal(win.findWidget('landscapingWidthSpinner').isDisabled, true, 'Edge spinner disabled when Style is None');
-    assert.equal(win.findWidget('sceneryTreeDensityDropdown').isVisible, false, 'Tree density hidden in Natural (Plain)');
-    assert.equal(win.findWidget('sceneryShrubDensityDropdown').isVisible, false, 'Shrub density hidden in Natural (Plain)');
-    assert.equal(win.findWidget('landscapingTotalLabel').text, 'Edge: off');
+    assert.equal(win.findWidget('landscapingWidthLabel').isDisabled, false, 'Edge label enabled when Style is Grassy');
+    assert.equal(win.findWidget('landscapingWidthSpinner').isDisabled, false, 'Edge spinner enabled when Style is Grassy');
+    assert.equal(win.findWidget('sceneryTreeDensityDropdown').isVisible, true, 'Tree density visible in Grassy');
+    assert.equal(win.findWidget('sceneryShrubDensityDropdown').isVisible, true, 'Shrub density visible in Grassy');
+    assert.equal(win.findWidget('landscapingTotalLabel').text, 'With edge: 14 tiles');
 
-    // Increment width (4 -> 5), switch Style to Tropical Beach -> Edge & both Density dropdowns enable & footprint includes Edge
+    // Increment width (4 -> 5), switch Style to Tropical Beach -> Edge & both Density dropdowns stay enabled & footprint includes Edge
     win.findWidget('riverWidthSpinner').onIncrement();
     assert.equal(win.findWidget('riverWidthSpinner').text, '5');
     assert.equal(win.findWidget('totalWidthLabel').text, 'Footprint: 9 tiles wide');
-    assert.equal(win.findWidget('landscapingTotalLabel').text, 'Edge: off');
+    assert.equal(win.findWidget('landscapingTotalLabel').text, 'With edge: 15 tiles');
 
     win.findWidget('landscapingTypeDropdown').onChange(4); // Tropical Beach
     assert.equal(win.findWidget('landscapingWidthLabel').isDisabled, false, 'Edge label enabled when Style is Tropical Beach');
@@ -427,12 +427,13 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(savedAuto.sceneryStyleDensities.tropical.shrubs, 'low');
     assert.equal(savedAuto.sceneryStyleDensities.forest.trees, 'medium');
 
-    // Switching Style back to None disables Edge & collapses height to 442 without erasing stored values
-    win.findWidget('landscapingTypeDropdown').onChange(0); // None
-    assert.equal(win.height, 442);
-    assert.equal(win.findWidget('landscapingWidthSpinner').isDisabled, true);
-    assert.equal(win.findWidget('sceneryTreeDensityDropdown').isVisible, false);
-    assert.equal(win.findWidget('landscapingTotalLabel').text, 'Edge: off');
+    // Switching Style back to Grassy preserves 596px unified layout & Edge without altering stored Tropical values
+    win.findWidget('landscapingTypeDropdown').onChange(0); // Grassy
+    assert.equal(win.height, 596);
+    assert.equal(win.findWidget('landscapingWidthSpinner').isDisabled, false);
+    assert.equal(win.findWidget('sceneryTreeDensityDropdown').isVisible, true);
+    assert.equal(win.findWidget('sceneryTreeDensityDropdown').selectedIndex, 1, 'Grassy tree density stays independent at Medium');
+    assert.equal(win.findWidget('landscapingTotalLabel').text, 'With edge: 15 tiles');
     win.findWidget('landscapingTypeDropdown').onChange(4); // Back to Tropical Beach for Edge=0 test below
     assert.equal(win.findWidget('landscapingWidthSpinner').isDisabled, false);
     assert.equal(win.findWidget('sceneryTreeDensityDropdown').isDisabled, false);
@@ -488,11 +489,10 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     h.menuItems['Water Wizard']();
     const win = h.ui.getWindow('river-waterfall-builder');
 
-    // Initially Style=Natural (Plain) -> style hint is visible, Riverwalk & dual scenery controls are hidden
-    assert.equal(win.findWidget('riverStyleHintLabel').isVisible, true);
-    assert(win.findWidget('riverStyleHintLabel').text.includes('Gentle sloped'));
-    assert.equal(win.findWidget('sceneryTreeDensityDropdown').isVisible, false);
-    assert.equal(win.findWidget('sceneryShrubDensityDropdown').isVisible, false);
+    // Initially Style=Grassy -> Riverwalk & hint are hidden, dual scenery controls are visible at 596px
+    assert.equal(win.findWidget('riverStyleHintLabel').isVisible, false);
+    assert.equal(win.findWidget('sceneryTreeDensityDropdown').isVisible, true);
+    assert.equal(win.findWidget('sceneryShrubDensityDropdown').isVisible, true);
     assert.equal(win.findWidget('canalWallStyleLabel').isVisible, false);
     assert.equal(win.findWidget('canalWallStyleButton').isVisible, false);
     assert.equal(win.findWidget('riverwalkPathStyleLabel').isVisible, false);
@@ -502,7 +502,7 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(win.findWidget('riverwalkStraightenLabel').isVisible, false, 'Auto-straighten must hide when Style != Riverwalk');
     assert.equal(win.findWidget('riverwalkStraightenDropdown').isVisible, false, 'Auto-straighten dropdown must hide when Style != Riverwalk');
 
-    // Legacy Cliffs preference falls back cleanly to Natural (Plain)
+    // Legacy Cliffs preference falls back cleanly to Grassy
     const cliffsPrefStore = {
         'OpenAI.RiverWaterfallBuilder.UserPreferences.v1': {
             format: 1, selectedBankType: 'cliffs',
@@ -512,8 +512,8 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     const hLegacyCliffs = createHarness({ sharedStore: cliffsPrefStore });
     hLegacyCliffs.menuItems['Water Wizard']();
     const winCliffs = hLegacyCliffs.ui.getWindow('river-waterfall-builder');
-    assert.equal(winCliffs.findWidget('landscapingTypeDropdown').selectedIndex, 0, 'Saved Cliffs prefs must fall back to Natural (Plain)');
-    assert.equal(winCliffs.height, 442);
+    assert.equal(winCliffs.findWidget('landscapingTypeDropdown').selectedIndex, 0, 'Saved Cliffs prefs must fall back to Grassy');
+    assert.equal(winCliffs.height, 596);
     assert.equal(hLegacyCliffs.ctx.selectedBankType, 'gentle_slope');
     assert.equal(hLegacyCliffs.ctx.landscapingOptions.cliffs, false);
 
@@ -761,15 +761,15 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(winReload.findWidget('rockyShrubsCountLabel').isVisible, true);
     assert.equal(winReload.findWidget('riverStyleHintLabel').isVisible, false);
     assertNoNonGroupOverlap(winReload.widgets, 'River tab (Rocky Shore style mode)');
-    winReload.findWidget('landscapingTypeDropdown').onChange(0); // Natural (Plain)
-    assert.equal(winReload.height, 442, 'Switching to Natural (Plain) must collapse River tab to 442px');
-    assert.equal(winReload.findWidget('rockyTreesCountLabel').isVisible, false);
-    assert.equal(winReload.findWidget('rockyShrubsCountLabel').isVisible, false);
-    assert.equal(winReload.findWidget('sceneryTreeDensityDropdown').isVisible, false);
-    assert.equal(winReload.findWidget('rockyTreeSlotDensity_0').isVisible, false);
-    assert.equal(winReload.findWidget('riverStyleHintLabel').isVisible, true);
-    assert(winReload.findWidget('riverStyleHintLabel').text.includes('Gentle sloped'));
-    assertNoNonGroupOverlap(winReload.widgets, 'River tab (Natural style mode)');
+    winReload.findWidget('landscapingTypeDropdown').onChange(0); // Grassy
+    assert.equal(winReload.height, 596, 'Switching to Grassy must keep unified 596px River tab');
+    assert.equal(winReload.findWidget('rockyTreesCountLabel').isVisible, true);
+    assert.equal(winReload.findWidget('rockyShrubsCountLabel').isVisible, true);
+    assert.equal(winReload.findWidget('sceneryTreeDensityDropdown').isVisible, true);
+    assert.equal(winReload.findWidget('rockyTreeSlotDensity_0').isVisible, true);
+    assert.equal(winReload.findWidget('rockyTreeSlotDensity_0').isDisabled, true);
+    assert.equal(winReload.findWidget('riverStyleHintLabel').isVisible, false);
+    assertNoNonGroupOverlap(winReload.widgets, 'River tab (Grassy style mode)');
 
     // Map change frees cached imageManager preview allocations
     assert(hReload.allocatedImages.size > 0);
@@ -827,8 +827,8 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     h.menuItems['Water Wizard']();
     const win = h.ui.getWindow('river-waterfall-builder');
 
-    // Initially Natural -> window is 442px and furniture controls are hidden
-    assert.equal(win.height, 442);
+    // Initially Grassy -> window is 596px and Riverwalk furniture controls are hidden
+    assert.equal(win.height, 596);
     for (const wName of [
         'riverwalkBinStyleButton', 'riverwalkLightStyleButton', 'riverwalkBenchStyleButton',
         'riverwalkBinFreqSpinner', 'riverwalkLightFreqSpinner', 'riverwalkBenchFreqSpinner'
@@ -922,8 +922,8 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(win.height, 570, 'Returning to River tab must restore Riverwalk 570px height');
     win.findWidget('landscapingTypeDropdown').onChange(1); // Forest
     assert.equal(win.height, 596, 'Switching from Riverwalk to Forest must resize River tab to 596px');
-    win.findWidget('landscapingTypeDropdown').onChange(0); // Natural (Plain)
-    assert.equal(win.height, 442, 'Switching away from Riverwalk/scenery styles must collapse River tab back to 442px');
+    win.findWidget('landscapingTypeDropdown').onChange(0); // Grassy
+    assert.equal(win.height, 596, 'Switching from Forest to Grassy must stay 596px with unified Trees & Shrubs');
     win.findWidget('landscapingTypeDropdown').onChange(3); // Back to Riverwalk before reload check
     assert.equal(win.height, 570);
 
@@ -1152,9 +1152,9 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(win2.findWidget('rockyTreesCountLabel').text, 'Trees: 5 / 5');
     assert.equal(win2.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: 1 / 5');
     assertNoNonGroupOverlap(win2.widgets, 'River tab (Tropical Beach populated slots)');
-    win2.findWidget('landscapingTypeDropdown').onChange(0); // Natural (Plain)
-    assert.equal(win2.height, 442, 'Switching from tree style to Natural (Plain) must collapse River tab to 442px');
-    assert.equal(win2.findWidget('rockyTreeSlotButton_0').isVisible, false);
+    win2.findWidget('landscapingTypeDropdown').onChange(0); // Grassy
+    assert.equal(win2.height, 596, 'Switching from Tropical Beach to Grassy must keep unified 596px River tab');
+    assert.equal(win2.findWidget('rockyTreeSlotButton_0').isVisible, true);
     assert.equal(win2.findWidget('rockyTreeSlotPrimary_1').isVisible, false);
 
     // Rocky Shore UI: 596px height, 5 Trees + 5 Shrubs/Rocks + overall density + 1-5 weights + color + persistence (independent!)
@@ -1219,4 +1219,91 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(h3.allocatedImages.size, 0, 'map.change must free all cached preview allocations including tree slots');
 }
 
-console.log('PASS: OpenRCT2-native tabbed UI, colour picker auto-hide, spinners, visual Wall/Path/Fence/Furniture/Tree pickers, pagination, and auto-save persistence verified');
+// 8. Grassy style: unified 1-5 Trees & Shrubs/Rocks, independent persistence, untouched terrain surfaceStyle, and silent empty build
+{
+    const sharedStore = {};
+    const h = createHarness({ sharedStore });
+    h.menuItems['Water Wizard']();
+    const win = h.ui.getWindow('river-waterfall-builder');
+    assert.equal(win.findWidget('landscapingTypeDropdown').selectedIndex, 0);
+    assert.equal(win.findWidget('rockyTreesCountLabel').text, 'Trees: None');
+    assert.equal(win.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: None');
+
+    // Open Grassy Trees picker (woodland-first) & select Oak Tree + Shrubs & Rocks (Bush)
+    win.findWidget('rockyTreeSlotButton_0').onClick();
+    const gTreePicker = h.ui.getWindow('rwb-visual-object-picker');
+    assert(gTreePicker && gTreePicker.title === 'Grassy Trees');
+    assert.equal(gTreePicker.findWidget('visualPickerItem_1').tooltip, 'Oak Tree (click to select)');
+    gTreePicker.findWidget('visualPickerItem_1').onClick();
+    assert.equal(win.findWidget('rockyTreesCountLabel').text, 'Trees: 1 / 5');
+    win.findWidget('rockyTreeSlotDensity_0').onChange(4); // weight 5
+    win.findWidget('sceneryTreeDensityDropdown').onChange(2); // High
+
+    win.findWidget('rockyShrubSlotButton_0').onClick();
+    const gShrubPicker = h.ui.getWindow('rwb-visual-object-picker');
+    assert(gShrubPicker && gShrubPicker.title === 'Grassy Shrubs & Rocks');
+    gShrubPicker.findWidget('visualPickerItem_0').onClick(); // Bush
+    assert.equal(win.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: 1 / 5');
+    win.findWidget('rockyShrubSlotPrimary_0').onChange(14);
+    win.findWidget('rockyShrubSlotDensity_0').onChange(0); // weight 1
+    win.findWidget('sceneryShrubDensityDropdown').onChange(0); // Low
+    gShrubPicker.findWidget('tropicalTreePickerDone').onClick();
+
+    // Reload persistence check for Grassy
+    const hReload = createHarness({ sharedStore });
+    hReload.menuItems['Water Wizard']();
+    const winR = hReload.ui.getWindow('river-waterfall-builder');
+    assert.equal(winR.findWidget('landscapingTypeDropdown').selectedIndex, 0);
+    assert.equal(winR.findWidget('rockyTreesCountLabel').text, 'Trees: 1 / 5');
+    assert.equal(winR.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: 1 / 5');
+    assert.equal(winR.findWidget('rockyTreeSlotDensity_0').selectedIndex, 4);
+    assert.equal(winR.findWidget('sceneryTreeDensityDropdown').selectedIndex, 2);
+    assert.equal(winR.findWidget('sceneryShrubDensityDropdown').selectedIndex, 0);
+    assert.equal(hReload.ctx.selectedGrassyShrubs[0].primaryColour, 14);
+    assert.equal(hReload.ctx.selectedForestTrees.length, 0, 'Grassy selections stay independent from Forest');
+
+    // Edge collection leaves terrain surfaceStyle untouched and places scenery on Edge halo; 0 trees + 0 shrubs skips silently with NO popup error
+    const grid = {};
+    for (let x = 4; x <= 28; x++) {
+        for (let y = 4; y <= 24; y++) {
+            grid[x + ',' + y] = { type: 'surface', surfaceStyle: 0, baseHeight: 14, slope: 0, waterHeight: 0, edgeStyle: 0, hasOwnership: true };
+        }
+    }
+    const gBed = [], gBank = [];
+    for (let x = 8; x <= 22; x++) {
+        grid[x + ',10'].waterHeight = 16;
+        gBed.push({ x, y: 10 });
+        gBank.push({ x, y: 9 }, { x, y: 11 });
+    }
+    const placedActions = [];
+    const errorPopups = [];
+    hReload.ctx.getSurface = (x, y) => grid[x + ',' + y] || null;
+    hReload.ctx.map.getTile = (x, y) => grid[x + ',' + y] ? { numElements: 1, elements: [grid[x + ',' + y]], getElement(i) { return this.elements[i]; } } : null;
+    hReload.ctx.context.queryAction = (act, args, cb) => cb({ error: 0 });
+    hReload.ctx.context.executeAction = (act, args, cb) => {
+        if (act === 'smallsceneryplace') placedActions.push(args);
+        cb({ error: 0 });
+    };
+    hReload.ctx.ui.showError = (t, m) => errorPopups.push([t, m]);
+
+    hReload.ctx.landscapingWidth = 3;
+    const edgeRes = hReload.ctx.riverCollectGrassyEdgeV09153(gBed, gBank, false);
+    assert(edgeRes.edgeCount > 0, 'Grassy Edge collection must record outer Edge halo tiles');
+    const flushRes = hReload.ctx.riverFlushGrassySceneryV09153('test');
+    assert.notEqual(flushRes, 'no_scenery');
+    assert(placedActions.length > 0, 'Grassy with selected trees & shrubs must place Edge scenery');
+    assert.equal(errorPopups.length, 0);
+    for (const k of Object.keys(grid)) {
+        assert.equal(grid[k].surfaceStyle, 0, 'Grassy must NOT repaint any terrain surfaceStyle');
+    }
+
+    // Clear Grassy trees + shrubs -> empty plain Grassy build skips silently with ZERO error popups
+    hReload.ctx.selectedGrassyTrees = [];
+    hReload.ctx.selectedGrassyShrubs = [];
+    hReload.ctx.riverCollectGrassyEdgeV09153(gBed, gBank, false);
+    const silentRes = hReload.ctx.riverFlushGrassySceneryV09153('test-empty');
+    assert.equal(silentRes, 'empty_silent', 'Plain Grassy (0 trees + 0 shrubs) must return empty_silent');
+    assert.equal(errorPopups.length, 0, 'Plain Grassy (0 trees + 0 shrubs) must NOT show an error popup');
+}
+
+console.log('PASS: OpenRCT2-native tabbed UI, colour picker auto-hide, spinners, visual Wall/Path/Fence/Furniture/Tree pickers, Grassy dual scenery, pagination, and auto-save persistence verified');

@@ -257,4 +257,84 @@ hlCtx.waterfallWizardSelections[0].state='pending';
 hlCtx.waterfallPreviewRefresh();
 assert.equal(hlCtx.ui.tileSelection.tiles.length,2,'undone waterfall restores highlight cleanly');
 
-console.log('PASS: v0.9144 Build-stays-on-current + highlight clear + Per-waterfall settings + Undo button gating verified');
+// Verify Build All does not abort when waterfallWizardBuildCore completes synchronously (e.g. 0-terrain direct wet cliff with existing walls)
+assert(source.includes('perf.dispatched=true;\n    waterfallWizardBusy=true;waterfallBuildBusy=true;') ||
+  source.includes('perf.dispatched=true;\r\n    waterfallWizardBusy=true;waterfallBuildBusy=true;'),
+  'waterfallWizardBuildCore must mark perf.dispatched=true when terrain/wall phase starts');
+const buildFnSlice=extract('function waterfallWizardBuild(){','function waterfallWizardBuildCore(');
+const timerQueue=[];
+const batchSyncCandidates=[
+  {upper:{z:320},lower:{z:288},geometry:{axis:'x'},stepPlan:{valid:true,heightLevels:2,span:2,steps:1,maxSteps:2,overlapWidth:2,warnings:[],allTiles:[{x:10,y:1}],dropTiles:[],poolTiles:[]}},
+  {upper:{z:288},lower:{z:256},geometry:{axis:'x'},stepPlan:{valid:true,heightLevels:2,span:2,steps:1,maxSteps:2,overlapWidth:2,warnings:[],allTiles:[{x:20,y:1}],dropTiles:[],poolTiles:[]}},
+  {upper:{z:288},lower:{z:256},geometry:{axis:'x'},stepPlan:{valid:true,heightLevels:2,span:2,steps:1,maxSteps:2,overlapWidth:2,warnings:[],allTiles:[{x:22,y:1}],dropTiles:[],poolTiles:[]}},
+  {upper:{z:256},lower:{z:224},geometry:{axis:'x'},stepPlan:{valid:true,heightLevels:2,span:2,steps:1,maxSteps:2,overlapWidth:2,warnings:[],allTiles:[{x:30,y:1}],dropTiles:[],poolTiles:[]}}
+];
+const batchSyncSelections=batchSyncCandidates.map(()=>({steps:1,poolExtra:0,state:'pending',churnEnabled:true}));
+const batchSyncLogs=[],batchBuiltOrder=[];
+let batchPreflightShouldFail=false;
+const batchSyncCtx={
+  riverWaterfallCandidates:batchSyncCandidates,
+  waterfallWizardSelections:batchSyncSelections,
+  waterfallWizardIndex:0,
+  waterfallWizardStarting:false,
+  waterfallWizardBusy:false,
+  waterfallBuildBusy:false,
+  generationInProgress:false,
+  waterfallTerrainFaultLocked:false,
+  waterfallWizardBatchActive:false,
+  waterfallWizardBatchQueue:[],
+  waterfallTestCaseActive:false,
+  riverWorkPhase:'',
+  statusText:'',
+  riverCloseConfirmDialogV09147(){},
+  waterfallWizardSetControlsBusy(){},
+  riverWorkShow(){},
+  riverWorkClose(){},
+  waterfallWizardProgress(){},
+  waterfallPreviewOpen(){},
+  refreshWindow(){},
+  riverNotifyErrorV09145(){},
+  log(s){batchSyncLogs.push(s);},
+  context:{setTimeout(fn){timerQueue.push(fn);}},
+  waterfallWizardBuildCore(perf){
+    if(batchPreflightShouldFail)return;
+    perf.dispatched=true;
+    batchSyncCtx.waterfallWizardBusy=true;
+    batchSyncCtx.waterfallBuildBusy=true;
+    const builtIdx=batchSyncCtx.waterfallWizardIndex;
+    batchBuiltOrder.push(builtIdx);
+    // Candidate 2 completes synchronously (0 terrain + all existing walls) and queues async churn -> BatchContinue
+    batchSyncCtx.waterfallWizardBusy=false;
+    batchSyncCtx.waterfallBuildBusy=false;
+    batchSyncCtx.waterfallWizardNext('built');
+    timerQueue.push(()=>{batchSyncCtx.waterfallWizardBatchContinue();});
+  }
+};
+vm.createContext(batchSyncCtx);
+vm.runInContext(wizard+'\n'+buildFnSlice,batchSyncCtx);
+batchSyncCtx.waterfallWizardBuildAll();
+while(timerQueue.length){
+  const fn=timerQueue.shift();
+  fn();
+}
+assert.deepEqual(batchBuiltOrder,[0,1,2,3],'Build All must complete all 4 waterfalls even when #3 finishes synchronously');
+assert(batchSyncSelections.every(s=>s.state==='built'),'All 4 waterfalls must transition to built');
+assert.equal(batchSyncCtx.waterfallWizardBatchActive,false,'Build All finishes cleanly after last waterfall');
+assert(!batchSyncLogs.some(l=>l.includes('waterfall preflight did not start terrain construction')),
+  'Synchronous completion must NOT trigger preflight failure abort');
+
+// Genuine preflight failure BEFORE perf.dispatched=true must still stop Build All
+batchPreflightShouldFail=true;
+batchSyncSelections[3].state='pending';
+batchSyncCtx.waterfallWizardIndex=3;
+batchSyncCtx.waterfallWizardBuildAll();
+while(timerQueue.length){
+  const fn=timerQueue.shift();
+  fn();
+}
+assert.equal(batchSyncSelections[3].state,'pending','Blocked preflight must leave waterfall pending');
+assert.equal(batchSyncCtx.waterfallWizardBatchActive,false,'Blocked preflight must stop Build All');
+assert(batchSyncLogs.some(l=>l.includes('waterfall preflight did not start terrain construction')),
+  'Genuine preflight failure must still abort Build All cleanly');
+
+console.log('PASS: v0.9153 Build-stays-on-current + Build All sync-completion fix + Per-waterfall settings + Undo button gating verified');

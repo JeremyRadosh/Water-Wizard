@@ -257,8 +257,8 @@ function maxCollinearCount(group) {
         { index: 7, identifier: 'fidwell.v1.scenery_small.th2', name: 'Palm Tree', flags: FLAG_TREE | FLAG_FULL }
     ];
     const h = buildSandbox(palms, 50, 40);
-    h.ctx.toggleTropicalTreeSelectionV09140('fidwell.v2.scenery_small.th1');
-    h.ctx.toggleTropicalTreeSelectionV09140('fidwell.v1.scenery_small.th2');
+    h.ctx.toggleTropicalTreeSelectionV09140('fidwell.v2.scenery_small.th1', 'tropical');
+    h.ctx.toggleTropicalTreeSelectionV09140('fidwell.v1.scenery_small.th2', 'tropical');
     // Mark one Edge tile unowned and one occupied to prove safety
     h.tiles[13][20].elements[0].hasOwnership = false;
     h.tiles[13][22].elements.push({ type: 'small_scenery', object: 99 });
@@ -292,7 +292,7 @@ function maxCollinearCount(group) {
 
     // Now test Edge=0 -> 0 palms placed
     const hZero = buildSandbox(palms, 50, 40);
-    hZero.ctx.toggleTropicalTreeSelectionV09140('fidwell.v2.scenery_small.th1');
+    hZero.ctx.toggleTropicalTreeSelectionV09140('fidwell.v2.scenery_small.th1', 'tropical');
     hZero.ctx.setSceneryGroupDensityV09152('tropical', 'trees', 'high');
     hZero.ctx.loadRiverTestSelection({
         format: 1, mapWidth: 50, mapHeight: 40,
@@ -316,8 +316,8 @@ function maxCollinearCount(group) {
         { index: 7, identifier: 'fidwell.v2.scenery_small.th2', name: 'Palm Tree', flags: FLAG_TREE | FLAG_FULL }
     ];
     const h = buildSandbox(palms, 60, 40);
-    h.ctx.toggleTropicalTreeSelectionV09140('fidwell.v2.scenery_small.th1');
-    h.ctx.toggleTropicalTreeSelectionV09140('fidwell.v2.scenery_small.th2');
+    h.ctx.toggleTropicalTreeSelectionV09140('fidwell.v2.scenery_small.th1', 'tropical');
+    h.ctx.toggleTropicalTreeSelectionV09140('fidwell.v2.scenery_small.th2', 'tropical');
     // Two-level terrain with a clean step at x = 30 (upper Z=20 on left, lower Z=12 on right)
     for (let y = 0; y < 40; y++) {
         for (let x = 0; x < 60; x++) {
@@ -419,10 +419,10 @@ function maxCollinearCount(group) {
         { index: 12, identifier: 'rct2.scenery_small.tco', name: 'Oak Tree', flags: FLAG_TREE | FLAG_FULL }
     ];
     const h = buildSandbox(trees, 50, 40);
-    h.ctx.toggleTropicalTreeSelectionV09140('rct2.scenery_small.tco');
-    h.ctx.setTropicalTreeSlotColourV09140(0, 1, 21);
-    h.ctx.setTropicalTreeSlotColourV09140(0, 2, 29);
-    h.ctx.setTropicalTreeSlotColourV09140(0, 3, 7);
+    h.ctx.toggleTropicalTreeSelectionV09140('rct2.scenery_small.tco', 'tropical');
+    h.ctx.setTropicalTreeSlotColourV09140(0, 1, 21, 'tropical');
+    h.ctx.setTropicalTreeSlotColourV09140(0, 2, 29, 'tropical');
+    h.ctx.setTropicalTreeSlotColourV09140(0, 3, 7, 'tropical');
 
     const pts = [];
     for (let x = 10; x <= 36; x++) pts.push([x, 20]);
@@ -454,8 +454,8 @@ function maxCollinearCount(group) {
         { index: 7, identifier: 'fidwell.v1.scenery_small.th2', name: 'Palm Tree', flags: FLAG_TREE | FLAG_FULL }
     ];
     const h = buildSandbox(palms, 60, 40);
-    h.ctx.toggleTropicalTreeSelectionV09140('fidwell.v2.scenery_small.th1');
-    h.ctx.toggleTropicalTreeSelectionV09140('fidwell.v1.scenery_small.th2');
+    h.ctx.toggleTropicalTreeSelectionV09140('fidwell.v2.scenery_small.th1', 'tropical');
+    h.ctx.toggleTropicalTreeSelectionV09140('fidwell.v1.scenery_small.th2', 'tropical');
     for (let y = 0; y < 40; y++) {
         for (let x = 0; x < 60; x++) {
             h.tiles[y][x].elements[0].baseHeight = x < 24 ? 20 : (x < 36 ? 16 : 12);
