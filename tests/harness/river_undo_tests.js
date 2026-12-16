@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
-// Regression tests for Full River Build Undo (v0.9146, RWR-07).
+// Regression tests for Full River Build Undo, Option B Multi-River Picker, Overlap Guard & Confirm Prompts (v0.9147, RWR-07).
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -351,7 +351,16 @@ function createHarness(opts) {
     };
 }
 
-// Test 1: Flat Forest river build (terrain + water + ground paint + Forest trees with z:0 resolved) -> Undo River
+function confirmDialog(h, accept = true) {
+    const dlg = h.ui.getWindow('rwb-confirm-dialog');
+    assert(dlg, 'Confirmation dialog rwb-confirm-dialog must open');
+    const btn = dlg.findWidget(accept ? 'confirmYesButton' : 'confirmCancelButton');
+    assert(btn, 'Confirmation dialog must include Yes and Cancel buttons');
+    btn.onClick();
+    assert.equal(h.ui.getWindow('rwb-confirm-dialog'), null, 'Confirmation dialog closes after click');
+}
+
+// Test 1: Flat Forest river build -> Undo River confirm Cancel preserves build -> confirm Undo reverts + zero stale highlight
 {
     const h = createHarness();
     h.menuItems['Water Wizard']();
@@ -398,15 +407,24 @@ function createHarness(opts) {
     assert(wetCount > 40, 'Built river must contain water');
     assert(treeCount > 1, 'Built river must have newly planted Forest trees');
 
-    // Click Undo River
+    // Click Undo River -> Cancel must preserve river and clear highlight
+    mainWin.findWidget('undoRiverButton').onClick();
+    assert(h.ui.tileSelection.tiles.length > 0, 'Undo River highlights target river during confirmation');
+    confirmDialog(h, false);
+    h.flush();
+    assert.equal(mainWin.findWidget('undoRiverButton').isDisabled, false, 'Cancel keeps river on undo stack');
+    assert.equal(h.ui.tileSelection.tiles.length, 0, 'Canceling single-river Undo clears highlight');
+
+    // Click Undo River -> confirm Undo reverts cleanly with ZERO stale highlight
     h.actionLog.length = 0;
     mainWin.findWidget('undoRiverButton').onClick();
+    confirmDialog(h, true);
     h.flush();
 
     assert(h.actionLog.includes('smallsceneryremove'), 'Undo River must remove planted Forest trees');
     assert.equal(mainWin.findWidget('undoRiverButton').isDisabled, true, 'Undo River disabled after stack emptied');
-    assert.equal(h.ctx.riverPoints.length, pts.length, 'Undo River restores drawn river path');
-    assert(h.ui.tileSelection.tiles.length > 0, 'Undo River re-highlights restored river path');
+    assert.equal(h.ctx.riverPoints.length, 0, 'Undo River leaves riverPoints clear (no stale path restored)');
+    assert.equal(h.ui.tileSelection.tiles.length, 0, 'Undo River clears highlight cleanly with zero stale tiles');
 
     // Unrelated pre-existing tree & wall preserved; zero leftover plugin trees; all surfaces match initial state
     let leftoverTrees = 0;
@@ -477,11 +495,13 @@ function createHarness(opts) {
     assert(h.actionLog.includes('wallplace'), 'Must have placed waterfall walls and canal fences');
     assert(h.actionLog.includes('footpathadditionplace'), 'Must have placed footpath furniture');
 
-    // Now click Undo River on main window
+    // Now click Undo River on main window + confirm dialog
     h.actionLog.length = 0;
     const mainWin = h.ui.getWindow('river-waterfall-builder');
     mainWin.findWidget('undoRiverButton').onClick();
+    confirmDialog(h, true);
     h.flush();
+    assert.equal(h.ui.tileSelection.tiles.length, 0, 'Riverwalk Undo leaves zero stale highlight');
 
     assert.equal(h.uiErrors.length, 0, 'Full Undo River on Riverwalk + Waterfall + Churn + Boardwalk must succeed without warnings');
     // Strict order check: trackremove -> ridedemolish -> footpathadditionremove -> footpathremove -> wallremove
@@ -534,15 +554,18 @@ function createHarness(opts) {
     assert(wfWin);
     wfWin.findWidget('waterfallBuildAction').onClick();
     h.flush();
-    // Per-waterfall Undo first, then Rebuild, then Undo River while popup is still open!
+    // Per-waterfall Undo (with confirm prompt) first, then Rebuild, then Undo River while popup is still open!
     h.ui.getWindow('rwb-waterfall-layout-preview').findWidget('waterfallUndoAction').onClick();
+    confirmDialog(h, true);
     h.flush();
     h.ui.getWindow('rwb-waterfall-layout-preview').findWidget('waterfallBuildAction').onClick();
     h.flush();
 
     assert(h.ui.getWindow('rwb-waterfall-layout-preview'), 'Waterfall Construction still open');
     h.ui.getWindow('river-waterfall-builder').findWidget('undoRiverButton').onClick();
+    confirmDialog(h, true);
     h.flush();
+    assert.equal(h.ui.tileSelection.tiles.length, 0, 'Waterfall + River undo leaves zero stale highlight');
 
     assert.equal(h.ui.getWindow('rwb-waterfall-layout-preview'), null, 'Undo River must close Waterfall Construction without onClose reopening it');
     assert.equal(h.uiErrors.length, 0, 'Undo River after per-waterfall Undo + open popup must emit 0 errors');
@@ -585,11 +608,17 @@ function createHarness(opts) {
         h.flush();
     }
     assert.equal(mainWin.findWidget('undoRiverButton').isDisabled, false);
-    // Undoing 3 times reverts rows 32, 24, 16 (and leaves row 8 built since cap is 3)
+    // Undoing 3 times via Option B picker reverts rows 32, 24, 16 (and leaves row 8 built since cap is 3)
+    mainWin.findWidget('undoRiverButton').onClick();
     for (let u = 0; u < 3; u++) {
-        mainWin.findWidget('undoRiverButton').onClick();
+        const picker = h.ui.getWindow('rwb-river-undo-picker');
+        assert(picker, `Undo River picker must remain open for build ${3 - u} remaining`);
+        picker.findWidget('riverUndoPickerUndoAction').onClick();
+        confirmDialog(h, true);
         h.flush();
     }
+    assert.equal(h.ui.getWindow('rwb-river-undo-picker'), null, 'Undo River picker closes after last river is undone');
+    assert.equal(h.ui.tileSelection.tiles.length, 0, 'No stale highlight after emptying picker');
     assert.equal(mainWin.findWidget('undoRiverButton').isDisabled, true, 'Stack capped at 3 builds');
     assert(h.tiles[8][12].elements[0].waterHeight > 0, '4th-oldest river remains outside 3-build cap');
     assert.equal(h.tiles[32][12].elements[0].waterHeight, snapBefore4.get('12,32').waterHeight, 'Newest river undone');
@@ -606,6 +635,181 @@ function createHarness(opts) {
     assert.equal(mainWin.findWidget('undoRiverButton').isDisabled, false);
     h.triggerMapChange();
     assert.equal(h.ctx.riverCanUndoBuildV09146(), false, 'map.change must clear undo stack');
+}
+
+// Test 5: Option B Multi-River Picker — browse Previous/Next with live highlight switch, out-of-order non-overlapping undo, zero stale highlight
+{
+    const h = createHarness();
+    h.menuItems['Water Wizard']();
+    const initial = h.snapshotSurfaces();
+    const mainWin = h.ui.getWindow('river-waterfall-builder');
+
+    function buildRow(yRow) {
+        h.ctx.riverWidth = 1;
+        h.ctx.riverDepth = 2;
+        h.ctx.waterLevel = 1;
+        h.ctx.landscapingWidth = 0;
+        const pts = [];
+        for (let x = 8; x <= 24; x++) pts.push({ x, y: yRow });
+        h.ctx.riverPoints = pts;
+        h.ctx.riverStrokeStarts = [0];
+        h.ctx.riverBuildWithFeedback();
+        h.flush();
+    }
+
+    buildRow(10); // River #1 (older, sits inside River #2's 28-tile bbox!)
+    buildRow(28); // River #2 (newer, non-overlapping)
+
+    mainWin.findWidget('undoRiverButton').onClick();
+    let picker = h.ui.getWindow('rwb-river-undo-picker');
+    assert(picker, 'Multi-river Undo must open Option B picker');
+    assert.equal(picker.title, 'Undo River (2 of 2)');
+    assert(h.ui.tileSelection.tiles.some(t => t.y === 28 * 32) && !h.ui.tileSelection.tiles.some(t => t.y === 10 * 32),
+        'Picker 2 of 2 highlights River #2 only');
+
+    // Navigate << Previous to River #1
+    picker.findWidget('riverUndoPickerPrevAction').onClick();
+    picker = h.ui.getWindow('rwb-river-undo-picker');
+    assert.equal(picker.title, 'Undo River (1 of 2)');
+    assert.equal(picker.findWidget('riverUndoPickerUndoAction').isDisabled, false,
+        'Non-overlapping older River #1 must be undoable out of order');
+    assert(h.ui.tileSelection.tiles.some(t => t.y === 10 * 32) && !h.ui.tileSelection.tiles.some(t => t.y === 28 * 32),
+        'Picker 1 of 2 switches highlight cleanly to River #1');
+
+    // Undo River #1 out of order -> River #1 reverted completely, River #2 100% preserved!
+    picker.findWidget('riverUndoPickerUndoAction').onClick();
+    confirmDialog(h, true);
+    h.flush();
+
+    for (let x = 6; x <= 26; x++) {
+        for (let y = 7; y <= 13; y++) {
+            const sf = h.tiles[y][x].elements[0];
+            assert.deepEqual(
+                { baseHeight: sf.baseHeight, slope: sf.slope, waterHeight: sf.waterHeight, surfaceStyle: sf.surfaceStyle, edgeStyle: sf.edgeStyle },
+                initial.get(x + ',' + y),
+                `Out-of-order River #1 tile ${x},${y} must be completely restored`
+            );
+        }
+    }
+    assert(h.tiles[28][16].elements[0].waterHeight > 0, 'Newer non-overlapping River #2 must stay completely intact');
+
+    // Picker remains open at 1 of 1 highlighting River #2 -> Undo River #2 -> picker closes, zero stale highlight
+    picker = h.ui.getWindow('rwb-river-undo-picker');
+    assert(picker && picker.title === 'Undo River (1 of 1)', 'Picker stays open on remaining River #2');
+    assert(h.ui.tileSelection.tiles.some(t => t.y === 28 * 32), 'Highlight switches to remaining River #2');
+    picker.findWidget('riverUndoPickerUndoAction').onClick();
+    confirmDialog(h, true);
+    h.flush();
+
+    assert.equal(h.ui.getWindow('rwb-river-undo-picker'), null, 'Picker closes when all rivers are undone');
+    assert.equal(h.ui.tileSelection.tiles.length, 0, 'Zero stale highlight after second Undo River');
+    assert.equal(h.tiles[28][16].elements[0].waterHeight, initial.get('16,28').waterHeight, 'River #2 reverted cleanly');
+}
+
+// Test 6: Option B Overlap Safety Guard blocks overlapping older river until newer river is undone
+{
+    const h = createHarness();
+    h.menuItems['Water Wizard']();
+    const initial = h.snapshotSurfaces();
+    const mainWin = h.ui.getWindow('river-waterfall-builder');
+
+    h.ctx.riverWidth = 1;
+    h.ctx.riverDepth = 2;
+    h.ctx.waterLevel = 1;
+    h.ctx.landscapingWidth = 0;
+
+    // River #1 horizontal along y=20
+    const p1 = [];
+    for (let x = 10; x <= 34; x++) p1.push({ x, y: 20 });
+    h.ctx.riverPoints = p1;
+    h.ctx.riverStrokeStarts = [0];
+    h.ctx.riverBuildWithFeedback();
+    h.flush();
+
+    // River #2 vertical crossing x=22 (overlaps River #1)
+    const p2 = [];
+    for (let y = 10; y <= 30; y++) p2.push({ x: 22, y });
+    h.ctx.riverPoints = p2;
+    h.ctx.riverStrokeStarts = [0];
+    h.ctx.riverBuildWithFeedback();
+    h.flush();
+
+    mainWin.findWidget('undoRiverButton').onClick();
+    let picker = h.ui.getWindow('rwb-river-undo-picker');
+    assert.equal(picker.findWidget('riverUndoPickerUndoAction').isDisabled, false, 'Newer crossing River #2 is undoable');
+
+    picker.findWidget('riverUndoPickerPrevAction').onClick();
+    picker = h.ui.getWindow('rwb-river-undo-picker');
+    assert.equal(picker.title, 'Undo River (1 of 2)');
+    assert.equal(picker.findWidget('riverUndoPickerUndoAction').isDisabled, true,
+        'Overlapping older River #1 must have Undo disabled');
+    assert(picker.findWidget('riverUndoPickerStatusLabel').text.includes('Overlaps River #'),
+        'Overlap guard explains which newer river blocks undo');
+
+    // Undo River #2 first -> River #1 immediately unlocks
+    picker.findWidget('riverUndoPickerNextAction').onClick();
+    picker = h.ui.getWindow('rwb-river-undo-picker');
+    picker.findWidget('riverUndoPickerUndoAction').onClick();
+    confirmDialog(h, true);
+    h.flush();
+
+    picker = h.ui.getWindow('rwb-river-undo-picker');
+    assert(picker && picker.title === 'Undo River (1 of 1)');
+    assert.equal(picker.findWidget('riverUndoPickerUndoAction').isDisabled, false,
+        'Once overlapping River #2 is undone, River #1 becomes undoable');
+    picker.findWidget('riverUndoPickerUndoAction').onClick();
+    confirmDialog(h, true);
+    h.flush();
+
+    assert.equal(h.ui.getWindow('rwb-river-undo-picker'), null);
+    assert.equal(h.ui.tileSelection.tiles.length, 0);
+    for (let y = 0; y < 40; y++) {
+        for (let x = 0; x < 48; x++) {
+            const sf = h.tiles[y][x].elements[0];
+            assert.deepEqual(
+                { baseHeight: sf.baseHeight, slope: sf.slope, waterHeight: sf.waterHeight, surfaceStyle: sf.surfaceStyle, edgeStyle: sf.edgeStyle },
+                initial.get(x + ',' + y),
+                `Overlapping duo tile ${x},${y} restored cleanly in order`
+            );
+        }
+    }
+}
+
+// Test 7: Confirmation prompts on destructive Clear buttons (Path Clear + Tree Picker Clear)
+{
+    const h = createHarness();
+    h.menuItems['Water Wizard']();
+    const mainWin = h.ui.getWindow('river-waterfall-builder');
+
+    h.ctx.riverPoints = [{ x: 10, y: 10 }, { x: 14, y: 10 }];
+    h.ctx.riverStrokeStarts = [0];
+    mainWin.findWidget('clearButton').onClick();
+    confirmDialog(h, false);
+    assert.equal(h.ctx.riverPoints.length, 2, 'Canceling Path Clear keeps points');
+
+    mainWin.findWidget('clearButton').onClick();
+    confirmDialog(h, true);
+    assert.equal(h.ctx.riverPoints.length, 0, 'Confirming Path Clear removes points');
+
+    // Single-stroke Undo remains immediate 1-click (no confirmation dialog)
+    h.ctx.riverPoints = [{ x: 10, y: 10 }, { x: 14, y: 10 }, { x: 18, y: 10 }];
+    h.ctx.riverStrokeStarts = [0, 2];
+    mainWin.findWidget('undoButton').onClick();
+    assert.equal(h.ui.getWindow('rwb-confirm-dialog'), null, 'Single-stroke Undo must remain immediate without confirm dialog');
+    assert.equal(h.ctx.riverPoints.length, 2);
+
+    // Tree picker Clear confirmation
+    h.ctx.setLandscapingOption('lushVegetation', true);
+    h.ctx.selectedForestTrees = [{ id: 'rct2.scenery_small.tcf', primaryColour: 13, secondaryColour: 24, tertiaryColour: 16 }];
+    h.ctx.openTropicalTreePickerV09140(0, 'forest');
+    const pickerWin = h.ui.getWindow('rwb-visual-object-picker');
+    assert(pickerWin, 'Forest tree picker window must open');
+    pickerWin.findWidget('tropicalTreePickerClear').onClick();
+    confirmDialog(h, false);
+    assert.equal(h.ctx.selectedForestTrees.length, 1, 'Canceling Tree Clear keeps selected trees');
+    h.ui.getWindow('rwb-visual-object-picker').findWidget('tropicalTreePickerClear').onClick();
+    confirmDialog(h, true);
+    assert.equal(h.ctx.selectedForestTrees.length, 0, 'Confirming Tree Clear empties selected trees');
 }
 
 console.log('PASS: river_undo_tests');
