@@ -160,7 +160,7 @@ function bootPlugin(src, env, sandboxExtras) {
         assert.equal(riverWin.widgets.filter(w => w.text === removed).length, 0,
             'End-user UI must not contain: ' + removed);
     }
-    for (const kept of ['Select River Path', 'Undo', 'Clear', 'Build River', 'Auto-save settings', 'Save Now']) {
+    for (const kept of ['Select River Path', 'Undo', 'Clear', 'Build River', 'Undo River', 'Auto-save settings', 'Save Now']) {
         assert.equal(riverWin.widgets.filter(w => w.text === kept).length, 1,
             'End-user UI must retain: ' + kept);
     }

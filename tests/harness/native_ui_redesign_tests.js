@@ -323,6 +323,11 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(colourLabel.text, 'Waterfall color:', 'Waterfall color label must match owner wording');
     assert(colourPicker && colourPicker.type === 'colourpicker' && colourPicker.isVisible === true);
     assert.equal(colourPicker.colour, 7, 'Default waterfall colour must be Light blue (7)');
+    const genBtn = win.findWidget('generateButton');
+    const undoRiverBtn = win.findWidget('undoRiverButton');
+    assert(genBtn && genBtn.type === 'button' && genBtn.text === 'Build River', 'Build River button expected');
+    assert(undoRiverBtn && undoRiverBtn.type === 'button' && undoRiverBtn.text === 'Undo River', 'Undo River button expected');
+    assert.equal(undoRiverBtn.isDisabled, true, 'Undo River must be disabled until a river has been built');
     const natDropdown = win.findWidget('waterfallNaturalizeDropdown');
     assert(natDropdown && natDropdown.type === 'dropdown', 'Waterfall Settings must include Naturalize dropdown');
     assert.deepEqual(Array.from(natDropdown.items), ['Off', 'Low', 'High']);
