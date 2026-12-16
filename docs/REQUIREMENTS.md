@@ -20,7 +20,7 @@ Water Wizard should produce natural-looking results across varied terrain config
 | Protected tile | A tile explicitly erased from the selection and excluded from construction processing. |
 | Bed width | Configured width of the riverbed in tiles. |
 | Depth | Vertical distance between the original surrounding terrain and the riverbed. |
-| Water level | Height of water relative to the riverbed. A value of zero produces no water. |
+| Water level | Height of water relative to the riverbed (at least one increment above the riverbed). |
 | Total river width | Combined width of the riverbed and banks. |
 | Spillover | Construction choice that brings water to the edge of a hill or ledge where a natural bank cannot form. |
 | Preserve Land | Construction choice that retains the terrain boundary and contains water within it. |
@@ -47,8 +47,7 @@ Water Wizard should produce natural-looking results across varied terrain config
 
 - **RWR-02a:** Users must be able to configure **Bed Width**, with a minimum of one tile.
 - **RWR-02b:** Users must be able to configure **Depth**, the vertical distance from original surrounding terrain to riverbed.
-- **RWR-02c:** Users must be able to configure **Water Level**, ranging from zero to the selected depth.
-  - ◦ A Water Level of zero must generate no water, allowing dry riverbeds or channels.
+- **RWR-02c:** *(Retired — river construction always includes water; Water Level ranges from one to the selected depth.)*
 - **RWR-02d:** Water Wizard must calculate and display **Total River Width**, including the riverbed and banks needed to transition to surrounding terrain.
 - **RWR-02e:** Users must be able to review and adjust construction settings until construction begins.
 - **RWR-02f:** Water Wizard should retain the user's most recently selected settings for subsequent construction operations.

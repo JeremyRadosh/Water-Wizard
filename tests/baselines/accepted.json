@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "description": "User-accepted OpenRCT2 PARK result baselines. Each entry must have explicit visual acceptance; do not infer acceptance from a filename or passing action logs.",
+  "cases": {
+    "TC04": {
+      "acceptance": "previously accepted successful saved park",
+      "sourcePark": "tests/fixtures/Flatland_terrain.park",
+      "resultPark": "tests/fixtures/Flatland_terrain_TC04_success.park",
+      "source": "User-accepted TC04 result preserved in GitHub; compare new builds to this known working geometry",
+      "terrainSha256": "d3d63cd02291fbe4ff8efcd2962e91bed7652ac055cfde18b2fd6d8a4ffb9d12",
+      "scenerySha256": "4210da239bd4b32f0fa199353f6616d6511f1f46eb82bb2450e5535f1969e6ba",
+      "originalResultFileSha256": "59c0052f580981d0ac2ee7250461f481ce446d470feb4edce4e8ad38748b47fa",
+      "changedSurfaceTiles": 767,
+      "wetTiles": 667,
+      "sceneryElements": 111,
+      "waterHistogram": {
+        "6": 565,
+        "8": 31,
+        "10": 30,
+        "12": 17,
+        "14": 24
+      },
+      "notes": "Real in-game success snapshot; source with 2 ordinary flat regions and 2 spillover regions. First stepped fall drops at x110 and x113, intermediate water pool spans x111-112."
+    }
+  }
+}

@@ -39,7 +39,10 @@ for(let base=2;base<=50;base+=2)for(let slope=0;slope<32;slope++){
 }
 for(const a of [[4,4,6,6],[4,6,4,6],[4,4,4,8],[6,4,6,4]]){
  const p=context.rwbRiverFastProfileFromCornersV09023(a);
- if(a[0]===4&&a[1]===6&&a[2]===4&&a[3]===6)assert.strictEqual(p,null);
+ if(a[0]===4&&a[1]===6&&a[2]===4&&a[3]===6){
+  assert(p,'Opposite-corner valley is a valid OpenRCT2 slope');
+  assert.deepStrictEqual([0,1,2,3].map(i=>context.rwbWJCorner(p.base,p.slope,i)),a);
+ }
 }
 for(let x=2;x<20;x++)for(let y=2;y<20;y++){
  const v=[0,1,2,3].map(c=>context.getTileCornerVertexKey({x,y},c));

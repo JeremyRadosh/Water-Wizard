@@ -11,7 +11,7 @@ const cp = require("child_process");
 const { ESLint } = require("eslint");
 
 const globals = [
-  "context", "ui", "map", "park", "network", "scenario", "date", "cheats",
+  "context", "ui", "map", "park", "network", "scenario", "date", "cheats", "objectManager",
   "console", "global", "require", "module", "exports", "process",
   "setTimeout", "clearTimeout", "setInterval", "clearInterval",
   "TextEncoder", "TextDecoder"
@@ -67,10 +67,10 @@ async function checkSource(currentPath, baseRef) {
     // A renamed plugin still compares against its original path on the base branch.
     let baseline;
     try {
-      baseline = cp.execFileSync("git", ["show", baseRef + ":" + relative], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+      baseline = cp.execFileSync("git", ["show", baseRef + ":" + relative], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 20 * 1024 * 1024 });
     } catch (e) {
       if (relative !== "src/water-wizard.js") throw e;
-      baseline = cp.execFileSync("git", ["show", baseRef + ":src/river-waterfall-builder.js"], { encoding: "utf8" });
+      baseline = cp.execFileSync("git", ["show", baseRef + ":src/river-waterfall-builder.js"], { encoding: "utf8", maxBuffer: 20 * 1024 * 1024 });
     }
     old = await analyze(baseline, currentPath);
   }

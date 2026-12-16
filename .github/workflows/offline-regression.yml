@@ -11,8 +11,46 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Main-promotion documentation guard unit tests
+        run: node tests/harness/main_promotion_docs_tests.js
+      - name: Sandy Shore terrain surface experiment regression
+        run: node tests/harness/sandy_shore_surface_tests.js
+      - name: Sandy Shore water-join painting regression
+        run: node tests/harness/sandy_shore_water_join_tests.js
+      - name: Forest terrain painting and rocky outcrops
+        run: node tests/harness/forest_surface_paint_tests.js
+      - name: Configurable landscaping width, Forest and Sandy halo
+        run: node tests/harness/landscaping_width_tests.js
+      - name: Tropical Beach palm tree clustering and Density regression
+        run: node tests/harness/tropical_beach_palms_tests.js src/water-wizard.js
+      - name: Forest 1-5 tree selection, custom colours, and Edge placement regression
+        run: node tests/harness/forest_trees_tests.js src/water-wizard.js
+      - name: Rocky Shore terrain, 1-5 Trees & Shrubs/Rocks pickers, per-item density & scatter regression
+        run: node tests/harness/rocky_shore_tests.js src/water-wizard.js
+      - name: Riverwalk bank style Step 1 vertical walls and straightening regression
+        run: node tests/harness/riverwalk_bank_tests.js src/water-wizard.js
+      - name: Riverwalk Step 2 boardwalk selection wizard regression
+        run: node tests/harness/boardwalk_wizard_tests.js src/water-wizard.js
+      - name: Riverwalk footpath furniture (bins, lights, benches) regression
+        run: node tests/harness/riverwalk_furniture_tests.js src/water-wizard.js
+      - name: Fast opposite-corner bank slope regression
+        run: node tests/harness/river_fast_opposite_corners_tests.js
       - name: JavaScript syntax
-        run: node --check src/water-wizard.js
+        run: |
+          node --check src/water-wizard.js
+          node --check tools/ww-tester/ww-tester.js
+      - name: Clean end-user UI, stencil removal, and Water Wizard Tester bridge regression
+        run: node tests/harness/ww_tester_bridge_tests.js
+      - name: Selection Erase (1x1-8x8), continue drawing, and unified Draw/Erase Undo regression
+        run: node tests/harness/selection_erase_tests.js src/water-wizard.js
+      - name: OpenRCT2-native tabbed UI, waterfall colour picker, and auto-save regression
+        run: node tests/harness/native_ui_redesign_tests.js src/water-wizard.js
+      - name: Hybrid deep-river lake-entry join regression
+        run: node tests/harness/hybrid_mouth_join_regression_tests.js src/water-wizard.js
+      - name: Same-level river intersection JOINT TERRAIN smoothing regression
+        run: node tests/harness/joint_terrain_intersection_tests.js src/water-wizard.js
+      - name: Fidwell waterfall wall colour and object resolution regression
+        run: node tests/harness/waterfall_wall_colour_tests.js src/water-wizard.js
       - name: Obsolete Waterfall tab regression
         run: node tests/harness/rwb_tab_removal_tests.js src/water-wizard.js
       - name: Churn shoreline regression
@@ -23,6 +61,18 @@ jobs:
         run: node tests/harness/rjtc05_enclosed_pool_tests.js src/water-wizard.js
       - name: RJTC05 terminal exposed edge regression
         run: node tests/harness/rjtc05_terminal_crest_tests.js src/water-wizard.js
+      - name: Waterfall wizard navigation and Build All regression
+        run: node tests/harness/waterfall_wizard_ui_workflow_tests.js src/water-wizard.js
+      - name: Dry-cliff rim protection (Option A) regression
+        run: node tests/harness/dry_cliff_rim_tests.js src/water-wizard.js
+      - name: Full River Build Undo (RWR-07) regression
+        run: node tests/harness/river_undo_tests.js src/water-wizard.js
+      - name: Per-waterfall Undo (RWR-11d) regression
+        run: node tests/harness/waterfall_undo_tests.js src/water-wizard.js
+      - name: Waterfall Settings Naturalize (Off/Low/High) regression
+        run: node tests/harness/waterfall_naturalize_tests.js src/water-wizard.js
+      - name: TC04 overlapping waterfall candidate dedup regression
+        run: node tests/harness/tc04_candidate_dedup_tests.js src/water-wizard.js
       - name: Stepped waterfall pool-edge regression
         run: node tests/harness/stepped_pool_edge_tests.js
       - name: Singular waterfall bank placement regression
@@ -92,6 +142,24 @@ jobs:
           python -m pip install -r requirements.txt
       - name: Restore and checksum original PARK fixtures and plugin
         run: python restore_assets.py
+      - name: Verify user-accepted PARK terrain and scenery snapshots
+        run: python ../baselines/verify.py --verify
+      - name: Export versioned TC04 reference parks for offline comparison
+        uses: actions/upload-artifact@v4
+        with:
+          name: tc04-reference-parks
+          path: |
+            tests/fixtures/Flatland_terrain.park
+            tests/fixtures/Flatland_terrain_TC04_9058.park
+            tests/fixtures/Flatland_terrain_TC04_success.park
+            tests/fixtures/named-test-cases.json
+            src/water-wizard.js
+            tests/legacy-park-lab/rwb_regression.py
+            tests/legacy-park-lab/export_park_terrain.py
+            tests/legacy-park-lab/full_replay.cjs
+            tests/legacy-park-lab/run_replay.py
+            tests/legacy-park-lab/requirements.txt
+          retention-days: 30
       - name: Run real-PARK regression self-tests
         run: python -m unittest -v test_rwb_regression.py
       - name: Replay historical plugin planner in offline simulation
@@ -100,6 +168,15 @@ jobs:
         run: |
           python export_park_terrain.py --park Flatland_lake_test.park --output replay_outputs/rjtc05-baseline.json
           node ../harness/rjtc05_live_water_audit.js ../../src/water-wizard.js replay_outputs/rjtc05-baseline.json ../fixtures/rjtc05_pool_hole.json
+      - name: TC04 accepted stepped-waterfall pool and drop geometry from real PARK
+        run: |
+          python export_park_terrain.py --park ../fixtures/Flatland_terrain.park --output replay_outputs/tc04-baseline.json
+          python export_park_terrain.py --park ../fixtures/Flatland_terrain_TC04_success.park --output replay_outputs/tc04-accepted.json
+          node ../harness/tc04_accepted_pool_regression.js ../../src/water-wizard.js replay_outputs/tc04-baseline.json replay_outputs/tc04-accepted.json ../fixtures/named-test-cases.json
+      - name: Reproduce TC06 sequential-water gradient preflight and verify hybrid fallback safety gate
+        run: |
+          python export_park_terrain.py --park ../fixtures/Flatland_terrain.park --output replay_outputs/tc06-baseline.json
+          node ../harness/tc06_hybrid_fallback_tests.js ../../src/water-wizard.js replay_outputs/tc06-baseline.json ../fixtures/named-test-cases.json
       - name: Replay exact TC07 PRE park with coordinated terrain planner
         run: |
           python export_park_terrain.py --park ../fixtures/Flatland_terrain_TC07_PRE.park --output replay_outputs/tc07-baseline.json
@@ -109,20 +186,26 @@ jobs:
           python export_park_terrain.py --park ../fixtures/Flatland_test.park --output replay_outputs/cliff-baseline.json
           node ../harness/cliff_cross_test_transaction_tests.js ../../src/water-wizard.js replay_outputs/cliff-baseline.json ../fixtures/clifftc03_then_clifftc01.json
 
-  test-build:
+  version-check:
     needs: [offline-tests, static-analysis, historical-park-lab]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Package single-file OpenRCT2 test build
-        run: |
-          mkdir -p dist/staging
-          cp src/water-wizard.js dist/staging/water-wizard.js
-          cd dist/staging
-          zip -q ../water-wizard-tc07-test.zip water-wizard.js
-          unzip -l ../water-wizard-tc07-test.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/setup-node@v4
         with:
-          name: water-wizard-tc07-test
-          path: dist/water-wizard-tc07-test.zip
-          retention-days: 14
+          node-version: '22'
+      - name: Verify dynamic plugin version consistency
+        run: |
+          node -e '
+            const fs = require("fs");
+            const src = fs.readFileSync("src/water-wizard.js", "utf8");
+            const verMatch = src.match(/var PLUGIN_VERSION\s*=\s*"([^"]+)";/);
+            if (!verMatch) { console.error("Missing PLUGIN_VERSION constant"); process.exit(1); }
+            const version = verMatch[1];
+            const firstLine = src.split(/\r?\n/, 1)[0];
+            if (!firstLine.includes("v" + version)) {
+              console.error("Header line does not match PLUGIN_VERSION " + version + ": " + firstLine);
+              process.exit(1);
+            }
+            console.log("PASS: src/water-wizard.js version consistency verified (v" + version + ")");
+          '
