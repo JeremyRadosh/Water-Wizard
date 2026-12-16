@@ -544,4 +544,44 @@ for (const natMode of ['off', 'low']) {
     }
 }
 
-console.log('PASS: Waterfall Settings Naturalize (Off/Low/High), multi-step independence, 2-tile bank containment, 90-degree side walls, dead-end overhang trimming, diagonal waterfall preservation, elevated-cliff guard, widening pool connectivity, tight-hill fallback, and persistence verified');
+// 10. Per-waterfall Naturalize & Pool width overrides work independently without changing global defaults or other candidates
+{
+    const hill = makeGentleHill(15, 7, 2);
+    const pts = [];
+    for (let x = 5; x <= 38; x++) pts.push({ x, y: 20 });
+    const h = buildSandbox(50, 42, hill);
+    h.ctx.riverPoints = pts;
+    h.ctx.riverStrokeStarts = [0];
+    h.ctx.riverWidth = 4;
+    h.ctx.riverDepth = 3;
+    h.ctx.waterLevel = 2;
+    h.ctx.landscapingWidth = 0;
+    h.ctx.generateWater = true;
+    h.ctx.waterfallChurnEnabled = false;
+    h.ctx.selectBankType('natural');
+    h.ctx.setWaterfallNaturalizeMode('off');
+    h.ctx.setWaterfallDefaultPoolExtra(1);
+    h.ctx.riverBuildWithFeedback();
+    assert(h.ctx.riverWaterfallCandidates.length >= 1, 'Expected candidate for per-waterfall settings check');
+
+    const sel0 = JSON.parse(JSON.stringify(h.ctx.waterfallWizardSelections[0]));
+    assert.equal(sel0.poolExtra, 1, 'Candidate inherits default Pool width from main page');
+    assert.equal(sel0.naturalizeMode, 'off', 'Candidate inherits default Naturalize from main page');
+    assert.equal(sel0.churnEnabled, false, 'Candidate inherits default Churn setting from main page');
+
+    // Override only this candidate to Naturalize = High while main-page default stays Off
+    h.ctx.waterfallWizardSelections[0].naturalizeMode = 'high';
+    const natPlan = JSON.parse(JSON.stringify(h.ctx.waterfallWizardPlan()));
+    assert.equal(natPlan.naturalizeMode, 'high', 'Per-waterfall Naturalize override applies even when main default is Off');
+    assert.equal(h.ctx.waterfallNaturalizeMode, 'off', 'Global default remains unchanged by per-waterfall override');
+
+    // Verify clicking Build with Disable Clearance Checks OFF surfaces a popup error dialog and leaves waterfall pending
+    h.ctx.cheats.disableClearanceChecks = false;
+    h.getWfWin().widgets.find(w => w.type === 'button' && w.text === 'Build').onClick();
+    assert.equal(JSON.parse(JSON.stringify(h.ctx.waterfallWizardSelections))[0].state, 'pending',
+        'Blocked build must leave waterfall pending');
+    assert(h.logs.some(l => l.startsWith('SHOW_ERROR:') && l.includes('Disable Clearance Checks')),
+        'Disable Clearance Checks off must show popup alert');
+}
+
+console.log('PASS: Waterfall Settings Naturalize (Off/Low/High), multi-step independence, 2-tile bank containment, 90-degree side walls, dead-end overhang trimming, diagonal waterfall preservation, elevated-cliff guard, widening pool connectivity, tight-hill fallback, per-waterfall independence, popup alerts, and persistence verified');

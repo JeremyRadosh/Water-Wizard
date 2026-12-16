@@ -76,8 +76,8 @@ assert(uiSource.includes('colours:[7,7,7]'));
 assert(!uiSource.includes('colour:3'),'native waterfall buttons have no unsupported color override');
 assert(!uiSource.includes('waterfallFewerArrow'));
 assert(!uiSource.includes('waterfallMoreArrow'));
-assert(uiSource.includes("height:248"));
-assert(uiSource.includes("y:150,width:105,height:24"));
+assert(uiSource.includes("height:300"));
+assert(uiSource.includes("y:200,width:105,height:24"));
 let dialog=null,openCount=0,buildCalls=[],logged=[];
 const candidates=Array.from({length:4},(_,i)=>({
  upper:{z:400-i*16},lower:{z:384-i*16},geometry:{axis:'x'},
@@ -125,9 +125,6 @@ ctx.waterfallWizardBatchContinue();
 assert.equal(ctx.waterfallWizardBatchActive,false,'batch finishes');
 assert.equal(ctx.waterfallWizardIndex,1,'batch stays open on final built waterfall');
 assert.equal(selections[0].state,'built','all pending waterfalls built');
-ctx.waterfallWizardUndoPlaceholder();
-assert(dialog&&dialog[1].includes('not implemented'),'Undo shows no-op message');
-assert.equal(dialog[0],'Undo Waterfall');
 ctx.waterfallWizardIndex=0;
 selections[0].state='pending';
 ctx.waterfallWizardFinish();
@@ -142,6 +139,17 @@ ctx.waterfallWizardBatchStop('synthetic failure');
 assert.equal(ctx.waterfallWizardBatchActive,false,'failure stops batch');
 assert.equal(selections[0].state,'pending','failed job remains pending');
 
+// Single-waterfall Build stays on the built waterfall rather than auto-advancing to Next
+const singleOpenBefore=openCount;
+ctx.waterfallWizardIndex=0;
+selections[0].state='pending';
+selections[1].state='pending';
+ctx.waterfallWizardBatchActive=false;
+ctx.waterfallWizardNext('built');
+assert.equal(selections[0].state,'built');
+assert.equal(ctx.waterfallWizardIndex,0,'single Build stays on current waterfall so user can inspect or Undo right away');
+assert.equal(openCount,singleOpenBefore+1,'Build refreshes current waterfall popup');
+
 const previewState={
   waterfallWizardIndex:0,waterfallWizardSelections:[{steps:0,poolExtra:0,state:'pending'}],
   riverWaterfallCandidates:[{upper:{z:320},lower:{z:304},geometry:{axis:'x'},
@@ -151,11 +159,11 @@ const previewState={
   waterfallWizardBatchActive:false,waterfallTerrainFaultLocked:false,
   waterfallWizardDone:false,waterfallWizardRefreshClosing:false,
   waterfallWizardLastPosition:null,waterfallPreviewWindowClass:'test-waterfall',
-  waterfallWizardPlan(){return this.riverWaterfallCandidates[this.waterfallWizardIndex].stepPlan;},
+  waterfallWizardPlan(){return hlCtx.riverWaterfallCandidates[hlCtx.waterfallWizardIndex].stepPlan;},
   rwbWaterfallPreviouslyBuiltV09040(){return null;},
   waterfallPreviewRefresh(){},riverWorkflowChildPositionV09020(){return {x:22,y:35};},
   riverWorkflowRememberV09006(){},log(){},waterfallWizardSetSteps(){},
-  waterfallWizardUndoPlaceholder(){},waterfallWizardBuild(){},waterfallWizardBuildAll(){},
+  waterfallWizardUndo(){},waterfallWizardBuild(){},waterfallWizardBuildAll(){},
   waterfallWizardNavigate(){},waterfallWizardFinish(){},
   ui:{current:null,tileSelection:{range:null,tiles:[]},
     getWindow(){return this.current;},
@@ -184,4 +192,61 @@ previewState.waterfallWizardDone=true;
 reopened.close();
 assert.equal(previewState.ui.current,null,'Done permits the wizard to close');
 
-console.log('PASS: v0.9088 quiet Done, concise spillover prompt, gray native controls and wizard lifecycle');
+// Verify Undo button enable/disable states in Waterfall Construction popup
+previewState.waterfallWizardDone=false;
+previewState.waterfallWizardSelections=[{steps:1,poolExtra:0,naturalizeMode:'low',churnEnabled:false,state:'pending'}];
+previewState.waterfallPreviewOpen();
+let undoBtn=previewState.ui.current.desc.widgets.find(w=>w.name==='waterfallUndoAction');
+assert.equal(undoBtn.isDisabled,true,'Undo disabled while waterfall is pending');
+
+// Verify Pool width, Naturalize, and Waterfall churn controls appear and mutate only the current waterfall
+const pwDropdown=previewState.ui.current.desc.widgets.find(w=>w.name==='waterfallPoolWidthPopupDropdown');
+const natDropdown=previewState.ui.current.desc.widgets.find(w=>w.name==='waterfallNaturalizePopupDropdown');
+const churnBox=previewState.ui.current.desc.widgets.find(w=>w.name==='waterfallChurnPopupOption');
+assert(pwDropdown&&pwDropdown.type==='dropdown','Pool width dropdown present on waterfall popup');
+assert(natDropdown&&natDropdown.type==='dropdown','Naturalize dropdown present on waterfall popup');
+assert(churnBox&&churnBox.type==='checkbox','Waterfall churn checkbox present on waterfall popup');
+assert.equal(natDropdown.selectedIndex,1,'Naturalize reflects per-waterfall setting (low)');
+assert.equal(churnBox.isChecked,false,'Churn checkbox reflects per-waterfall setting (false)');
+natDropdown.onChange(2);
+assert.equal(previewState.waterfallWizardSelections[0].naturalizeMode,'high','Popup Naturalize updates candidate only');
+churnBox.onChange(true);
+assert.equal(previewState.waterfallWizardSelections[0].churnEnabled,true,'Popup Churn updates candidate only');
+
+previewState.waterfallWizardSelections=[{steps:1,poolExtra:0,naturalizeMode:'off',churnEnabled:true,state:'built',churnPending:true}];
+previewState.riverWaterfallCandidates[0].undoRecordV09142={surfaces:{},surfaceList:[],walls:[],churnTracks:[],churnRideId:null};
+previewState.waterfallPreviewOpen();
+undoBtn=previewState.ui.current.desc.widgets.find(w=>w.name==='waterfallUndoAction');
+assert.equal(undoBtn.isDisabled,true,'Undo disabled while churn decoration is still running');
+assert.equal(previewState.ui.current.desc.widgets.find(w=>w.name==='waterfallNaturalizePopupDropdown').isDisabled,true,'Naturalize disabled when built');
+assert.equal(previewState.ui.current.desc.widgets.find(w=>w.name==='waterfallChurnPopupOption').isDisabled,true,'Churn disabled when built');
+
+previewState.waterfallWizardSelections=[{steps:1,poolExtra:0,naturalizeMode:'off',churnEnabled:true,state:'built',churnPending:false}];
+previewState.waterfallPreviewOpen();
+undoBtn=previewState.ui.current.desc.widgets.find(w=>w.name==='waterfallUndoAction');
+assert.equal(undoBtn.isDisabled,false,'Undo enabled once waterfall is built and churn finished');
+assert.equal(undoBtn.onClick,previewState.waterfallWizardUndo,'Undo button calls waterfallWizardUndo');
+
+// Verify waterfallPreviewRefresh highlights pending waterfalls and clears highlight when built (restored on Undo)
+const refreshSlice=extract('function waterfallPreviewRefresh(){','function waterfallWizardSetSteps(');
+const hlCtx={
+  TILE_SIZE:32,
+  waterfallWizardIndex:0,
+  waterfallWizardSelections:[{state:'pending'}],
+  riverWaterfallCandidates:[{tiles:[{x:4,y:5}],stepPlan:{valid:true,allTiles:[{x:4,y:5},{x:4,y:6}],warnings:[]}}],
+  waterfallWizardPlan(){return hlCtx.riverWaterfallCandidates[hlCtx.waterfallWizardIndex].stepPlan;},
+  ui:{tileSelection:{range:null,tiles:[]}},
+  log(){}
+};
+vm.createContext(hlCtx);
+vm.runInContext(refreshSlice,hlCtx);
+hlCtx.waterfallPreviewRefresh();
+assert.equal(hlCtx.ui.tileSelection.tiles.length,2,'pending waterfall highlights its planned tiles');
+hlCtx.waterfallWizardSelections[0].state='built';
+hlCtx.waterfallPreviewRefresh();
+assert.equal(hlCtx.ui.tileSelection.tiles.length,0,'built waterfall clears highlight for unobstructed inspection');
+hlCtx.waterfallWizardSelections[0].state='pending';
+hlCtx.waterfallPreviewRefresh();
+assert.equal(hlCtx.ui.tileSelection.tiles.length,2,'undone waterfall restores highlight cleanly');
+
+console.log('PASS: v0.9144 Build-stays-on-current + highlight clear + Per-waterfall settings + Undo button gating verified');

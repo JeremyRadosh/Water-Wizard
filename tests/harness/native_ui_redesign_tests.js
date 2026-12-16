@@ -285,6 +285,7 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert(win, 'Main window must open');
     assert.equal(win.width, 340);
     assert.equal(win.height, 442);
+    assert.equal(win.findWidget('statusLabel'), null, 'Cramped statusLabel line must be removed from main window');
     assert.equal(win.findWidget('riverBankTypeDropdown'), null, 'Redundant Bank dropdown must be removed in unified Style UI');
     assert.deepEqual(Array.from(win.findWidget('landscapingTypeDropdown').items),
         ['Natural (Plain)', 'Forest', 'Rocky Shore', 'Riverwalk', 'Tropical Beach', 'Cliffs']);
@@ -327,6 +328,11 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.deepEqual(Array.from(natDropdown.items), ['Off', 'Low', 'High']);
     assert.equal(natDropdown.selectedIndex, 0, 'Naturalize must default to Off');
     assert.equal(natDropdown.isDisabled, false, 'Naturalize must be enabled for user choice');
+    const poolWidthDropdown = win.findWidget('waterfallPoolWidthDropdown');
+    assert(poolWidthDropdown && poolWidthDropdown.type === 'dropdown', 'Waterfall Settings must include Pool width dropdown');
+    assert.deepEqual(Array.from(poolWidthDropdown.items), ['Natural', 'Wider (+1 tile/side)', 'Wider (+2 tiles/side)']);
+    assert.equal(poolWidthDropdown.selectedIndex, 0, 'Pool width must default to Natural');
+    assert.equal(poolWidthDropdown.isDisabled, false, 'Pool width must be enabled for user choice');
 
     // Switch to Info tab natively (no close/reopen) and verify layout
     win.tabIndex = 1;
@@ -1032,12 +1038,14 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(win2.findWidget('tropicalTreeSlotButton_0').isVisible, false);
     assert.equal(win2.findWidget('tropicalTreeSlotPrimary_1').isVisible, false);
 
-    // Reload persistence check in Forest mode: both selectedForestTrees and selectedTropicalTrees survive reload
+    // Reload persistence check in Forest mode: both selectedForestTrees and selectedTropicalTrees survive reload + Pool width default
     win2.findWidget('landscapingTypeDropdown').onChange(1); // Forest
+    win2.findWidget('waterfallPoolWidthDropdown').onChange(2); // Wider (+2 tiles/side)
     const h3 = createHarness({ sharedStore });
     h3.menuItems['Water Wizard']();
     const win3 = h3.ui.getWindow('river-waterfall-builder');
     assert.equal(win3.height, 474);
+    assert.equal(win3.findWidget('waterfallPoolWidthDropdown').selectedIndex, 2, 'Default Pool width must persist across reloads');
     assert.equal(win3.findWidget('tropicalTreesCountLabel').text, 'Trees: 2 / 5');
     assert.equal(win3.findWidget('tropicalTreeSlotButton_0').tooltip, 'Forest tree 1: Oak Tree (click to change)');
     assert.equal(win3.findWidget('tropicalTreeSlotPrimary_1').colour, 30);
