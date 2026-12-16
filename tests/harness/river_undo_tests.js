@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
-// Regression tests for Full River Build Undo, Option B Multi-River Picker, Overlap Guard & Confirm Prompts (v0.9147, RWR-07).
+// Regression tests for Full River Build Undo, Option B Multi-River Picker, Overlap Guard & Confirm Prompts (v0.9148, RWR-07).
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -693,17 +693,78 @@ function confirmDialog(h, accept = true) {
     }
     assert(h.tiles[28][16].elements[0].waterHeight > 0, 'Newer non-overlapping River #2 must stay completely intact');
 
-    // Picker remains open at 1 of 1 highlighting River #2 -> Undo River #2 -> picker closes, zero stale highlight
+    // Picker remains open at 1 of 1 highlighting ONLY River #2 (never undone River #1!) -> Undo River #2 -> picker closes, zero stale highlight
     picker = h.ui.getWindow('rwb-river-undo-picker');
     assert(picker && picker.title === 'Undo River (1 of 1)', 'Picker stays open on remaining River #2');
-    assert(h.ui.tileSelection.tiles.some(t => t.y === 28 * 32), 'Highlight switches to remaining River #2');
+    assert(h.ui.tileSelection.tiles.some(t => t.y === 28 * 32) && !h.ui.tileSelection.tiles.some(t => t.y === 10 * 32),
+        'Remaining River #2 highlight must NOT include undone River #1');
     picker.findWidget('riverUndoPickerUndoAction').onClick();
     confirmDialog(h, true);
     h.flush();
 
     assert.equal(h.ui.getWindow('rwb-river-undo-picker'), null, 'Picker closes when all rivers are undone');
     assert.equal(h.ui.tileSelection.tiles.length, 0, 'Zero stale highlight after second Undo River');
-    assert.equal(h.tiles[28][16].elements[0].waterHeight, initial.get('16,28').waterHeight, 'River #2 reverted cleanly');
+    for (let y = 0; y < 40; y++) {
+        for (let x = 0; x < 48; x++) {
+            const sf = h.tiles[y][x].elements[0];
+            assert.deepEqual(
+                { baseHeight: sf.baseHeight, slope: sf.slope, waterHeight: sf.waterHeight, surfaceStyle: sf.surfaceStyle, edgeStyle: sf.edgeStyle },
+                initial.get(x + ',' + y),
+                `Full map tile ${x},${y} must match initial state after 2-river out-of-order undo`
+            );
+        }
+    }
+
+    // 3-river out-of-order scenario matching in-game repro: all 3 inside each other's 28-tile bbox -> undo #2 -> undo #1 -> verify #3 highlight excludes #1 and #2 -> undo #3
+    buildRow(8);  // River #1 (oldest)
+    buildRow(18); // River #2 (middle)
+    buildRow(28); // River #3 (newest)
+
+    mainWin.findWidget('undoRiverButton').onClick();
+    picker = h.ui.getWindow('rwb-river-undo-picker');
+    assert.equal(picker.title, 'Undo River (3 of 3)');
+    // Navigate to River #2 and undo it first
+    picker.findWidget('riverUndoPickerPrevAction').onClick();
+    picker = h.ui.getWindow('rwb-river-undo-picker');
+    assert.equal(picker.title, 'Undo River (2 of 3)');
+    picker.findWidget('riverUndoPickerUndoAction').onClick();
+    confirmDialog(h, true);
+    h.flush();
+
+    // Navigate to River #1 and undo it second
+    picker = h.ui.getWindow('rwb-river-undo-picker');
+    assert(picker && picker.title === 'Undo River (2 of 2)');
+    assert(!h.ui.tileSelection.tiles.some(t => t.y === 18 * 32), 'Picker for #3 must NOT highlight undone #2');
+    picker.findWidget('riverUndoPickerPrevAction').onClick();
+    picker = h.ui.getWindow('rwb-river-undo-picker');
+    assert.equal(picker.title, 'Undo River (1 of 2)');
+    picker.findWidget('riverUndoPickerUndoAction').onClick();
+    confirmDialog(h, true);
+    h.flush();
+
+    // Picker now shows 1 of 1 (River #3 ONLY) - undone #1 and #2 must NOT be highlighted!
+    picker = h.ui.getWindow('rwb-river-undo-picker');
+    assert(picker && picker.title === 'Undo River (1 of 1)');
+    assert(h.ui.tileSelection.tiles.some(t => t.y === 28 * 32), 'River #3 highlighted');
+    assert(!h.ui.tileSelection.tiles.some(t => t.y === 8 * 32), 'Undone River #1 must NOT remain highlighted');
+    assert(!h.ui.tileSelection.tiles.some(t => t.y === 18 * 32), 'Undone River #2 must NOT remain highlighted');
+
+    // Undo final River #3 -> whole map matches initial state cleanly
+    picker.findWidget('riverUndoPickerUndoAction').onClick();
+    confirmDialog(h, true);
+    h.flush();
+    assert.equal(h.ui.getWindow('rwb-river-undo-picker'), null);
+    assert.equal(h.ui.tileSelection.tiles.length, 0);
+    for (let y = 0; y < 40; y++) {
+        for (let x = 0; x < 48; x++) {
+            const sf = h.tiles[y][x].elements[0];
+            assert.deepEqual(
+                { baseHeight: sf.baseHeight, slope: sf.slope, waterHeight: sf.waterHeight, surfaceStyle: sf.surfaceStyle, edgeStyle: sf.edgeStyle },
+                initial.get(x + ',' + y),
+                `Full map tile ${x},${y} must match initial state after 3-river out-of-order undo`
+            );
+        }
+    }
 }
 
 // Test 6: Option B Overlap Safety Guard blocks overlapping older river until newer river is undone

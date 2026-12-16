@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9147 (Multi-River Undo Picker, Overlap Guard & Confirm Prompts).
+// Water Wizard — experimental v0.9148 (Multi-River Undo Picker: freeze footprints before undo).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9147";
+var PLUGIN_VERSION = "0.9148";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // OpenRCT2 colour index for recolorable waterfall walls (7 = Light blue).
 var WATERFALL_WALL_DEFAULT_COLOUR = 7;
@@ -12591,7 +12591,10 @@ function riverBeginBuildUndoSessionV09146() {
     if (typeof map === 'undefined' || !map || !map.size || !riverPoints || riverPoints.length < 2) return null;
     riverCloseConfirmDialogV09147();
     riverCloseUndoPickerV09147(false);
-    // Freeze the previous build's modified tiles BEFORE the new build alters any tile.
+    // Freeze all existing stack footprints BEFORE the new build alters any tile.
+    for (var fi = 0; fi < riverUndoStackV09146.length; fi++) {
+        riverFreezeBuildModifiedTilesV09147(riverUndoStackV09146[fi], true);
+    }
     if (riverActiveBuildUndoV09146 && riverActiveBuildUndoV09146.committed) {
         riverFreezeBuildModifiedTilesV09147(riverActiveBuildUndoV09146, true);
     }
@@ -12735,7 +12738,11 @@ function riverUndoBuildAtIndexV09147(idx, keepPickerOpen) {
     if (blocker) return;
     var targetRec = riverUndoStackV09146[idx];
     if (!targetRec) return;
-    if (!targetRec.modifiedFrozen) riverFreezeBuildModifiedTilesV09147(targetRec, false);
+    // Freeze EVERY remaining river's modified footprint BEFORE restoring this river's tiles,
+    // so undoing an older river never pollutes a newer river's surface diff on refresh.
+    for (var fi = 0; fi < riverUndoStackV09146.length; fi++) {
+        riverFreezeBuildModifiedTilesV09147(riverUndoStackV09146[fi], true);
+    }
     // Close any open Waterfall Construction or Boardwalk Construction wizard for this build cleanly.
     if (typeof riverWaterfallCandidates !== 'undefined') riverWaterfallCandidates = [];
     if (typeof waterfallWizardSelections !== 'undefined') waterfallWizardSelections = [];
