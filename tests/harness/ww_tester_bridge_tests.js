@@ -153,14 +153,14 @@ function bootPlugin(src, env, sandboxExtras) {
     const riverWin = env.ui.getWindow('river-waterfall-builder');
     assert(riverWin, 'Water Wizard main window should open');
     assert.equal(riverWin.width, 340, 'Main window width should be compact 340px');
-    assert.equal(riverWin.height, 596, 'River tab height should be unified 596px for default Grassy dual-scenery style');
+    assert.equal(riverWin.height, 622, 'River tab height should be unified 622px for default Grassy dual-scenery style');
     assert.equal(riverWin.findWidget('statusLabel'), null, 'Main window must not render cramped statusLabel widget');
     assert(Array.isArray(riverWin.tabs) && riverWin.tabs.length === 2, 'Main window must use 2 native OpenRCT2 tabs');
     for (const removed of ['Save Test Data', 'Load Test Data', 'Save Log']) {
         assert.equal(riverWin.widgets.filter(w => w.text === removed).length, 0,
             'End-user UI must not contain: ' + removed);
     }
-    for (const kept of ['Select River Path', 'Undo', 'Clear', 'Build River', 'Undo River', 'Auto-save settings', 'Save Now']) {
+    for (const kept of ['Select River Path', 'Erase', 'Undo', 'Clear', 'Build River', 'Undo River', 'Auto-save settings', 'Save Now']) {
         assert.equal(riverWin.widgets.filter(w => w.text === kept).length, 1,
             'End-user UI must retain: ' + kept);
     }
