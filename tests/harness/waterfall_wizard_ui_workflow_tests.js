@@ -337,4 +337,42 @@ assert.equal(batchSyncCtx.waterfallWizardBatchActive,false,'Blocked preflight mu
 assert(batchSyncLogs.some(l=>l.includes('waterfall preflight did not start terrain construction')),
   'Genuine preflight failure must still abort Build All cleanly');
 
-console.log('PASS: v0.9153 Build-stays-on-current + Build All sync-completion fix + Per-waterfall settings + Undo button gating verified');
+// Verify riverSpillWizard highlights both the exposed section and a visible surrounding perimeter, and centers viewport
+const spillSlice=extract('var riverSpillWizardWindowClass=','function rwbWJRotateSlope(');
+const scrollCalls=[];
+const spillCtx={
+  TILE_SIZE:32,
+  TERRAIN_BASE_STEP_Z:8,
+  isInsideMap:(x,y)=>x>=0&&y>=0&&x<150&&y<150,
+  getSurface:(x,y)=>({baseHeight:18,slope:0,waterHeight:0,hasOwnership:true}),
+  riverIsOwnedSurface:s=>!!(s&&s.hasOwnership),
+  riverWorkClose(){},
+  refreshPathPreview(){},
+  riverWorkflowRememberV09006(){},
+  riverWorkflowPlaceV09006:desc=>desc,
+  log(){},
+  ui:{
+    tileSelection:{range:null,tiles:[]},
+    mainViewport:{scrollTo(pos){scrollCalls.push(pos);}},
+    getWindow(){return null;},
+    openWindow(desc){return {close(){},desc};}
+  }
+};
+vm.createContext(spillCtx);
+vm.runInContext(spillSlice,spillCtx);
+spillCtx.riverSpillWizard({
+  spillCandidates:[{
+    key:'18:115,130:2',sectionNumber:6,z:18,
+    tiles:[{x:115,y:130},{x:116,y:130}],
+    edgeTiles:[{x:115,y:130},{x:116,y:130}],
+    reason:'cliff edge'
+  }]
+},()=>{},()=>{});
+assert(spillCtx.ui.tileSelection.tiles.length>2,
+  'Spillover highlight must expand beyond 2 cliff tiles so it is clearly visible around cliffs');
+assert(spillCtx.ui.tileSelection.tiles.some(p=>p.x===115*32&&p.y===130*32),'Spillover highlight includes section tiles');
+assert(spillCtx.ui.tileSelection.tiles.some(p=>p.x===114*32&&p.y===131*32),'Spillover highlight includes surrounding rim perimeter');
+assert.equal(scrollCalls.length,1,'Spillover prompt must center mainViewport on the affected cliff area');
+assert.deepEqual(scrollCalls[0],{x:Math.round(115.5*32+16),y:130*32+16,z:18*8});
+
+console.log('PASS: v0.9154 Build All sync fix + visible spillover highlight & viewport scroll + Per-waterfall settings + Undo gating verified');

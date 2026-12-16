@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9153 (Fix Build All early abort on synchronous waterfall completion; rename Natural (Plain) to Grassy with unified Trees & Shrubs).
+// Water Wizard — experimental v0.9154 (Option A dry-cliff rim protection to prevent exposed water edges over dry land; visible spillover prompt highlight & camera centering).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9153";
+var PLUGIN_VERSION = "0.9154";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // OpenRCT2 colour index for recolorable waterfall walls (7 = Light blue).
 var WATERFALL_WALL_DEFAULT_COLOUR = 7;
@@ -954,6 +954,25 @@ function riverSpillEdges(group) {
     }
     return edges;
 }
+function riverIsDryCliffFaceV09154(x, y, waterBase, wetLowerSet) {
+    var dirs = [[1, 0, 0, 1], [-1, 0, 3, 2], [0, 1, 0, 3], [0, -1, 1, 2]];
+    for (var d = 0; d < dirs.length; d++) {
+        var nx = x + dirs[d][0], ny = y + dirs[d][1], nk = nx + "," + ny;
+        if (wetLowerSet && wetLowerSet[nk]) continue;
+        var ns = getSurface(nx, ny);
+        if (!ns || !riverIsOwnedSurface(ns) || ns.waterHeight > 0) continue;
+        var h1, h2;
+        if (typeof rwbWJCorner === "function") {
+            h1 = rwbWJCorner(ns.baseHeight, ns.slope, dirs[d][2]);
+            h2 = rwbWJCorner(ns.baseHeight, ns.slope, dirs[d][3]);
+        } else {
+            h1 = ns.baseHeight;
+            h2 = ns.baseHeight;
+        }
+        if (Math.min(h1, h2) < waterBase) return true;
+    }
+    return false;
+}
 var riverEnclosedBumpBedSupplement=[];
 var rwbThreeWayEndMask = null;
 function planFlatRiverSections(spillChoices) {
@@ -981,23 +1000,68 @@ function planFlatRiverSections(spillChoices) {
     });
     log('BRANCH PREFLIGHT v0.874: '+painted.length+' painted bed tiles (wet excluded from dry excavation); '+groups.length+
         ' connected flat-elevation bed regions. Painted bed takes priority over banks.');
-    var accepted=[];
-    for(i=0;i<groups.length;i++){
-        var g=groups[i];
-        if(g.tiles.length<2){skipped.push('region '+(i+1)+': isolated single flat tile');continue;}
+    var order=[];
+    for(i=0;i<groups.length;i++)order.push(i);
+    order.sort(function(a,b){return (groups[a].z-groups[b].z)||(a-b);});
+    var accepted=[],wetLowerSet={},isGentle=(typeof selectedBankType==='undefined'||selectedBankType!=='riverwalk');
+    for(var oi=0;oi<order.length;oi++){
+        var idx=order[oi],g=groups[idx];
+        if(g.tiles.length<2){skipped.push('region '+(idx+1)+': isolated single flat tile');continue;}
         var spillKey=riverSpillKey(g);
-        var allowed=spillChoices&&spillChoices[spillKey]==='water';
-        var terrain=buildRiverTerrainPlan(g.tiles,paintedSet,allowed?{allowSpillover:true}:null);
+        var allowed=!!(spillChoices&&spillChoices[spillKey]==='water');
+        var waterBase=g.z-(riverDepth-waterLevel)*2;
+        var sectionTiles=g.tiles,dryCliffGuard=null;
+        if(!allowed&&isGentle){
+            var wetLowerSnap=Object.assign({},wetLowerSet);
+            dryCliffGuard={waterBase:waterBase,wetLowerSet:wetLowerSnap};
+            var safeBed=g.tiles.filter(function(bt){return !riverIsDryCliffFaceV09154(bt.x,bt.y,waterBase,wetLowerSnap);});
+            if(safeBed.length<g.tiles.length){
+                if(safeBed.length<2){
+                    if(g.tiles.length<=3){
+                        skipped.push('region '+(idx+1)+' Z='+(g.z*8)+': skipped '+g.tiles.length+
+                            '-tile dry-cliff overhang to prevent exposed water');
+                        continue;
+                    }
+                    sectionTiles=g.tiles;
+                    dryCliffGuard=null;
+                }else{
+                    sectionTiles=safeBed;
+                    log('DRY-CLIFF RIM PROTECTION Z='+(g.z*8)+': kept '+(g.tiles.length-safeBed.length)+
+                        ' cliff-edge bed tile(s) dry to contain water ('+safeBed.length+' safe bed tiles retained).');
+                }
+            }
+        }
+        var terrain=buildRiverTerrainPlan(sectionTiles,paintedSet,
+            allowed?{allowSpillover:true}:(dryCliffGuard?{dryCliffGuard:dryCliffGuard}:null));
         if(terrain.error){
             var exposed=riverSpillBankFailure(terrain.error)?riverSpillEdges(g):[];
             if(exposed.length && (!spillChoices || !Object.prototype.hasOwnProperty.call(spillChoices,spillKey))){
-                spillCandidates.push({key:spillKey,sectionNumber:i+1,z:g.z,tiles:g.tiles,edgeTiles:exposed,reason:terrain.error});
+                spillCandidates.push({key:spillKey,sectionNumber:idx+1,z:g.z,tiles:g.tiles,edgeTiles:exposed,reason:terrain.error});
             }
-            skipped.push('region '+(i+1)+' Z='+(g.z*8)+': '+terrain.error+
+            skipped.push('region '+(idx+1)+' Z='+(g.z*8)+': '+terrain.error+
                 (exposed.length?' (spillover decision possible)':''));
             continue;
         }
-        accepted.push({tiles:g.tiles,z:g.z,points:original,runCount:1,banks:terrain.banks||[],spill:allowed});
+        accepted.push({tiles:sectionTiles,z:g.z,points:original,runCount:1,banks:terrain.banks||[],
+            spill:allowed,dryCliffGuard:allowed?null:dryCliffGuard});
+        if(!isGentle){
+            for(var st=0;st<sectionTiles.length;st++)wetLowerSet[sectionTiles[st].x+','+sectionTiles[st].y]=true;
+        }else if(typeof buildTerrainOperations==='function'){
+            var secOps=buildTerrainOperations(terrain);
+            if(secOps&&!secOps.error&&secOps.fastVertexHeights){
+                var vh=secOps.fastVertexHeights;
+                for(var pi=0;pi<terrain.plan.length;pi++){
+                    var pt=terrain.plan[pi],minC=Infinity;
+                    for(var ci=0;ci<4;ci++){
+                        var v=vh[getTileCornerVertexKey(pt,ci)];
+                        if(v!==undefined&&v<minC)minC=v;
+                    }
+                    if(minC<waterBase)wetLowerSet[pt.x+','+pt.y]=true;
+                }
+            }else{
+                for(var st2=0;st2<sectionTiles.length;st2++)wetLowerSet[sectionTiles[st2].x+','+sectionTiles[st2].y]=true;
+            }
+        }
     }
     riverPoints=original;
     return {sections:accepted,skipped:skipped,spillCandidates:spillCandidates};
@@ -4111,11 +4175,27 @@ function waterfallPlanTopologicalCandidate(candidate){
         }
         return best;
     }
+    var topoDryCliffDirs=[[1,0,0,1,3,2],[-1,0,3,2,0,1],[0,1,0,3,1,2],[0,-1,1,2,0,3]];
     var mask={},cells=[],seedU=[],seedL=[],upperTouch={},lowerTouch={};
     for(var x=bx0;x<=bx1;x++)for(var y=by0;y<=by1;y++){
         if(!isInsideMap(x,y)||!authorized[key(x,y)]||guideDistance(x,y)>radius)continue;
         var tile=map.getTile(x,y),sf=getSurface(x,y),id=key(x,y);
         if(!tile||tile.numElements!==1||!sf||sf.waterHeight!==0)continue;
+        if(typeof rwbWJCorner==='function'&&sf.baseHeight*TERRAIN_BASE_STEP_Z>=lowerWet){
+            var dryCliffRim=false,lowerBaseZ=lowerWet-waterLevel*WATER_SURFACE_STEP_Z;
+            for(var td=0;td<4;td++){
+                var cd=topoDryCliffDirs[td],tnx=x+cd[0],tny=y+cd[1];
+                var tns=getSurface(tnx,tny);
+                if(!tns||tns.waterHeight!==0)continue;
+                if(authorized[key(tnx,tny)]&&tns.baseHeight*TERRAIN_BASE_STEP_Z>=lowerBaseZ)continue;
+                var nEdgeMinZ=Math.min(rwbWJCorner(tns.baseHeight,tns.slope,cd[2]),
+                    rwbWJCorner(tns.baseHeight,tns.slope,cd[3]))*TERRAIN_BASE_STEP_Z;
+                var sfEdgeMinZ=Math.min(rwbWJCorner(sf.baseHeight,sf.slope,cd[4]),
+                    rwbWJCorner(sf.baseHeight,sf.slope,cd[5]))*TERRAIN_BASE_STEP_Z;
+                if(nEdgeMinZ<lowerWet&&nEdgeMinZ<sfEdgeMinZ){dryCliffRim=true;break;}
+            }
+            if(dryCliffRim)continue;
+        }
         var cell={x:x,y:y},touchU={},touchL={};
         for(var d=0;d<4;d++){
             var nx=x+dirs[d][0],ny=y+dirs[d][1],ns=getSurface(nx,ny);
@@ -8700,8 +8780,43 @@ function riverSpillWizard(plan,completed,cancelled){
         }
         var c=candidates[index];
         try{
+            var hlMap={},hlTiles=[],hi,hx,hy,hk,hpt,hdx,hdy,hsf;
+            var addHl=function(px,py){
+                if(typeof isInsideMap==='function'&&!isInsideMap(px,py))return;
+                hk=px+','+py;
+                if(hlMap[hk])return;
+                hlMap[hk]=true;
+                hlTiles.push({x:px*TILE_SIZE,y:py*TILE_SIZE});
+            };
+            var secTiles=c.tiles||[],edgeList=c.edgeTiles||[];
+            for(hi=0;hi<secTiles.length;hi++){
+                hpt=secTiles[hi];
+                if(hpt)addHl(hpt.x,hpt.y);
+            }
+            for(hi=0;hi<edgeList.length;hi++){
+                hpt=edgeList[hi];
+                if(!hpt)continue;
+                addHl(hpt.x,hpt.y);
+                for(hdy=-1;hdy<=1;hdy++){
+                    for(hdx=-1;hdx<=1;hdx++){
+                        hx=hpt.x+hdx;hy=hpt.y+hdy;
+                        hsf=typeof getSurface==='function'?getSurface(hx,hy):null;
+                        if(!hsf||(typeof riverIsOwnedSurface==='function'?riverIsOwnedSurface(hsf):true))addHl(hx,hy);
+                    }
+                }
+            }
             ui.tileSelection.range=null;
-            ui.tileSelection.tiles=c.edgeTiles.map(function(t){return {x:t.x*TILE_SIZE,y:t.y*TILE_SIZE};});
+            ui.tileSelection.tiles=hlTiles;
+            var focusList=edgeList.length?edgeList:secTiles;
+            if(focusList.length&&ui&&ui.mainViewport&&typeof ui.mainViewport.scrollTo==='function'){
+                var sumX=0,sumY=0;
+                for(hi=0;hi<focusList.length;hi++){sumX+=focusList[hi].x;sumY+=focusList[hi].y;}
+                ui.mainViewport.scrollTo({
+                    x:Math.round((sumX/focusList.length)*TILE_SIZE+TILE_SIZE/2),
+                    y:Math.round((sumY/focusList.length)*TILE_SIZE+TILE_SIZE/2),
+                    z:(c.z||14)*TERRAIN_BASE_STEP_Z
+                });
+            }
         }catch(e){log('SPILLOVER highlight unavailable: '+String(e));}
         ui.openWindow(riverWorkflowPlaceV09006({classification:riverSpillWizardWindowClass,
             title:'Water spillover ('+(index+1)+' of '+candidates.length+')',
@@ -12179,7 +12294,7 @@ function riverBuildFromWorkflow(precomputedBumps){
                 return;
             }
             next();
-        },section.spill?{allowSpillover:true}:null);
+        },section.spill?{allowSpillover:true}:(section.dryCliffGuard?{dryCliffGuard:section.dryCliffGuard}:null));
     }
 
     next();
@@ -14923,6 +15038,7 @@ function buildRiverTerrainPlan(tiles, paintedBedExclusions, options) {
         };
     }
     var allowSpillover=!!(options&&options.allowSpillover);
+    var dryCliffGuard=(!allowSpillover&&options&&options.dryCliffGuard)?options.dryCliffGuard:null;
     var line = buildWorkingCentreline();
     var riverLookup = {};
     var bankLookup = {};
@@ -14947,6 +15063,8 @@ function buildRiverTerrainPlan(tiles, paintedBedExclusions, options) {
             var bankSurface = getSurface(bx, by);
             if (!riverIsOwnedSurface(bankSurface) || bankSurface.waterHeight>0 || bankSurface.slope !== 0 ||
                 (paintedBedExclusions && bankSurface.baseHeight !== requiredBase)) continue;
+            if (dryCliffGuard && typeof riverIsDryCliffFaceV09154 === 'function' &&
+                riverIsDryCliffFaceV09154(bx, by, dryCliffGuard.waterBase, dryCliffGuard.wetLowerSet)) continue;
             bankLookup[key] = true;
             banks.push({ x: bx, y: by });
         }
@@ -14980,8 +15098,11 @@ function buildRiverTerrainPlan(tiles, paintedBedExclusions, options) {
         var frontier = banks.slice();
         var allBanks = [];
         var allBankLookup = {};
+        var bankRingByKey = {};
         for (var existingBank = 0; existingBank < banks.length; existingBank++) {
-            allBankLookup[banks[existingBank].x + "," + banks[existingBank].y] = true;
+            var ebKey = banks[existingBank].x + "," + banks[existingBank].y;
+            allBankLookup[ebKey] = true;
+            bankRingByKey[ebKey] = 1;
         }
         allBanks = banks.slice();
         if (allBanks.length === 0 && !allowSpillover) {
@@ -15004,7 +15125,20 @@ function buildRiverTerrainPlan(tiles, paintedBedExclusions, options) {
                         if(allowSpillover && outerSurface.baseHeight < referenceHeight)continue;
                         return { error: "The extended bank reaches flat tile " + nx + "," + ny + " at a different elevation without a sloped boundary. Keep the river and its surrounding bank area level, or separate terraces with a slope." };
                     }
+                    var needCliffCheck = extraRing <= waterLevel;
+                    if (!needCliffCheck && dryCliffGuard) {
+                        for (var cw = 0; cw < directions.length; cw++) {
+                            var cwk = (nx + directions[cw][0]) + "," + (ny + directions[cw][1]);
+                            if (riverLookup[cwk] || (bankRingByKey[cwk] && bankRingByKey[cwk] < waterLevel)) {
+                                needCliffCheck = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (needCliffCheck && dryCliffGuard && typeof riverIsDryCliffFaceV09154 === 'function' &&
+                        riverIsDryCliffFaceV09154(nx, ny, dryCliffGuard.waterBase, dryCliffGuard.wetLowerSet)) continue;
                     allBankLookup[nkey] = true;
+                    bankRingByKey[nkey] = extraRing;
                     var outerTile = { x: nx, y: ny };
                     nextFrontier.push(outerTile);
                     allBanks.push(outerTile);
