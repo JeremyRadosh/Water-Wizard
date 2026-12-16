@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9149 (Rocky Shore style: Rock terrain, 1-5 Trees & Shrubs/Rocks, per-item density & scatter).
+// Water Wizard — experimental v0.9151 (Preserve native un-remapped pink/yellow palette colours in sprite previews and detect small scenery colour slots from flags).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9149";
+var PLUGIN_VERSION = "0.9151";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // OpenRCT2 colour index for recolorable waterfall walls (7 = Light blue).
 var WATERFALL_WALL_DEFAULT_COLOUR = 7;
@@ -25,12 +25,19 @@ var PICKER_CELL_WIDTH = 66;
 var PICKER_CELL_HEIGHT = 78;
 var PICKER_CANVAS_W = 62;
 var PICKER_CANVAS_H = 74;
+function getActiveDualSceneryStyleV09150() {
+    if (selectedBankType === "riverwalk" || !!(landscapingOptions && landscapingOptions.pathwaysWalls)) {
+        return null;
+    }
+    if (landscapingOptions && landscapingOptions.lushVegetation) return "forest";
+    if (landscapingOptions && landscapingOptions.rockyShore) return "rocky";
+    return null;
+}
 function getActiveTreeStyleModeV09141() {
     if (selectedBankType === "riverwalk" || !!(landscapingOptions && landscapingOptions.pathwaysWalls)) {
         return null;
     }
     if (landscapingOptions && landscapingOptions.sandyShore) return "tropical";
-    if (landscapingOptions && landscapingOptions.lushVegetation) return "forest";
     return null;
 }
 function getTreeStyleMetaV09141(mode) {
@@ -39,16 +46,33 @@ function getTreeStyleMetaV09141(mode) {
             mode: "forest",
             pickerTitle: "Forest Trees",
             slotPrefix: "Forest tree",
-            logPrefix: "Forest",
+            logPrefix: "Forest trees",
             diagPrefix: "FOREST TREES",
-            noTreesTitle: "No Forest Trees Selected",
-            noTreesStatus: "No forest trees selected; forest shore built without trees.",
-            noTreesBody: "Forest shore was built without trees. Click a tree slot under River Style to choose 1-5 trees.",
+            noTreesTitle: "No Forest Scenery Selected",
+            noTreesStatus: "No forest trees or shrubs selected; forest shore built without scenery.",
+            noTreesBody: "Forest shore was built without trees or shrubs. Click a Tree or Shrub slot under River Style to choose objects.",
             emptyAvailStatus: "No tree objects are loaded in this park.",
-            confirmClearTitle: "Clear Selected Trees",
-            confirmClearBody: "Are you sure you want to clear all selected trees?",
+            confirmClearTitle: "Clear Selected Forest Trees",
+            confirmClearBody: "Are you sure you want to clear all selected Forest trees?",
             confirmClearButton: "Clear Trees",
-            defaultDensity: null
+            defaultDensity: "medium"
+        };
+    }
+    if (mode === "forest_shrubs") {
+        return {
+            mode: "forest_shrubs",
+            pickerTitle: "Forest Shrubs & Rocks",
+            slotPrefix: "Forest shrub",
+            logPrefix: "Forest shrubs",
+            diagPrefix: "FOREST SHRUBS",
+            noTreesTitle: "No Forest Scenery Selected",
+            noTreesStatus: "No forest trees or shrubs selected; forest shore built without scenery.",
+            noTreesBody: "Forest shore was built without trees or shrubs. Click a Tree or Shrub slot under River Style to choose objects.",
+            emptyAvailStatus: "No shrub or rock objects are loaded in this park.",
+            confirmClearTitle: "Clear Selected Shrubs & Rocks",
+            confirmClearBody: "Are you sure you want to clear all selected Forest shrubs & rocks?",
+            confirmClearButton: "Clear Shrubs",
+            defaultDensity: "medium"
         };
     }
     if (mode === "rocky_trees") {
@@ -105,7 +129,7 @@ function getRiverStyleExtraHeightV09140() {
     if (selectedBankType === "riverwalk" || !!(landscapingOptions && landscapingOptions.pathwaysWalls)) {
         return MAIN_WINDOW_RIVERWALK_EXTRA_HEIGHT;
     }
-    if (landscapingOptions && landscapingOptions.rockyShore) {
+    if (getActiveDualSceneryStyleV09150()) {
         return MAIN_WINDOW_ROCKY_EXTRA_HEIGHT;
     }
     if (getActiveTreeStyleModeV09141()) {
@@ -211,9 +235,11 @@ var TROPICAL_TREE_DEFAULT_TERTIARY = 16;  // Dark Olive Green
 var ROCKY_ITEM_DENSITIES_V09149 = ["low", "medium", "high"];
 var ROCKY_ITEM_DENSITY_LABELS_V09149 = ["Low", "Med", "High"];
 var ROCKY_TREE_RATES_V09149 = { low: 0.04, medium: 0.09, high: 0.16 };
+var FOREST_TREE_RATES_V09150 = { low: 0.08, medium: 0.16, high: 0.28 };
 var ROCKY_SHRUB_RATES_V09149 = { low: 0.08, medium: 0.18, high: 0.32 };
 var selectedTropicalTrees = [];
 var selectedForestTrees = [];
+var selectedForestShrubs = [];
 var selectedRockyTrees = [];
 var selectedRockyShrubs = [];
 function sanitizeSelectedTreesV09141(list, defaultDensity) {
@@ -290,6 +316,7 @@ function buildUserSettingsPayload(){
         riverwalkBenchFrequency:riverwalkBenchFrequency,
         selectedTropicalTrees:JSON.parse(JSON.stringify(selectedTropicalTrees)),
         selectedForestTrees:JSON.parse(JSON.stringify(selectedForestTrees)),
+        selectedForestShrubs:JSON.parse(JSON.stringify(selectedForestShrubs)),
         selectedRockyTrees:JSON.parse(JSON.stringify(selectedRockyTrees)),
         selectedRockyShrubs:JSON.parse(JSON.stringify(selectedRockyShrubs)),
         landscapingOptions:JSON.parse(JSON.stringify(landscapingOptions)),
@@ -404,7 +431,10 @@ function loadUserSettings(){
             selectedTropicalTrees=sanitizeSelectedTreesV09141(p.selectedTropicalTrees);
         }
         if(Array.isArray(p.selectedForestTrees)){
-            selectedForestTrees=sanitizeSelectedTreesV09141(p.selectedForestTrees);
+            selectedForestTrees=sanitizeSelectedTreesV09141(p.selectedForestTrees,"medium");
+        }
+        if(Array.isArray(p.selectedForestShrubs)){
+            selectedForestShrubs=sanitizeSelectedTreesV09141(p.selectedForestShrubs,"medium");
         }
         if(Array.isArray(p.selectedRockyTrees)){
             selectedRockyTrees=sanitizeSelectedTreesV09141(p.selectedRockyTrees,"low");
@@ -6331,7 +6361,7 @@ function waterfallPreviewOpen(){
         riverWorkClose();
         statusText='';
         if(postWfPalmRes==='no_trees')statusText='No beach trees selected; sandy shore built without trees.';
-        else if(postWfForestRes==='no_trees')statusText='No forest trees selected; forest shore built without trees.';
+        else if(postWfForestRes==='no_scenery'||postWfForestRes==='no_trees')statusText='No forest trees or shrubs selected; forest shore built without scenery.';
         else if(postWfRockyRes==='no_scenery')statusText='No trees or shrubs selected; rocky shore built without scenery.';
         refreshWindow();
         return;
@@ -12110,9 +12140,10 @@ function refreshWindow() {
     var landscapingActive=isLandscapingStyleSelected();
     var isRiverwalkSelected=selectedBankType==="riverwalk"||!!landscapingOptions.pathwaysWalls;
     var isPathwaysWalls=isRiverwalkSelected;
-    var isRockyShore=!isRiverwalkSelected&&!!landscapingOptions.rockyShore;
+    var dualStyle=typeof getActiveDualSceneryStyleV09150==="function"?getActiveDualSceneryStyleV09150():null;
+    var isDualStyle=!!dualStyle;
     var treeStyleMode=getActiveTreeStyleModeV09141();
-    var densityActive=landscapingActive&&landscapingWidth>0&&!isPathwaysWalls&&!isRockyShore;
+    var densityActive=landscapingActive&&landscapingWidth>0&&!isPathwaysWalls&&!isDualStyle;
     var edgeLabel=win.findWidget("landscapingWidthLabel");
     if(edgeLabel)edgeLabel.isDisabled=!landscapingActive;
     var edgeSpinner=win.findWidget("landscapingWidthSpinner");
@@ -12130,17 +12161,17 @@ function refreshWindow() {
     }
     var styleHintLabel=win.findWidget("riverStyleHintLabel");
     if(styleHintLabel){
-        styleHintLabel.isVisible=!isRiverwalkSelected&&!isRockyShore&&!treeStyleMode;
+        styleHintLabel.isVisible=!isRiverwalkSelected&&!isDualStyle&&!treeStyleMode;
         styleHintLabel.text=formatRiverStyleHint();
     }
     var densityLabel=win.findWidget("landscapingDensityLabel");
     if(densityLabel){
-        densityLabel.isVisible=!isPathwaysWalls&&!isRockyShore;
+        densityLabel.isVisible=!isPathwaysWalls&&!isDualStyle;
         densityLabel.isDisabled=!densityActive;
     }
     var densityPicker=win.findWidget("landscapingDensityDropdown");
     if(densityPicker){
-        densityPicker.isVisible=!isPathwaysWalls&&!isRockyShore;
+        densityPicker.isVisible=!isPathwaysWalls&&!isDualStyle;
         densityPicker.selectedIndex=LANDSCAPING_DENSITIES.indexOf(landscapingDensity);
         densityPicker.isDisabled=!densityActive;
         densityPicker.tooltip=formatDensityTooltipV09141();
@@ -12233,16 +12264,18 @@ function refreshWindow() {
         fenceP3.isDisabled=fenceDisabled;
         fenceP3.colour=riverwalkFenceTertiaryColour;
     }
-    if(!isPathwaysWalls&&!isRockyShore&&!treeStyleMode){
+    if(!isPathwaysWalls&&!isDualStyle&&!treeStyleMode){
         closeVisualObjectPickerV09126();
     } else if (typeof ui!=="undefined"&&ui&&typeof ui.getWindow==="function") {
         var openPickerWin=ui.getWindow(VISUAL_PICKER_WINDOW_CLASS);
         if(openPickerWin){
             if(treeStyleMode&&openPickerWin.title!==getTreeStyleMetaV09141(treeStyleMode).pickerTitle){
                 closeVisualObjectPickerV09126();
-            } else if(isRockyShore&&openPickerWin.title!=="Rocky Shore Trees"&&openPickerWin.title!=="Rocky Shore Shrubs & Rocks"){
+            } else if(dualStyle==="forest"&&openPickerWin.title!=="Forest Trees"&&openPickerWin.title!=="Forest Shrubs & Rocks"){
                 closeVisualObjectPickerV09126();
-            } else if(isPathwaysWalls&&(openPickerWin.title==="Tropical Beach Trees"||openPickerWin.title==="Forest Trees"||openPickerWin.title==="Rocky Shore Trees"||openPickerWin.title==="Rocky Shore Shrubs & Rocks")){
+            } else if(dualStyle==="rocky"&&openPickerWin.title!=="Rocky Shore Trees"&&openPickerWin.title!=="Rocky Shore Shrubs & Rocks"){
+                closeVisualObjectPickerV09126();
+            } else if(isPathwaysWalls&&(openPickerWin.title==="Tropical Beach Trees"||openPickerWin.title==="Forest Trees"||openPickerWin.title==="Forest Shrubs & Rocks"||openPickerWin.title==="Rocky Shore Trees"||openPickerWin.title==="Rocky Shore Shrubs & Rocks")){
                 closeVisualObjectPickerV09126();
             }
         }
@@ -12252,7 +12285,7 @@ function refreshWindow() {
     }
     refreshTropicalTreeControlsV09140(win,treeStyleMode);
     if(typeof refreshRockyShoreControlsV09149==="function"){
-        refreshRockyShoreControlsV09149(win,isRockyShore);
+        refreshRockyShoreControlsV09149(win,dualStyle);
     }
     applyRiverwalkLayoutV09139(win);
 
@@ -13394,12 +13427,14 @@ function setRiverwalkFurnitureFrequency(kind, freq) {
 
 function getTreeSelectionArrayRefV09149(mode) {
     if (mode === 'forest') return selectedForestTrees;
+    if (mode === 'forest_shrubs') return selectedForestShrubs;
     if (mode === 'rocky_trees') return selectedRockyTrees;
     if (mode === 'rocky_shrubs') return selectedRockyShrubs;
     return selectedTropicalTrees;
 }
 function setTreeSelectionArrayRefV09149(mode, kept) {
     if (mode === 'forest') selectedForestTrees = kept;
+    else if (mode === 'forest_shrubs') selectedForestShrubs = kept;
     else if (mode === 'rocky_trees') selectedRockyTrees = kept;
     else if (mode === 'rocky_shrubs') selectedRockyShrubs = kept;
     else selectedTropicalTrees = kept;
@@ -13475,7 +13510,7 @@ function setTropicalTreeSlotColourV09140(slotIdx, colourSlot, colour, mode) {
     }
 }
 function setRockyItemDensityV09149(mode, slotIdx, density) {
-    if (mode !== 'rocky_trees' && mode !== 'rocky_shrubs') return;
+    if (mode !== 'forest' && mode !== 'forest_shrubs' && mode !== 'rocky_trees' && mode !== 'rocky_shrubs') return;
     if (ROCKY_ITEM_DENSITIES_V09149.indexOf(density) < 0) return;
     var meta = getTreeStyleMetaV09141(mode);
     var resolved = riverResolveSelectedTreesV09141(mode);
@@ -13736,7 +13771,7 @@ function openTropicalTreePickerV09140(requestedPage, mode) {
         return null;
     }
     if (landscapingWidth <= 0) return null;
-    var items = activeMode === "rocky_shrubs"
+    var items = (activeMode === "rocky_shrubs" || activeMode === "forest_shrubs")
         ? riverGetAvailableShrubsAndRocksV09149()
         : riverGetAvailableTreesV09140(activeMode === "rocky_trees" ? "forest" : activeMode);
     if (!items.length) {
@@ -15849,6 +15884,10 @@ function riverLogRockyShoreV09149(result,label){
 var SMALL_SCENERY_FLAG_FULL_TILE = 1;
 var SMALL_SCENERY_FLAG_REQUIRES_FLAT = 4;
 var SMALL_SCENERY_FLAG_IS_TREE = 1 << 28;
+var SMALL_SCENERY_FLAG_HAS_GLASS = 1 << 9;
+var SMALL_SCENERY_FLAG_HAS_PRIMARY_COLOUR = 1 << 10;
+var SMALL_SCENERY_FLAG_HAS_SECONDARY_COLOUR = 1 << 19;
+var SMALL_SCENERY_FLAG_HAS_TERTIARY_COLOUR = 1 << 29;
 var TROPICAL_PALM_LEAF_COLOURS = [13, 15, 16]; // Moss Green, Olive Green, Dark Olive Green
 var TROPICAL_PALM_TRUNK_COLOURS = [23, 24];    // Saturated Brown, Dark Brown
 var TROPICAL_PALM_TERTIARY_COLOUR = 16;        // Dark Olive Green
@@ -15987,6 +16026,7 @@ function riverGetAvailableTreesV09140(mode) {
             numImages: typeof o.numImages === 'number' ? o.numImages : 1,
             fullTile: (flags & SMALL_SCENERY_FLAG_FULL_TILE) !== 0,
             requiresFlat: (flags & SMALL_SCENERY_FLAG_REQUIRES_FLAT) !== 0,
+            smallSceneryFlags: typeof o.flags === 'number' ? o.flags : null,
             isPalm: isPalm
         };
         if (isPalm && !isStock) customPalms.push(entry);
@@ -16079,6 +16119,7 @@ function riverGetAvailableShrubsAndRocksV09149() {
             numImages: typeof o.numImages === 'number' ? o.numImages : 1,
             fullTile: (flags & SMALL_SCENERY_FLAG_FULL_TILE) !== 0,
             requiresFlat: (flags & SMALL_SCENERY_FLAG_REQUIRES_FLAT) !== 0,
+            smallSceneryFlags: typeof o.flags === 'number' ? o.flags : null,
             isRock: isRock
         };
         if (isRock && !isStock) customRocks.push(entry);
@@ -16090,7 +16131,7 @@ function riverGetAvailableShrubsAndRocksV09149() {
 }
 
 function riverResolveSelectedTreesV09141(mode) {
-    var available = mode === 'rocky_shrubs'
+    var available = (mode === 'rocky_shrubs' || mode === 'forest_shrubs')
         ? riverGetAvailableShrubsAndRocksV09149()
         : riverGetAvailableTreesV09140(mode === 'rocky_trees' ? 'forest' : mode);
     var selectedList = getTreeSelectionArrayRefV09149(mode);
@@ -16383,10 +16424,69 @@ function riverFlushForestTreesV09141(label) {
     var structural = riverPendingForestStructuralV09141;
     var pendingMap = riverPendingForestEdgeV09141;
     riverResetPendingForestEdgeV09141();
-    return riverFlushEdgeTreesV09141('forest', pendingMap, structural, label);
+    var pendingKeys = Object.keys(pendingMap || {});
+    if (!landscapingOptions.lushVegetation || landscapingWidth <= 0 || !pendingKeys.length) return;
+    if (typeof network !== 'undefined' && network.mode !== 'none') return;
+    var resolvedTrees = riverResolveSelectedTreesV09141('forest');
+    var resolvedShrubs = riverResolveSelectedTreesV09141('forest_shrubs');
+    if (!resolvedTrees.length && !resolvedShrubs.length) {
+        addDiagnostic('FOREST TREES ' + label + ' skipped: no trees or shrubs selected (0/' + TROPICAL_TREE_MAX_SLOTS + ').', false);
+        statusText = 'No forest trees or shrubs selected; forest shore built without scenery.';
+        if (typeof refreshWindow === 'function') refreshWindow();
+        if (typeof ui !== 'undefined' && ui && typeof ui.showError === 'function') {
+            ui.showError(
+                'No Forest Scenery Selected',
+                'Forest shore was built without trees or shrubs. Click a Tree or Shrub slot under River Style to choose objects.'
+            );
+        }
+        return 'no_scenery';
+    }
+    var eligible = [];
+    for (var i = 0; i < pendingKeys.length; i++) {
+        var k = pendingKeys[i];
+        if (structural && structural[k]) continue;
+        var p = pendingMap[k];
+        var sf = getSurface(p.x, p.y);
+        if (!sf || sf.waterHeight > 0 || !riverIsOwnedSurface(sf)) continue;
+        if (p.origBase !== null && p.origBase !== undefined &&
+            (sf.baseHeight !== p.origBase || sf.slope !== p.origSlope)) continue;
+        var tile = map.getTile(p.x, p.y);
+        if (!tile || !tile.elements || tile.elements.length !== 1 || tile.elements[0].type !== 'surface') continue;
+        eligible.push({ x: p.x, y: p.y, slope: sf.slope });
+    }
+    var allowCoOccupy = !!(typeof cheats !== 'undefined' && cheats && cheats.disableClearanceChecks);
+    var plan = riverPlanRockyShoreSceneryV09149(eligible, resolvedTrees, resolvedShrubs, allowCoOccupy, null, FOREST_TREE_RATES_V09150);
+    if (!plan.placements.length) {
+        addDiagnostic('FOREST TREES ' + label + ': 0 scenery items planned across ' + plan.eligibleCount + ' eligible edge tiles.', false);
+        return;
+    }
+    if (typeof context === 'undefined' || !context ||
+        typeof context.queryAction !== 'function' || typeof context.executeAction !== 'function') {
+        return;
+    }
+    riverRunQueuedActionsV09129(plan.placements, 'smallsceneryplace', function (job) {
+        return {
+            x: job.x * TILE_SIZE,
+            y: job.y * TILE_SIZE,
+            z: 0,
+            direction: job.direction,
+            object: job.objectIndex,
+            quadrant: job.quadrant,
+            primaryColour: job.primaryColour,
+            secondaryColour: job.secondaryColour,
+            tertiaryColour: job.tertiaryColour
+        };
+    }, null, function (res) {
+        addDiagnostic('FOREST TREES ' + label + ': placed ' + res.placed + '/' + res.total +
+            ' items across ' + plan.eligibleCount + ' edge tiles (trees=' + plan.treeCount +
+            ', shrubs=' + plan.shrubCount + ', multiShrubTiles=' + plan.multiShrubTiles +
+            ', treeCoOccupied=' + plan.coOccupiedCount + ', clearanceBypass=' + allowCoOccupy +
+            ', failed=' + res.failed + (res.firstError ? (' [' + res.firstError + ']') : '') + ').', false);
+    });
 }
-function riverPlanRockyShoreSceneryV09149(eligibleTiles, resolvedTrees, resolvedShrubs, allowCoOccupyFullTile, rngFn) {
+function riverPlanRockyShoreSceneryV09149(eligibleTiles, resolvedTrees, resolvedShrubs, allowCoOccupyFullTile, rngFn, treeRatesOverride) {
     var rng = typeof rngFn === 'function' ? rngFn : Math.random;
+    var treeRates = treeRatesOverride || ROCKY_TREE_RATES_V09149;
     var eligibleMap = {}, eligible = [], i, p, k;
     for (i = 0; i < (eligibleTiles || []).length; i++) {
         p = eligibleTiles[i];
@@ -16424,35 +16524,61 @@ function riverPlanRockyShoreSceneryV09149(eligibleTiles, resolvedTrees, resolved
         };
     }
 
-    // Pass 1: Trees scattered randomly (one tree per tile, full-tile or single quadrant).
+    // Pass 1: Trees scattered randomly with fair proportional multi-slot quota balancing.
     var tList = resolvedTrees || [];
-    for (i = 0; i < tList.length; i++) {
-        var rt = tList[i], tItem = rt.tree, tCfg = rt.config || {};
-        var tRate = ROCKY_TREE_RATES_V09149[tCfg.density] || ROCKY_TREE_RATES_V09149.low;
-        var tTarget = Math.round(eligible.length * tRate);
-        if (tTarget === 0 && eligible.length >= 4) tTarget = 1;
-        if (tTarget <= 0) continue;
-        var tOrder = riverShuffleArrayV09123(eligible.slice(), rng), tPlaced = 0;
-        for (var ti = 0; ti < tOrder.length && tPlaced < tTarget; ti++) {
+    if (tList.length) {
+        var tQuotas = [], rawTotal = 0;
+        for (i = 0; i < tList.length; i++) {
+            var rtCfg = tList[i].config || {};
+            var tRate = treeRates[rtCfg.density] || treeRates.medium || ROCKY_TREE_RATES_V09149.low;
+            var tQuota = Math.round(eligible.length * tRate);
+            if (tQuota === 0 && eligible.length >= 4) tQuota = 1;
+            tQuotas.push(tQuota);
+            rawTotal += tQuota;
+        }
+        if (rawTotal > eligible.length && rawTotal > 0) {
+            var scale = eligible.length / rawTotal;
+            for (i = 0; i < tQuotas.length; i++) {
+                if (tQuotas[i] > 0) {
+                    var scaled = Math.floor(tQuotas[i] * scale);
+                    tQuotas[i] = (eligible.length >= tList.length) ? Math.max(1, scaled) : scaled;
+                }
+            }
+        }
+        var tOrder = riverShuffleArrayV09123(eligible.slice(), rng);
+        for (var ti = 0; ti < tOrder.length; ti++) {
             var tc = tOrder[ti];
-            if (tItem.requiresFlat && tc.slope !== 0) continue;
             var ts = tileState[tc.x + ',' + tc.y];
             if (ts.hasFullTile) continue;
+            var availSlots = [], weightSum = 0;
+            for (var si0 = 0; si0 < tList.length; si0++) {
+                if (tQuotas[si0] <= 0) continue;
+                var candTree = tList[si0].tree;
+                if (candTree.requiresFlat && tc.slope !== 0) continue;
+                if (candTree.fullTile && ts.quadMask !== 0) continue;
+                if (!candTree.fullTile && !freeQuadrants(ts.quadMask).length) continue;
+                availSlots.push(si0);
+                weightSum += tQuotas[si0];
+            }
+            if (!availSlots.length) continue;
+            var pickW = rng() * weightSum, chosenSlot = availSlots[availSlots.length - 1];
+            for (var ai = 0; ai < availSlots.length; ai++) {
+                pickW -= tQuotas[availSlots[ai]];
+                if (pickW <= 0) { chosenSlot = availSlots[ai]; break; }
+            }
+            var chosen = tList[chosenSlot];
+            var tItem = chosen.tree, tCfg = chosen.config || {};
+            tQuotas[chosenSlot]--;
             if (tItem.fullTile) {
-                if (ts.quadMask !== 0) continue;
                 ts.hasFullTile = true;
                 placements.push(buildPlacement(tc, tItem, tCfg, 0, 'tree'));
-                treeCount++;
-                tPlaced++;
             } else {
                 var tQuads = freeQuadrants(ts.quadMask);
-                if (!tQuads.length) continue;
                 var tq = tQuads[Math.floor(rng() * tQuads.length)];
                 ts.quadMask |= (1 << tq);
                 placements.push(buildPlacement(tc, tItem, tCfg, tq, 'tree'));
-                treeCount++;
-                tPlaced++;
             }
+            treeCount++;
         }
     }
 
@@ -16924,6 +17050,12 @@ function riverDrawNonePreviewV09140(g, W, H) {
     g.text('{BLACK}None', Math.max(0, Math.floor((W - sz.width) / 2)), Math.max(0, Math.floor((H - sz.height) / 2)));
 }
 
+// OpenRCT2 ScGraphicsContext::image() unconditionally calls ImageId::WithTertiary(tertiaryColour.value_or(0)),
+// which forces secondary/tertiary remap channels active and defaults unset channels to Colour::black (0), turning
+// native pink (202..213) and yellow (46..57) sprite pixels grey-blue. BrightPink (30) and Yellow (18) are identity maps.
+var PREVIEW_IDENTITY_SECONDARY_COLOUR = 30;
+var PREVIEW_IDENTITY_TERTIARY_COLOUR = 18;
+
 function riverDrawCenteredSpritePreviewV09140(g, imageId, W, H) {
     var info = typeof g.getImage === 'function' ? g.getImage(imageId) : null;
     if (info && info.width > 0 && info.height > 0 && info.offset) {
@@ -16974,6 +17106,8 @@ function riverGetStaticSwatchPreviewImageIdV09140(item, cachePrefix, widthPx, he
             g.fill = 0;
             g.clear();
             g.colour = undefined;
+            g.secondaryColour = PREVIEW_IDENTITY_SECONDARY_COLOUR;
+            g.tertiaryColour = PREVIEW_IDENTITY_TERTIARY_COLOUR;
             riverDrawCenteredSpritePreviewV09140(g, item.baseImageId, W, H);
         });
     } catch (drawErr) {
@@ -16990,6 +17124,13 @@ function riverGetStaticSwatchPreviewImageIdV09140(item, cachePrefix, widthPx, he
 function riverDetectFenceColourSlotsV09132(item) {
     if (!item || item.isNone || typeof item.baseImageId !== 'number') {
         return { primary: false, secondary: false, tertiary: false };
+    }
+    if (typeof item.smallSceneryFlags === 'number') {
+        var sf = item.smallSceneryFlags;
+        var pFlag = (sf & (SMALL_SCENERY_FLAG_HAS_PRIMARY_COLOUR | SMALL_SCENERY_FLAG_HAS_GLASS)) !== 0;
+        var sFlag = pFlag && (sf & SMALL_SCENERY_FLAG_HAS_SECONDARY_COLOUR) !== 0;
+        var tFlag = (sf & SMALL_SCENERY_FLAG_HAS_TERTIARY_COLOUR) !== 0;
+        return { primary: pFlag, secondary: sFlag, tertiary: tFlag };
     }
     var cacheKey = String(item.baseImageId);
     if (riverFenceColourSlotsCacheV09132[cacheKey]) {
@@ -17088,8 +17229,8 @@ function riverGetFencePreviewImageIdV09128(item, widthPx, heightPx) {
             } else {
                 // Only apply colour remapping for detected colour slots so non-colorable walls render natively.
                 g.colour = slots.primary ? riverwalkFencePrimaryColour : undefined;
-                g.secondaryColour = slots.secondary ? riverwalkFenceSecondaryColour : undefined;
-                g.tertiaryColour = slots.tertiary ? riverwalkFenceTertiaryColour : undefined;
+                g.secondaryColour = slots.secondary ? riverwalkFenceSecondaryColour : PREVIEW_IDENTITY_SECONDARY_COLOUR;
+                g.tertiaryColour = slots.tertiary ? riverwalkFenceTertiaryColour : PREVIEW_IDENTITY_TERTIARY_COLOUR;
                 riverDrawCenteredSpritePreviewV09140(g, item.baseImageId, W, H);
             }
         });
@@ -17362,6 +17503,8 @@ function riverGetFurniturePreviewImageIdV09139(item, widthPx, heightPx) {
                 riverDrawNonePreviewV09140(g, W, H);
             } else {
                 g.colour = undefined;
+                g.secondaryColour = PREVIEW_IDENTITY_SECONDARY_COLOUR;
+                g.tertiaryColour = PREVIEW_IDENTITY_TERTIARY_COLOUR;
                 riverDrawCenteredSpritePreviewV09140(g, item.baseImageId, W, H);
             }
         });
@@ -17470,8 +17613,8 @@ function riverGetTreePreviewImageIdV09140(item, colours, cachePrefix, widthPx, h
     var sCol = colours && isValidWaterfallColour(colours.secondaryColour) ? colours.secondaryColour : TROPICAL_TREE_DEFAULT_SECONDARY;
     var tCol = colours && isValidWaterfallColour(colours.tertiaryColour) ? colours.tertiaryColour : TROPICAL_TREE_DEFAULT_TERTIARY;
     var colourSig = !item ? 'none'
-        : (slots.primary
-            ? (pCol + ',' + (slots.secondary ? sCol : '-') + ',' + (slots.tertiary ? tCol : '-'))
+        : ((slots.primary || slots.secondary || slots.tertiary)
+            ? ((slots.primary ? pCol : '-') + ',' + (slots.secondary ? sCol : '-') + ',' + (slots.tertiary ? tCol : '-'))
             : 'native');
     var cached = riverTreePreviewCacheV09140[key];
     if (cached && cached.colourSig === colourSig) {
@@ -17493,8 +17636,8 @@ function riverGetTreePreviewImageIdV09140(item, colours, cachePrefix, widthPx, h
                 riverDrawNonePreviewV09140(g, W, H);
             } else {
                 g.colour = slots.primary ? pCol : undefined;
-                g.secondaryColour = slots.secondary ? sCol : undefined;
-                g.tertiaryColour = slots.tertiary ? tCol : undefined;
+                g.secondaryColour = slots.secondary ? sCol : PREVIEW_IDENTITY_SECONDARY_COLOUR;
+                g.tertiaryColour = slots.tertiary ? tCol : PREVIEW_IDENTITY_TERTIARY_COLOUR;
                 riverDrawCenteredSpritePreviewV09140(g, item.baseImageId, W, H);
             }
         });
@@ -17562,27 +17705,28 @@ function refreshTropicalTreeControlsV09140(win, treeStyleMode) {
     }
 }
 
-function refreshRockyShoreControlsV09149(win, isRockyShore) {
+function refreshRockyShoreControlsV09149(win, dualStyle) {
     if (!win) return;
-    var visible = !!isRockyShore;
+    var visible = !!dualStyle;
+    var isForest = dualStyle === 'forest';
     var disabled = landscapingWidth <= 0 || generationInProgress;
     var groups = [
         {
-            mode: 'rocky_trees',
+            mode: isForest ? 'forest' : 'rocky_trees',
             prefix: 'rockyTree',
-            cachePrefix: 'rocky-tree-',
+            cachePrefix: 'dual-' + (dualStyle || 'rocky') + '-tree-',
             countName: 'rockyTreesCountLabel',
             titlePrefix: 'Trees',
-            noun: 'Trees',
-            defaultDensity: 'low'
+            noun: 'Tree',
+            defaultDensity: isForest ? 'medium' : 'low'
         },
         {
-            mode: 'rocky_shrubs',
+            mode: isForest ? 'forest_shrubs' : 'rocky_shrubs',
             prefix: 'rockyShrub',
-            cachePrefix: 'rocky-shrub-',
+            cachePrefix: 'dual-' + (dualStyle || 'rocky') + '-shrub-',
             countName: 'rockyShrubsCountLabel',
             titlePrefix: 'Shrubs & Rocks',
-            noun: 'Shrubs',
+            noun: 'Shrub/Rock',
             defaultDensity: 'medium'
         }
     ];
@@ -19289,8 +19433,8 @@ function generateRiver(overrideTiles, completedCallback, constructionOptions) {
             }
             statusText = palmFlushRes === 'no_trees'
                 ? 'No beach trees selected; sandy shore built without trees.'
-                : (forestFlushRes === 'no_trees'
-                    ? 'No forest trees selected; forest shore built without trees.'
+                : ((forestFlushRes === 'no_scenery' || forestFlushRes === 'no_trees')
+                    ? 'No forest trees or shrubs selected; forest shore built without scenery.'
                     : (rockyFlushRes === 'no_scenery'
                         ? 'No trees or shrubs selected; rocky shore built without scenery.'
                         : (generateWater
@@ -19582,27 +19726,30 @@ function buildTropicalTreeRowWidgetsV09140(treeStyleMode) {
     return widgets;
 }
 
-function buildRockyShoreRowWidgetsV09149(isRockyShore) {
+function buildRockyShoreRowWidgetsV09149(dualStyle) {
     var widgets = [];
-    var visible = !!isRockyShore;
+    var visible = !!dualStyle;
+    var isForest = dualStyle === "forest";
     var disabled = landscapingWidth <= 0 || generationInProgress;
     var groups = [
         {
-            mode: "rocky_trees",
+            kind: "trees",
+            mode: isForest ? "forest" : "rocky_trees",
             prefix: "rockyTree",
-            cachePrefix: "rocky-tree-",
+            cachePrefix: "dual-" + (dualStyle || "rocky") + "-tree-",
             countName: "rockyTreesCountLabel",
             titlePrefix: "Trees",
             noun: "Tree",
             countY: 175,
             slotY: 191,
             densityY: 261,
-            defaultDensity: "low"
+            defaultDensity: isForest ? "medium" : "low"
         },
         {
-            mode: "rocky_shrubs",
+            kind: "shrubs",
+            mode: isForest ? "forest_shrubs" : "rocky_shrubs",
             prefix: "rockyShrub",
-            cachePrefix: "rocky-shrub-",
+            cachePrefix: "dual-" + (dualStyle || "rocky") + "-shrub-",
             countName: "rockyShrubsCountLabel",
             titlePrefix: "Shrubs & Rocks",
             noun: "Shrub/Rock",
@@ -19612,6 +19759,11 @@ function buildRockyShoreRowWidgetsV09149(isRockyShore) {
             defaultDensity: "medium"
         }
     ];
+    function liveDualMode(kind) {
+        var cur = typeof getActiveDualSceneryStyleV09150 === "function" ? getActiveDualSceneryStyleV09150() : dualStyle;
+        if (kind === "shrubs") return cur === "forest" ? "forest_shrubs" : "rocky_shrubs";
+        return cur === "forest" ? "forest" : "rocky_trees";
+    }
     for (var gi = 0; gi < groups.length; gi++) {
         (function (g) {
             var resolved = visible ? riverResolveSelectedTreesV09141(g.mode) : [];
@@ -19637,7 +19789,7 @@ function buildRockyShoreRowWidgetsV09149(isRockyShore) {
                         tooltip: item
                             ? (g.noun + " " + (slotIdx + 1) + ": " + item.name + (landscapingWidth <= 0 ? " (set Edge > 0 to enable)" : " (click to change)"))
                             : (g.noun + " " + (slotIdx + 1) + ": None" + (landscapingWidth <= 0 ? " (set Edge > 0 to enable)" : " (click to choose)")),
-                        onClick: function () { openTropicalTreePickerV09140(undefined, g.mode); }
+                        onClick: function () { openTropicalTreePickerV09140(undefined, liveDualMode(g.kind)); }
                     }, (typeof previewId === "number")
                         ? { image: previewId }
                         : { text: item ? item.name.slice(0, 6) : "None" }));
@@ -19647,7 +19799,7 @@ function buildRockyShoreRowWidgetsV09149(isRockyShore) {
                         colour: cfg ? cfg.primaryColour : TROPICAL_TREE_DEFAULT_PRIMARY,
                         isVisible: slots.primary, isDisabled: disabled,
                         tooltip: g.noun + " " + (slotIdx + 1) + " primary color",
-                        onChange: function (c) { setTropicalTreeSlotColourV09140(slotIdx, 1, c, g.mode); }
+                        onChange: function (c) { setTropicalTreeSlotColourV09140(slotIdx, 1, c, liveDualMode(g.kind)); }
                     });
                     widgets.push({
                         type: "colourpicker", name: g.prefix + "SlotSecondary_" + slotIdx,
@@ -19655,7 +19807,7 @@ function buildRockyShoreRowWidgetsV09149(isRockyShore) {
                         colour: cfg ? cfg.secondaryColour : TROPICAL_TREE_DEFAULT_SECONDARY,
                         isVisible: slots.secondary, isDisabled: disabled,
                         tooltip: g.noun + " " + (slotIdx + 1) + " secondary color",
-                        onChange: function (c) { setTropicalTreeSlotColourV09140(slotIdx, 2, c, g.mode); }
+                        onChange: function (c) { setTropicalTreeSlotColourV09140(slotIdx, 2, c, liveDualMode(g.kind)); }
                     });
                     widgets.push({
                         type: "colourpicker", name: g.prefix + "SlotTertiary_" + slotIdx,
@@ -19663,7 +19815,7 @@ function buildRockyShoreRowWidgetsV09149(isRockyShore) {
                         colour: cfg ? cfg.tertiaryColour : TROPICAL_TREE_DEFAULT_TERTIARY,
                         isVisible: slots.tertiary, isDisabled: disabled,
                         tooltip: g.noun + " " + (slotIdx + 1) + " tertiary color",
-                        onChange: function (c) { setTropicalTreeSlotColourV09140(slotIdx, 3, c, g.mode); }
+                        onChange: function (c) { setTropicalTreeSlotColourV09140(slotIdx, 3, c, liveDualMode(g.kind)); }
                     });
                     var dVal = cfg && ROCKY_ITEM_DENSITIES_V09149.indexOf(cfg.density) >= 0 ? cfg.density : g.defaultDensity;
                     widgets.push({
@@ -19675,7 +19827,7 @@ function buildRockyShoreRowWidgetsV09149(isRockyShore) {
                         tooltip: g.noun + " " + (slotIdx + 1) + " scatter density (Low, Med, or High)",
                         onChange: function (idx) {
                             if (idx >= 0 && idx < ROCKY_ITEM_DENSITIES_V09149.length) {
-                                setRockyItemDensityV09149(g.mode, slotIdx, ROCKY_ITEM_DENSITIES_V09149[idx]);
+                                setRockyItemDensityV09149(liveDualMode(g.kind), slotIdx, ROCKY_ITEM_DENSITIES_V09149[idx]);
                             }
                         }
                     });
@@ -19691,10 +19843,11 @@ function buildRiverTabWidgets() {
     var landscapingActive = isLandscapingStyleSelected();
     var isRiverwalkSelected = selectedBankType === "riverwalk" || !!landscapingOptions.pathwaysWalls;
     var isPathwaysWalls = isRiverwalkSelected;
-    var isRockyShore = !isRiverwalkSelected && !!landscapingOptions.rockyShore;
+    var dualStyle = typeof getActiveDualSceneryStyleV09150 === "function" ? getActiveDualSceneryStyleV09150() : null;
+    var isDualStyle = !!dualStyle;
     var treeStyleMode = getActiveTreeStyleModeV09141();
     var yOff = getRiverStyleExtraHeightV09140();
-    var densityActive = landscapingActive && landscapingWidth > 0 && !isPathwaysWalls && !isRockyShore;
+    var densityActive = landscapingActive && landscapingWidth > 0 && !isPathwaysWalls && !isDualStyle;
     var wallState = riverGetCanalWallDropdownStateV09126();
     var wallPreviewId = wallState.active
         ? riverGetStaticSwatchPreviewImageIdV09140(wallState.active, "wall-btn", SWATCH_CANVAS_W, SWATCH_CANVAS_H) : null;
@@ -19754,11 +19907,11 @@ function buildRiverTabWidgets() {
                 maybeAutoSaveUserSettings();refreshWindow();
             }, !landscapingActive),
         { type:"label", name:"landscapingDensityLabel", x:16, y:175, width:48, height:14,
-            text:"Density:", isVisible:!isPathwaysWalls&&!isRockyShore, isDisabled:!densityActive },
+            text:"Density:", isVisible:!isPathwaysWalls&&!isDualStyle, isDisabled:!densityActive },
         { type:"dropdown", name:"landscapingDensityDropdown", x:68, y:173, width:142, height:15,
             items:["Low","Medium","High"],
             selectedIndex:LANDSCAPING_DENSITIES.indexOf(landscapingDensity),
-            isVisible:!isPathwaysWalls&&!isRockyShore, isDisabled:!densityActive,
+            isVisible:!isPathwaysWalls&&!isDualStyle, isDisabled:!densityActive,
             tooltip:formatDensityTooltipV09141(),
             onChange:function(i){
                 if(i>=0&&i<LANDSCAPING_DENSITIES.length)setLandscapingDensity(LANDSCAPING_DENSITIES[i]);
@@ -19774,7 +19927,7 @@ function buildRiverTabWidgets() {
                 if(i>=0&&i<RIVERWALK_STRAIGHTEN_MODES.length)setRiverwalkStraightenMode(RIVERWALK_STRAIGHTEN_MODES[i]);
             } },
         { type:"label", name:"riverStyleHintLabel", x:16, y:207, width:308, height:14,
-            text:formatRiverStyleHint(), isVisible:!isRiverwalkSelected&&!isRockyShore&&!treeStyleMode },
+            text:formatRiverStyleHint(), isVisible:!isRiverwalkSelected&&!isDualStyle&&!treeStyleMode },
         { type:"label", name:"canalWallStyleLabel", x:16, y:222, width:32, height:14,
             text:"Wall:", isVisible:isPathwaysWalls, isDisabled:wallState.disabled||generationInProgress },
         Object.assign({
@@ -19822,7 +19975,7 @@ function buildRiverTabWidgets() {
             onChange:function(c){setRiverwalkFenceColour(3,c);} },
         ...buildRiverwalkFurnitureRowWidgetsV09139(isPathwaysWalls),
         ...buildTropicalTreeRowWidgetsV09140(treeStyleMode),
-        ...buildRockyShoreRowWidgetsV09149(isRockyShore),
+        ...buildRockyShoreRowWidgetsV09149(dualStyle),
 
         // Group 3: Waterfall Settings (dedicated section for waterfall options)
         { type:"groupbox", name:"waterfallSettingsGroupBox", x:8, y:245+yOff, width:324, height:82, text:"Waterfall Settings" },
