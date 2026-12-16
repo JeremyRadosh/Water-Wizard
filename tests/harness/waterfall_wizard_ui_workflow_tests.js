@@ -222,10 +222,18 @@ assert.equal(previewState.ui.current.desc.widgets.find(w=>w.name==='waterfallNat
 assert.equal(previewState.ui.current.desc.widgets.find(w=>w.name==='waterfallChurnPopupOption').isDisabled,true,'Churn disabled when built');
 
 previewState.waterfallWizardSelections=[{steps:1,poolExtra:0,naturalizeMode:'off',churnEnabled:true,state:'built',churnPending:false}];
+let confirmCalls=0;
+previewState.waterfallWizardUndoConfirmV09147=function(){confirmCalls++;};
 previewState.waterfallPreviewOpen();
 undoBtn=previewState.ui.current.desc.widgets.find(w=>w.name==='waterfallUndoAction');
 assert.equal(undoBtn.isDisabled,false,'Undo enabled once waterfall is built and churn finished');
-assert.equal(undoBtn.onClick,previewState.waterfallWizardUndo,'Undo button calls waterfallWizardUndo');
+undoBtn.onClick();
+assert.equal(confirmCalls,1,'Undo button invokes waterfall confirmation dialog when available');
+let directUndoCalls=0;
+previewState.waterfallWizardUndo=function(){directUndoCalls++;};
+delete previewState.waterfallWizardUndoConfirmV09147;
+undoBtn.onClick();
+assert.equal(directUndoCalls,1,'Undo button falls back to waterfallWizardUndo in isolated slice');
 
 // Verify waterfallPreviewRefresh highlights pending waterfalls and clears highlight when built (restored on Undo)
 const refreshSlice=extract('function waterfallPreviewRefresh(){','function waterfallWizardSetSteps(');
