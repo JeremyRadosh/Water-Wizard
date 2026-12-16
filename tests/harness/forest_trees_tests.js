@@ -144,7 +144,7 @@ function buildSandbox(smallSceneryObjects, W = 50, H = 40) {
 
     const pts = [];
     for (let x = 10; x <= 38; x++) pts.push([x, 20]);
-    h.ctx.landscapingDensity = 'high';
+    h.ctx.setSceneryGroupDensityV09152('forest', 'trees', 'high');
     h.ctx.loadRiverTestSelection({
         format: 1, mapWidth: 50, mapHeight: 40,
         points: pts, strokeStarts: [0],
@@ -174,7 +174,7 @@ function buildSandbox(smallSceneryObjects, W = 50, H = 40) {
     // Edge=0 with Forest trees selected -> places 0 trees and raises 0 errors
     const hZero = buildSandbox(trees, 50, 40);
     hZero.ctx.toggleTropicalTreeSelectionV09140('rct2.scenery_small.tco', 'forest');
-    hZero.ctx.landscapingDensity = 'high';
+    hZero.ctx.setSceneryGroupDensityV09152('forest', 'trees', 'high');
     hZero.ctx.loadRiverTestSelection({
         format: 1, mapWidth: 50, mapHeight: 40,
         points: pts, strokeStarts: [0],
@@ -205,7 +205,7 @@ function buildSandbox(smallSceneryObjects, W = 50, H = 40) {
     }
     const pts = [];
     for (let x = 8; x <= 50; x++) pts.push([x, 20]);
-    h.ctx.landscapingDensity = 'high';
+    h.ctx.setSceneryGroupDensityV09152('forest', 'trees', 'high');
     h.ctx.loadRiverTestSelection({
         format: 1, mapWidth: 60, mapHeight: 40,
         points: pts, strokeStarts: [0],
@@ -249,7 +249,7 @@ function buildSandbox(smallSceneryObjects, W = 50, H = 40) {
     const h = buildSandbox(trees, 50, 40);
     const pts = [];
     for (let x = 10; x <= 32; x++) pts.push([x, 20]);
-    h.ctx.landscapingDensity = 'high';
+    h.ctx.setSceneryGroupDensityV09152('forest', 'trees', 'high');
     h.ctx.loadRiverTestSelection({
         format: 1, mapWidth: 50, mapHeight: 40,
         points: pts, strokeStarts: [0],
@@ -270,7 +270,7 @@ function buildSandbox(smallSceneryObjects, W = 50, H = 40) {
     // Shrubs-only (0 trees, 1 shrub) on a fresh row succeeds cleanly with 0 alerts
     const hShrub = buildSandbox(trees, 50, 40);
     hShrub.ctx.toggleTropicalTreeSelectionV09140('rct2.scenery_small.tsh0', 'forest_shrubs');
-    hShrub.ctx.setRockyItemDensityV09149('forest_shrubs', 0, 'high');
+    hShrub.ctx.setSceneryGroupDensityV09152('forest', 'shrubs', 'high');
     hShrub.ctx.loadRiverTestSelection({
         format: 1, mapWidth: 50, mapHeight: 40,
         points: pts, strokeStarts: [0],
@@ -302,7 +302,7 @@ function buildSandbox(smallSceneryObjects, W = 50, H = 40) {
     }
     const pts = [];
     for (let x = 8; x <= 50; x++) pts.push([x, 20]);
-    h.ctx.landscapingDensity = 'high';
+    h.ctx.setSceneryGroupDensityV09152('forest', 'trees', 'high');
     h.ctx.loadRiverTestSelection({
         format: 1, mapWidth: 60, mapHeight: 40,
         points: pts, strokeStarts: [0],
@@ -361,7 +361,7 @@ function buildSandbox(smallSceneryObjects, W = 50, H = 40) {
             hZero.tiles[y][x].elements[0].baseHeight = x < 24 ? 20 : (x < 36 ? 16 : 12);
         }
     }
-    hZero.ctx.landscapingDensity = 'high';
+    hZero.ctx.setSceneryGroupDensityV09152('forest', 'trees', 'high');
     hZero.ctx.loadRiverTestSelection({
         format: 1, mapWidth: 60, mapHeight: 40,
         points: pts, strokeStarts: [0],
@@ -388,7 +388,8 @@ function buildSandbox(smallSceneryObjects, W = 50, H = 40) {
     assert.equal(hZero.placedScenery.length, 0, 'Edge=0 built waterfall must place 0 trees');
 }
 
-// 6. Per-item Forest scatter densities (FOREST_TREE_RATES_V09150), multi-slot weighting, multi-shrub/tree co-occupancy, & diagonal steep-slope placement
+// 6. Unified Forest clustered 1/3/5 trees, overall Low/Medium/High rates, 1-5 item ratio weights,
+//    multi-shrub stacking, co-occupancy, & diagonal steep-slope placement
 {
     const trees = [
         { index: 12, identifier: 'rct2.scenery_small.tco', name: 'Oak Tree', flags: FLAG_TREE | FLAG_FULL },
@@ -399,9 +400,9 @@ function buildSandbox(smallSceneryObjects, W = 50, H = 40) {
     ];
     const shrubs = [
         { tree: { index: 20, identifier: 'rct2.scenery_small.tsh0', fullTile: false, requiresFlat: false },
-          config: { id: 'rct2.scenery_small.tsh0', density: 'high', primaryColour: 13, secondaryColour: 24, tertiaryColour: 16 } },
+          config: { id: 'rct2.scenery_small.tsh0', weight: 3, primaryColour: 13, secondaryColour: 24, tertiaryColour: 16 } },
         { tree: { index: 21, identifier: 'rct2.scenery_small.tsh1', fullTile: false, requiresFlat: false },
-          config: { id: 'rct2.scenery_small.tsh1', density: 'high', primaryColour: 14, secondaryColour: 24, tertiaryColour: 16 } }
+          config: { id: 'rct2.scenery_small.tsh1', weight: 3, primaryColour: 14, secondaryColour: 24, tertiaryColour: 16 } }
     ];
     const h = buildSandbox(trees, 50, 40);
     const grid = [];
@@ -413,48 +414,55 @@ function buildSandbox(smallSceneryObjects, W = 50, H = 40) {
         return seed / 4294967296;
     }
 
-    for (const [density, expected] of [['low', 8], ['medium', 16], ['high', 28]]) {
+    for (const [density, expected] of [['low', 12], ['medium', 30], ['high', 60]]) {
         const resolved1 = [{
             tree: { index: 12, identifier: 'rct2.scenery_small.tco', fullTile: true, requiresFlat: false },
-            config: { id: 'rct2.scenery_small.tco', density, primaryColour: 13, secondaryColour: 24, tertiaryColour: 16 }
+            config: { id: 'rct2.scenery_small.tco', weight: 1, primaryColour: 13, secondaryColour: 24, tertiaryColour: 16 }
         }];
-        const fPlan = h.ctx.riverPlanRockyShoreSceneryV09149(grid, resolved1, [], true, detRng, h.ctx.FOREST_TREE_RATES_V09150);
-        assert.equal(fPlan.treeCount, expected, `Forest ${density} must place ${expected} scattered trees on 100 tiles`);
+        const fPlan = h.ctx.riverPlanUnifiedSceneryV09152(grid, resolved1, [], density, 'medium', true, detRng);
+        assert.equal(fPlan.treeCount, expected, `Forest overall tree ${density} must place ${expected} clustered trees on 100 tiles`);
+        for (const sz of fPlan.clusters) {
+            assert([1, 3, 5].includes(sz), `Forest tree clusters must be size 1, 3, or 5; got ${sz}`);
+        }
     }
 
-    // Fair proportional weighting across 5 High-density trees (5 * 28 = 140 > 100 tiles -> every slot represented cleanly!)
+    // Check 3/5 non-linear cluster validity + 1-5 relative ratio weights without altering overall Medium total (30)
+    const weighted2 = [
+        { tree: { index: 12, identifier: 'rct2.scenery_small.tco', fullTile: true, requiresFlat: false },
+          config: { id: 'rct2.scenery_small.tco', weight: 1, primaryColour: 13, secondaryColour: 24, tertiaryColour: 16 } },
+        { tree: { index: 14, identifier: 'custom.scenery_small.pine', fullTile: true, requiresFlat: false },
+          config: { id: 'custom.scenery_small.pine', weight: 5, primaryColour: 13, secondaryColour: 24, tertiaryColour: 16 } }
+    ];
+    const wPlan = h.ctx.riverPlanUnifiedSceneryV09152(grid, weighted2, [], 'medium', 'medium', true, detRng);
+    assert.equal(wPlan.treeCount, 30);
+    assert.equal(wPlan.placements.filter(p => p.objectIndex === 12).length, 5);
+    assert.equal(wPlan.placements.filter(p => p.objectIndex === 14).length, 25);
+
+    // 5 equal-weight trees on High overall density + High shrubs -> even tree split, multi-shrub stacking, co-occupancy
     const resolved5 = trees.map(t => ({
         tree: { index: t.index, identifier: t.identifier, fullTile: true, requiresFlat: false },
-        config: { id: t.identifier, density: 'high', primaryColour: 13, secondaryColour: 24, tertiaryColour: 16 }
+        config: { id: t.identifier, weight: 3, primaryColour: 13, secondaryColour: 24, tertiaryColour: 16 }
     }));
-    const multiPlan = h.ctx.riverPlanRockyShoreSceneryV09149(grid, resolved5, shrubs, true, detRng, h.ctx.FOREST_TREE_RATES_V09150);
-    assert.equal(multiPlan.treeCount, 100, '5 High-density Forest tree slots fill 100 tiles without exceeding 1 tree/tile');
+    const multiPlan = h.ctx.riverPlanUnifiedSceneryV09152(grid, resolved5, shrubs, 'high', 'high', true, detRng);
+    assert.equal(multiPlan.treeCount, 60);
+    assert.equal(multiPlan.shrubCount, 90);
     for (const t of trees) {
         const cnt = multiPlan.placements.filter(p => p.objectIndex === t.index).length;
-        assert(cnt >= 10, `Fair multi-slot weighting must give tree ${t.index} substantial share; got ${cnt}`);
+        assert.equal(cnt, 12, `Equal-weight 5 tree slots on 60 trees must get 12 each; got ${cnt}`);
     }
     assert(multiPlan.multiShrubTiles >= 1, 'Forest must allow multiple quarter-tile shrubs on the same tile');
     assert(multiPlan.coOccupiedCount >= 1, 'Forest quarter-tile shrubs must co-occupy full-tile trees when clearance bypass is ON');
 
-    const noCoPlan = h.ctx.riverPlanRockyShoreSceneryV09149(grid, resolved1Only(trees[0]), shrubs, false, detRng, h.ctx.FOREST_TREE_RATES_V09150);
+    const noCoPlan = h.ctx.riverPlanUnifiedSceneryV09152(grid, resolved1Only(trees[0]), shrubs, 'high', 'high', false, detRng);
     function resolved1Only(t) {
-        return [{ tree: { index: t.index, identifier: t.identifier, fullTile: true, requiresFlat: false }, config: { id: t.identifier, density: 'high', primaryColour: 13, secondaryColour: 24, tertiaryColour: 16 } }];
+        return [{ tree: { index: t.index, identifier: t.identifier, fullTile: true, requiresFlat: false }, config: { id: t.identifier, weight: 3, primaryColour: 13, secondaryColour: 24, tertiaryColour: 16 } }];
     }
     assert.equal(noCoPlan.coOccupiedCount, 0, 'With clearance bypass OFF, Forest shrubs skip full-tile tree tiles');
-
-    // Tropical Beach density ratios must remain untouched (1/15, 1/10, 1/5)
-    const beachGrid = [];
-    for (let x = 0; x < 30; x++) for (let y = 0; y < 5; y++) beachGrid.push({ x, y, slope: 0 });
-    const bHigh = JSON.parse(JSON.stringify(
-        h.ctx.riverPlanTropicalPalmsV09123(beachGrid, trees.slice(0, 2), 'high', detRng, 'tropical')
-    ));
-    assert.equal(bHigh.tilesPerTree, 5);
-    assert.equal(bHigh.placements.length, 30);
 
     // Diagonal steep-slope Edge hillside (slope=0x1D, bit 16 set) must receive Forest trees too
     const hSteep = buildSandbox(trees, 50, 40);
     hSteep.ctx.toggleTropicalTreeSelectionV09140('rct2.scenery_small.tco', 'forest');
-    hSteep.ctx.setRockyItemDensityV09149('forest', 0, 'high');
+    hSteep.ctx.setSceneryGroupDensityV09152('forest', 'trees', 'high');
     // Set upper Edge band (y=13..15) along x=12..34 to diagonal steep slopes (0x1D)
     for (let y = 13; y <= 15; y++) {
         for (let x = 12; x <= 34; x++) {
@@ -463,7 +471,6 @@ function buildSandbox(smallSceneryObjects, W = 50, H = 40) {
     }
     const pts = [];
     for (let x = 10; x <= 38; x++) pts.push([x, 20]);
-    hSteep.ctx.landscapingDensity = 'high';
     hSteep.ctx.loadRiverTestSelection({
         format: 1, mapWidth: 50, mapHeight: 40,
         points: pts, strokeStarts: [0],
@@ -479,4 +486,4 @@ function buildSandbox(smallSceneryObjects, W = 50, H = 40) {
     assert(steepTrees.length >= 1, 'Expected Forest trees on diagonal steep-slope Edge tiles (0x1D)');
 }
 
-console.log('PASS: Forest 1-5 Trees & Shrubs/Rocks pickers, woodland-first ordering, per-item density, zero-scenery guard, post-waterfall ordering, built-waterfall landscaping, multi-shrub/tree co-occupancy, diagonal steep slopes, and Edge safety verified');
+console.log('PASS: Forest 1-5 Trees & Shrubs/Rocks pickers, clustered trees, overall density, 1-5 ratio weights, zero-scenery guard, post-waterfall ordering, built-waterfall landscaping, multi-shrub/tree co-occupancy, diagonal steep slopes, and Edge safety verified');

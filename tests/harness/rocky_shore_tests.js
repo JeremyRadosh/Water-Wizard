@@ -342,32 +342,42 @@ function createHarness(opts) {
     assert(skipRes.skipped && skipRes.skipped.includes('Rock terrain surface'));
 }
 
-// 3. Random scatter, per-item density, multiple shrubs per tile, and co-occupancy with full-tile trees gated by Disable Clearance Checks
+// 3. Clustered 1/3/5 trees, overall density, 1-5 item ratio weights, multiple shrubs per tile, and co-occupancy gated by Disable Clearance Checks
 {
     const h = createHarness();
     const eligible = [];
-    for (let x = 10; x < 16; x++) {
-        for (let y = 10; y < 14; y++) eligible.push({ x, y, slope: 0 });
+    for (let x = 10; x < 20; x++) {
+        for (let y = 10; y < 14; y++) eligible.push({ x, y, slope: 0 }); // 40 tiles
     }
     const resolvedTrees = [{
         tree: { index: 11, identifier: 'rct2.scenery_small.tcf', fullTile: true, requiresFlat: false },
-        config: { id: 'rct2.scenery_small.tcf', density: 'high', primaryColour: 13, secondaryColour: 24, tertiaryColour: 16 }
+        config: { id: 'rct2.scenery_small.tcf', weight: 1, primaryColour: 13, secondaryColour: 24, tertiaryColour: 16 }
+    }, {
+        tree: { index: 12, identifier: 'rct2.scenery_small.tco', fullTile: true, requiresFlat: false },
+        config: { id: 'rct2.scenery_small.tco', weight: 3, primaryColour: 13, secondaryColour: 24, tertiaryColour: 16 }
     }];
     const resolvedShrubs = [{
         tree: { index: 20, identifier: 'rct2.scenery_small.tsh0', fullTile: false, requiresFlat: false },
-        config: { id: 'rct2.scenery_small.tsh0', density: 'high', primaryColour: 13, secondaryColour: 24, tertiaryColour: 16 }
+        config: { id: 'rct2.scenery_small.tsh0', weight: 4, primaryColour: 13, secondaryColour: 24, tertiaryColour: 16 }
     }, {
         tree: { index: 21, identifier: 'rct2.scenery_small.tsh1', fullTile: false, requiresFlat: false },
-        config: { id: 'rct2.scenery_small.tsh1', density: 'high', primaryColour: 15, secondaryColour: 24, tertiaryColour: 16 }
+        config: { id: 'rct2.scenery_small.tsh1', weight: 2, primaryColour: 15, secondaryColour: 24, tertiaryColour: 16 }
     }];
 
     let step = 0;
     const rng = () => ((step = (step * 73 + 19) % 997) / 997);
 
-    // With clearance bypass ON: co-occupies full-tile trees and stacks multiple quarter-tile shrubs in distinct quadrants
-    const planCo = h.ctx.riverPlanRockyShoreSceneryV09149(eligible, resolvedTrees, resolvedShrubs, true, rng);
-    assert(planCo.treeCount >= 3, 'Must scatter trees');
-    assert(planCo.shrubCount >= 12, 'Must scatter high-density shrubs');
+    // With clearance bypass ON: clustered 1/3/5 trees, weighted ratio, multi-shrub stacking, and co-occupancy with full-tile trees
+    const planCo = JSON.parse(JSON.stringify(
+        h.ctx.riverPlanUnifiedSceneryV09152(eligible, resolvedTrees, resolvedShrubs, 'high', 'high', true, rng)
+    ));
+    assert.equal(planCo.treeCount, 24, 'High tree density must place ~24 clustered trees on 40 tiles');
+    assert.equal(planCo.shrubCount, 36, 'High shrub density must place ~36 shrubs on 40 tiles');
+    for (const sz of planCo.clusters) {
+        assert([1, 3, 5].includes(sz), `Rocky Shore trees must cluster in 1/3/5 sizes; got ${sz}`);
+    }
+    assert.equal(planCo.placements.filter(p => p.objectIndex === 11).length, 6, 'Weight 1 vs 3 of 24 = 6');
+    assert.equal(planCo.placements.filter(p => p.objectIndex === 12).length, 18, 'Weight 3 vs 1 of 24 = 18');
     assert(planCo.multiShrubTiles >= 1, 'Multiple quarter-tile shrubs must be allowed on the same tile');
     assert(planCo.coOccupiedCount >= 1, 'Quarter-tile shrubs must co-occupy full-tile tree tiles when clearance bypass is ON');
 
@@ -382,7 +392,9 @@ function createHarness(opts) {
     }
 
     // With clearance bypass OFF: never places shrubs onto full-tile tree tiles
-    const planNoCo = h.ctx.riverPlanRockyShoreSceneryV09149(eligible, resolvedTrees, resolvedShrubs, false, rng);
+    const planNoCo = JSON.parse(JSON.stringify(
+        h.ctx.riverPlanUnifiedSceneryV09152(eligible, resolvedTrees, resolvedShrubs, 'high', 'high', false, rng)
+    ));
     assert.equal(planNoCo.coOccupiedCount, 0, 'With clearance bypass OFF, shrubs must not collide with full-tile trees');
     const fullTreeKeys = new Set(planNoCo.placements.filter(p => p.kind === 'tree').map(p => p.x + ',' + p.y));
     for (const pl of planNoCo.placements.filter(p => p.kind === 'shrub')) {
@@ -416,7 +428,8 @@ function createHarness(opts) {
     for (let x = 8; x <= 26; x++) pts2.push({ x, y: 26 });
     h.uiErrors.length = 0;
     h.actionLog.length = 0;
-    h.ctx.selectedRockyShrubs = [{ id: 'rct2.scenery_small.tsh0', density: 'high', primaryColour: 13, secondaryColour: 24, tertiaryColour: 16 }];
+    h.ctx.setSceneryGroupDensityV09152('rocky', 'shrubs', 'high');
+    h.ctx.selectedRockyShrubs = [{ id: 'rct2.scenery_small.tsh0', weight: 3, primaryColour: 13, secondaryColour: 24, tertiaryColour: 16 }];
     h.ctx.riverPoints = pts2;
     h.ctx.riverStrokeStarts = [0];
     h.ctx.riverBuildWithFeedback();
@@ -436,12 +449,14 @@ function createHarness(opts) {
     h.ctx.riverDepth = 3;
     h.ctx.waterLevel = 2;
     h.ctx.landscapingWidth = 3;
+    h.ctx.setSceneryGroupDensityV09152('rocky', 'trees', 'high');
+    h.ctx.setSceneryGroupDensityV09152('rocky', 'shrubs', 'high');
     h.ctx.selectedRockyTrees = [
-        { id: 'rct2.scenery_small.tcf', density: 'high', primaryColour: 13, secondaryColour: 24, tertiaryColour: 16 }
+        { id: 'rct2.scenery_small.tcf', weight: 3, primaryColour: 13, secondaryColour: 24, tertiaryColour: 16 }
     ];
     h.ctx.selectedRockyShrubs = [
-        { id: 'rct2.scenery_small.tsh0', density: 'high', primaryColour: 14, secondaryColour: 24, tertiaryColour: 16 },
-        { id: 'custom.scenery_small.rock01', density: 'high', primaryColour: 10, secondaryColour: 24, tertiaryColour: 16 }
+        { id: 'rct2.scenery_small.tsh0', weight: 3, primaryColour: 14, secondaryColour: 24, tertiaryColour: 16 },
+        { id: 'custom.scenery_small.rock01', weight: 3, primaryColour: 10, secondaryColour: 24, tertiaryColour: 16 }
     ];
 
     const pts = [];
@@ -489,27 +504,44 @@ function createHarness(opts) {
     }
 }
 
-// 6. UserPreferences persistence for Rocky Shore style, Trees, Shrubs & per-item density
+// 6. UserPreferences persistence for Rocky Shore style, Trees, Shrubs, overall densities, 1-5 weights, & legacy density migration
 {
     const sharedStore = {};
     const h1 = createHarness({ sharedStore });
     h1.menuItems['Water Wizard']();
     h1.ctx.setLandscapingOption('rockyShore', true);
+    h1.ctx.setSceneryGroupDensityV09152('rocky', 'trees', 'high');
+    h1.ctx.setSceneryGroupDensityV09152('rocky', 'shrubs', 'low');
     h1.ctx.toggleTropicalTreeSelectionV09140('rct2.scenery_small.tcf', 'rocky_trees');
-    h1.ctx.setRockyItemDensityV09149('rocky_trees', 0, 'high');
+    h1.ctx.setSceneryItemWeightV09152('rocky_trees', 0, 5);
     h1.ctx.toggleTropicalTreeSelectionV09140('custom.scenery_small.boulder01', 'rocky_shrubs');
-    h1.ctx.setRockyItemDensityV09149('rocky_shrubs', 0, 'low');
+    h1.ctx.setSceneryItemWeightV09152('rocky_shrubs', 0, 1);
     h1.ctx.setTropicalTreeSlotColourV09140(0, 1, 21, 'rocky_shrubs');
 
     const h2 = createHarness({ sharedStore });
     h2.menuItems['Water Wizard']();
     assert.equal(h2.ctx.landscapingOptions.rockyShore, true);
+    assert.equal(h2.ctx.sceneryStyleDensities.rocky.trees, 'high');
+    assert.equal(h2.ctx.sceneryStyleDensities.rocky.shrubs, 'low');
     assert.equal(h2.ctx.selectedRockyTrees.length, 1);
-    assert.equal(h2.ctx.selectedRockyTrees[0].density, 'high');
+    assert.equal(h2.ctx.selectedRockyTrees[0].weight, 5);
     assert.equal(h2.ctx.selectedRockyShrubs.length, 1);
     assert.equal(h2.ctx.selectedRockyShrubs[0].id, 'custom.scenery_small.boulder01');
-    assert.equal(h2.ctx.selectedRockyShrubs[0].density, 'low');
+    assert.equal(h2.ctx.selectedRockyShrubs[0].weight, 1);
     assert.equal(h2.ctx.selectedRockyShrubs[0].primaryColour, 21);
+
+    // Legacy density -> weight migration (low -> 1, medium -> 3, high -> 5)
+    const legacyStore = {
+        'OpenAI.RiverWaterfallBuilder.UserPreferences.v1': {
+            format: 1,
+            selectedRockyTrees: [{ id: 'rct2.scenery_small.tcf', density: 'high', primaryColour: 13, secondaryColour: 24, tertiaryColour: 16 }],
+            selectedRockyShrubs: [{ id: 'custom.scenery_small.boulder01', density: 'low', primaryColour: 13, secondaryColour: 24, tertiaryColour: 16 }]
+        }
+    };
+    const hMig = createHarness({ sharedStore: legacyStore });
+    hMig.menuItems['Water Wizard']();
+    assert.equal(hMig.ctx.selectedRockyTrees[0].weight, 5);
+    assert.equal(hMig.ctx.selectedRockyShrubs[0].weight, 1);
 }
 
-console.log('PASS: Rocky Shore terrain painting, 1-5 Trees & Shrubs/Rocks pickers, per-item density, random scatter, Undo River & persistence verified');
+console.log('PASS: Rocky Shore terrain painting, 1-5 Trees & Shrubs/Rocks pickers, clustered trees, overall density, 1-5 ratio weights, Undo River & persistence verified');

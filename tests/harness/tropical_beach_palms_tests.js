@@ -257,8 +257,8 @@ function maxCollinearCount(group) {
         { index: 7, identifier: 'fidwell.v1.scenery_small.th2', name: 'Palm Tree', flags: FLAG_TREE | FLAG_FULL }
     ];
     const h = buildSandbox(palms, 50, 40);
-    h.ctx.toggleTropicalTreeSelectionV09140('fidwell.v2.scenery_small.th1');
-    h.ctx.toggleTropicalTreeSelectionV09140('fidwell.v1.scenery_small.th2');
+    h.ctx.toggleTropicalTreeSelectionV09140('fidwell.v2.scenery_small.th1', 'tropical');
+    h.ctx.toggleTropicalTreeSelectionV09140('fidwell.v1.scenery_small.th2', 'tropical');
     // Mark one Edge tile unowned and one occupied to prove safety
     h.tiles[13][20].elements[0].hasOwnership = false;
     h.tiles[13][22].elements.push({ type: 'small_scenery', object: 99 });
@@ -266,7 +266,7 @@ function maxCollinearCount(group) {
 
     const pts = [];
     for (let x = 10; x <= 38; x++) pts.push([x, 20]);
-    h.ctx.landscapingDensity = 'high';
+    h.ctx.setSceneryGroupDensityV09152('tropical', 'trees', 'high');
     h.ctx.loadRiverTestSelection({
         format: 1, mapWidth: 50, mapHeight: 40,
         points: pts, strokeStarts: [0],
@@ -292,8 +292,8 @@ function maxCollinearCount(group) {
 
     // Now test Edge=0 -> 0 palms placed
     const hZero = buildSandbox(palms, 50, 40);
-    hZero.ctx.toggleTropicalTreeSelectionV09140('fidwell.v2.scenery_small.th1');
-    hZero.ctx.landscapingDensity = 'high';
+    hZero.ctx.toggleTropicalTreeSelectionV09140('fidwell.v2.scenery_small.th1', 'tropical');
+    hZero.ctx.setSceneryGroupDensityV09152('tropical', 'trees', 'high');
     hZero.ctx.loadRiverTestSelection({
         format: 1, mapWidth: 50, mapHeight: 40,
         points: pts, strokeStarts: [0],
@@ -316,8 +316,8 @@ function maxCollinearCount(group) {
         { index: 7, identifier: 'fidwell.v2.scenery_small.th2', name: 'Palm Tree', flags: FLAG_TREE | FLAG_FULL }
     ];
     const h = buildSandbox(palms, 60, 40);
-    h.ctx.toggleTropicalTreeSelectionV09140('fidwell.v2.scenery_small.th1');
-    h.ctx.toggleTropicalTreeSelectionV09140('fidwell.v2.scenery_small.th2');
+    h.ctx.toggleTropicalTreeSelectionV09140('fidwell.v2.scenery_small.th1', 'tropical');
+    h.ctx.toggleTropicalTreeSelectionV09140('fidwell.v2.scenery_small.th2', 'tropical');
     // Two-level terrain with a clean step at x = 30 (upper Z=20 on left, lower Z=12 on right)
     for (let y = 0; y < 40; y++) {
         for (let x = 0; x < 60; x++) {
@@ -326,7 +326,7 @@ function maxCollinearCount(group) {
     }
     const pts = [];
     for (let x = 8; x <= 50; x++) pts.push([x, 20]);
-    h.ctx.landscapingDensity = 'high';
+    h.ctx.setSceneryGroupDensityV09152('tropical', 'trees', 'high');
     h.ctx.loadRiverTestSelection({
         format: 1, mapWidth: 60, mapHeight: 40,
         points: pts, strokeStarts: [0],
@@ -368,15 +368,16 @@ function maxCollinearCount(group) {
         'Diagnostic log must record post-waterfall Tropical Beach palm placement');
 }
 
-// 6. Requirement 2.B: when 0 trees are selected (or saved IDs are unloaded), sandy shore still builds with 0 trees + user message
+// 6. When 0 trees AND 0 shrubs are selected, sandy shore still builds with 0 scenery + user message; shrubs-only works cleanly
 {
     const palms = [
-        { index: 6, identifier: 'fidwell.v2.scenery_small.th1', name: 'Canary Palm Tree', flags: FLAG_TREE | FLAG_FULL }
+        { index: 6, identifier: 'fidwell.v2.scenery_small.th1', name: 'Canary Palm Tree', flags: FLAG_TREE | FLAG_FULL },
+        { index: 20, identifier: 'rct2.scenery_small.tsh0', name: 'Bush', flags: 0 }
     ];
     const h = buildSandbox(palms, 50, 40);
     const pts = [];
     for (let x = 10; x <= 32; x++) pts.push([x, 20]);
-    h.ctx.landscapingDensity = 'high';
+    h.ctx.setSceneryGroupDensityV09152('tropical', 'trees', 'high');
     h.ctx.loadRiverTestSelection({
         format: 1, mapWidth: 50, mapHeight: 40,
         points: pts, strokeStarts: [0],
@@ -388,11 +389,28 @@ function maxCollinearCount(group) {
     h.ctx.riverBuildWithFeedback();
     h.flush();
 
-    assert.equal(h.placedScenery.length, 0, 'Must place 0 trees when no beach trees are selected');
+    assert.equal(h.placedScenery.length, 0, 'Must place 0 scenery when no beach trees or shrubs are selected');
     assert.equal(h.tiles[15][20].elements[0].surfaceStyle, 6, 'Sandy shore terrain must still be painted');
-    assert.equal(h.uiErrors.length, 1, 'Must show in-game message when 0 beach trees are selected');
-    assert.equal(h.uiErrors[0].title, 'No Beach Trees Selected');
-    assert(h.ctx.statusText.includes('No beach trees selected'));
+    assert.equal(h.uiErrors.length, 1, 'Must show in-game message when 0 beach trees and shrubs are selected');
+    assert.equal(h.uiErrors[0].title, 'No Beach Scenery Selected');
+    assert(h.ctx.statusText.includes('No beach trees or shrubs selected'));
+
+    const hShrub = buildSandbox(palms, 50, 40);
+    hShrub.ctx.toggleTropicalTreeSelectionV09140('rct2.scenery_small.tsh0', 'tropical_shrubs');
+    hShrub.ctx.setSceneryGroupDensityV09152('tropical', 'shrubs', 'high');
+    hShrub.ctx.loadRiverTestSelection({
+        format: 1, mapWidth: 50, mapHeight: 40,
+        points: pts, strokeStarts: [0],
+        riverWidth: 2, riverDepth: 2, waterLevel: 1, landscapingWidth: 3,
+        generateWater: true, selectedBankType: 'gentle_slope',
+        landscapingOptions: { lushVegetation: false, rockyShore: false, pathwaysWalls: false, sandyShore: true, cliffs: false },
+        waterfallSettings: []
+    }, 'Tropical Beach Shrubs Only');
+    hShrub.ctx.riverBuildWithFeedback();
+    hShrub.flush();
+    assert.equal(hShrub.uiErrors.length, 0, 'Tropical Beach shrubs-only build must succeed without warning');
+    assert(hShrub.placedScenery.length > 0, 'Tropical Beach shrubs-only build must place shrubs');
+    assert(hShrub.placedScenery.every(sc => sc.object === 20));
 }
 
 // 7. Requirement 1.B: all loaded trees selectable + per-tree custom colours respected on placement
@@ -401,14 +419,14 @@ function maxCollinearCount(group) {
         { index: 12, identifier: 'rct2.scenery_small.tco', name: 'Oak Tree', flags: FLAG_TREE | FLAG_FULL }
     ];
     const h = buildSandbox(trees, 50, 40);
-    h.ctx.toggleTropicalTreeSelectionV09140('rct2.scenery_small.tco');
-    h.ctx.setTropicalTreeSlotColourV09140(0, 1, 21);
-    h.ctx.setTropicalTreeSlotColourV09140(0, 2, 29);
-    h.ctx.setTropicalTreeSlotColourV09140(0, 3, 7);
+    h.ctx.toggleTropicalTreeSelectionV09140('rct2.scenery_small.tco', 'tropical');
+    h.ctx.setTropicalTreeSlotColourV09140(0, 1, 21, 'tropical');
+    h.ctx.setTropicalTreeSlotColourV09140(0, 2, 29, 'tropical');
+    h.ctx.setTropicalTreeSlotColourV09140(0, 3, 7, 'tropical');
 
     const pts = [];
     for (let x = 10; x <= 36; x++) pts.push([x, 20]);
-    h.ctx.landscapingDensity = 'high';
+    h.ctx.setSceneryGroupDensityV09152('tropical', 'trees', 'high');
     h.ctx.loadRiverTestSelection({
         format: 1, mapWidth: 50, mapHeight: 40,
         points: pts, strokeStarts: [0],
@@ -436,8 +454,8 @@ function maxCollinearCount(group) {
         { index: 7, identifier: 'fidwell.v1.scenery_small.th2', name: 'Palm Tree', flags: FLAG_TREE | FLAG_FULL }
     ];
     const h = buildSandbox(palms, 60, 40);
-    h.ctx.toggleTropicalTreeSelectionV09140('fidwell.v2.scenery_small.th1');
-    h.ctx.toggleTropicalTreeSelectionV09140('fidwell.v1.scenery_small.th2');
+    h.ctx.toggleTropicalTreeSelectionV09140('fidwell.v2.scenery_small.th1', 'tropical');
+    h.ctx.toggleTropicalTreeSelectionV09140('fidwell.v1.scenery_small.th2', 'tropical');
     for (let y = 0; y < 40; y++) {
         for (let x = 0; x < 60; x++) {
             h.tiles[y][x].elements[0].baseHeight = x < 24 ? 20 : (x < 36 ? 16 : 12);
@@ -445,7 +463,7 @@ function maxCollinearCount(group) {
     }
     const pts = [];
     for (let x = 8; x <= 50; x++) pts.push([x, 20]);
-    h.ctx.landscapingDensity = 'high';
+    h.ctx.setSceneryGroupDensityV09152('tropical', 'trees', 'high');
     h.ctx.loadRiverTestSelection({
         format: 1, mapWidth: 60, mapHeight: 40,
         points: pts, strokeStarts: [0],
@@ -485,4 +503,32 @@ function maxCollinearCount(group) {
     assert(h.logs.some(l => l.indexOf('SANDY SHORE waterfalls:') >= 0), 'Diagnostic log must record SANDY SHORE waterfalls paint');
 }
 
-console.log('PASS: Tropical Beach tree selection (1-5 trees + colours), 0-tree warning, non-linear 1/3/5 clustering, density, post-waterfall ordering, built-waterfall landscaping, and Edge safety verified');
+// 9. Unified Tropical Beach trees + shrubs with quarter-tile stacking, co-occupancy, and 1-5 item ratio weighting
+{
+    const h = buildSandbox([]);
+    const grid = [];
+    for (let x = 0; x < 20; x++) for (let y = 0; y < 5; y++) grid.push({ x, y, slope: 0 }); // 100 tiles
+    const resolvedTrees = [
+        { tree: { index: 6, identifier: 'fidwell.v2.scenery_small.th1', fullTile: true, requiresFlat: false },
+          config: { id: 'fidwell.v2.scenery_small.th1', weight: 1, primaryColour: 13, secondaryColour: 24, tertiaryColour: 16 } },
+        { tree: { index: 7, identifier: 'fidwell.v1.scenery_small.th2', fullTile: true, requiresFlat: false },
+          config: { id: 'fidwell.v1.scenery_small.th2', weight: 5, primaryColour: 13, secondaryColour: 24, tertiaryColour: 16 } }
+    ];
+    const resolvedShrubs = [
+        { tree: { index: 20, identifier: 'rct2.scenery_small.tsh0', fullTile: false, requiresFlat: false },
+          config: { id: 'rct2.scenery_small.tsh0', weight: 3, primaryColour: 13, secondaryColour: 24, tertiaryColour: 16 } }
+    ];
+    const plan = JSON.parse(JSON.stringify(
+        h.ctx.riverPlanUnifiedSceneryV09152(grid, resolvedTrees, resolvedShrubs, 'high', 'high', true, makeDeterministicRng(9152))
+    ));
+    assert.equal(plan.treeCount, 60, 'High overall tree density must place ~60 trees on 100 tiles regardless of weights');
+    assert.equal(plan.shrubCount, 90, 'High overall shrub density must place ~90 shrubs on 100 tiles');
+    const c1 = plan.placements.filter(p => p.objectIndex === 6).length;
+    const c5 = plan.placements.filter(p => p.objectIndex === 7).length;
+    assert.equal(c1, 10, 'Weight 1 vs Weight 5 out of 60 trees must yield 10');
+    assert.equal(c5, 50, 'Weight 5 vs Weight 1 out of 60 trees must yield 50');
+    assert(plan.multiShrubTiles >= 1, 'Tropical Beach shrubs must stack on multi-shrub tiles');
+    assert(plan.coOccupiedCount >= 1, 'Tropical Beach quarter-tile shrubs must co-occupy full-tile trees when clearance bypass is ON');
+}
+
+console.log('PASS: Tropical Beach tree & shrub selection, zero-scenery warning, non-linear 1/3/5 clustering, overall density, 1-5 ratio weights, post-waterfall ordering, built-waterfall landscaping, and Edge safety verified');
