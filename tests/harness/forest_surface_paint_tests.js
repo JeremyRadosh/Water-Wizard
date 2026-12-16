@@ -67,7 +67,7 @@ ctx.landscapingOptions.lushVegetation=false;
 assert.equal(ctx.riverPaintForestV09102(bed,bank,false).skipped,'option disabled');
 ctx.landscapingOptions.lushVegetation=true;ctx.network.mode='client';
 assert.match(ctx.riverPaintForestV09102(bed,bank,false).skipped,/single-player/);
-assert(src.includes('items:["Natural (Plain)","Forest",')&&src.includes('var options=["none","lushVegetation",'),'UI style dropdown must expose Forest mapped to lushVegetation');
+assert(src.includes('items:["Grassy","Forest",')&&src.includes('var options=["none","lushVegetation",'),'UI style dropdown must expose Forest mapped to lushVegetation');
 assert(src.includes("for(var k in landscapingOptions)if(Object.prototype.hasOwnProperty.call(landscapingOptions,k))"),'Single-select landscaping normalization missing');
 assert(src.includes("landscapingOptions[k]=(k===selected)"),'Only the chosen Landscaping option may remain selected');
 assert(/if\(landscapingOptions\.lushVegetation\)\r?\n        return riverPaintForestV09102\(changes,waters,true\);/.test(src),'Join paint integration missing');
