@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9144 (Build stays on current waterfall & clears highlight).
+// Water Wizard — experimental v0.9145 (Popup alerts for critical errors; remove truncated status line).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9144";
+var PLUGIN_VERSION = "0.9145";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // OpenRCT2 colour index for recolorable waterfall walls (7 = Light blue).
 var WATERFALL_WALL_DEFAULT_COLOUR = 7;
@@ -12,7 +12,7 @@ var waterfallBuildBusy = false;
 var WINDOW_CLASS = "river-waterfall-builder";
 var TOOL_ID = "river-waterfall-builder-draw";
 var MAIN_WINDOW_WIDTH = 340;
-var MAIN_WINDOW_RIVER_HEIGHT = 462;
+var MAIN_WINDOW_RIVER_HEIGHT = 442;
 var MAIN_WINDOW_RIVERWALK_EXTRA_HEIGHT = 128;
 var MAIN_WINDOW_TROPICAL_EXTRA_HEIGHT = 32;
 var MAIN_WINDOW_INFO_HEIGHT = 293;
@@ -253,7 +253,10 @@ function saveUserSettings(isAuto){
                 ", waterfall colour="+WATERFALL_WALL_PRIMARY_COLOUR+", auto-save="+(autoSaveSettings?"on":"off"));
         }
     }catch(e){
-        if(!isAuto)statusText="Could not save settings: "+String(e);
+        if(!isAuto){
+            statusText="Could not save settings: "+String(e);
+            riverNotifyErrorV09145(PLUGIN_NAME,statusText);
+        }
         addDiagnostic("Could not save settings: "+String(e),true);
     }
     if(!isAuto)refreshWindow();
@@ -389,6 +392,11 @@ function loadUserSettings(){
 var isDrawing = false;
 var dragActive = false;
 var statusText = "Click Select River Path, then drag on the map.";
+function riverNotifyErrorV09145(title, message) {
+    if (typeof ui !== "undefined" && ui && typeof ui.showError === "function") {
+        ui.showError(title || PLUGIN_NAME, String(message || "An error occurred."));
+    }
+}
 var generationInProgress = false;
 var savedTileSelection = null;
 var selectionOverlayWarningShown = false;
@@ -622,7 +630,7 @@ function riverBuildWithFeedback(){
     if(typeof riverResetPendingTropicalEdgeV09123==='function')riverResetPendingTropicalEdgeV09123();
     if(typeof riverResetPendingForestEdgeV09141==='function')riverResetPendingForestEdgeV09141();
     if(typeof riverResetPendingPathwaysV09127==='function')riverResetPendingPathwaysV09127();
-    if(riverPoints.length<2){statusText="Select a river path before building.";refreshWindow();return;}
+    if(riverPoints.length<2){statusText="Select a river path before building.";riverNotifyErrorV09145(PLUGIN_NAME,statusText);refreshWindow();return;}
     riverWorkShow("Analyzing terrain");
     context.setTimeout(function(){
         try{
@@ -657,7 +665,7 @@ function riverBuildWithFeedback(){
 function riverWorkFail(e){
     statusText="River construction failed: "+String(e);
     addDiagnostic(statusText,true);refreshWindow();riverWorkClose();
-    riverShowBuildFailureV09090('The river could not be constructed safely.');
+    riverNotifyErrorV09145(PLUGIN_NAME,statusText);
 }
 var riverSelectionWorkClass="rwb-selection-working";
 function riverSelectionWorkShow(){
@@ -5997,8 +6005,10 @@ function waterfallWizardUndo(){
     var idx=waterfallWizardIndex,c=riverWaterfallCandidates[idx],st=waterfallWizardSelections[idx];
     if(!waterfallUndoCanUndoV09142(idx))return;
     if(typeof network!=='undefined'&&network.mode!=='none'){
-        if(typeof statusText!=='undefined')statusText='Waterfall undo requires single-player mode.';
+        var mpUndoMsg='Waterfall undo requires single-player mode.';
+        if(typeof statusText!=='undefined')statusText=mpUndoMsg;
         if(typeof refreshWindow==='function')refreshWindow();
+        if(typeof riverNotifyErrorV09145==='function')riverNotifyErrorV09145('Single-Player Required',mpUndoMsg);
         return;
     }
     var undoRec=c.undoRecordV09142;
@@ -6064,6 +6074,9 @@ function waterfallWizardUndo(){
                 'Waterfall '+(idx+1)+' undone; adjust settings and rebuild or skip.';
         }
         if(typeof refreshWindow==='function')refreshWindow();
+        if((surfaceFailed||wallsFailed||churnFailed)&&typeof riverNotifyErrorV09145==='function'){
+            riverNotifyErrorV09145('Waterfall Undo Warning','Waterfall undone with warnings; see diagnostic log.');
+        }
         waterfallPreviewOpen();
     }
     function removeNextWall(){
@@ -7930,7 +7943,9 @@ function waterfallWizardBuild(){
     if(waterfallWizardStarting||waterfallWizardBusy||waterfallBuildBusy||generationInProgress)return;
     if(waterfallTerrainFaultLocked){
         statusText='Waterfall construction LOCKED after a terrain fault. Reload the original park and plugin.';
-        log('WATERFALL BUILD BLOCKED: prior terrain fault.');refreshWindow();return;
+        log('WATERFALL BUILD BLOCKED: prior terrain fault.');refreshWindow();
+        riverNotifyErrorV09145('Waterfall Construction Stopped',statusText);
+        return;
     }
     waterfallWizardStarting=true;
     var ordinal=waterfallWizardIndex+1,perf={ordinal:ordinal,click:clickedAt};
@@ -7955,6 +7970,7 @@ function waterfallWizardBuild(){
                 'Waterfall preparation failed; no terrain construction started.';
             waterfallWizardBusy=false;waterfallBuildBusy=false;
             refreshWindow();
+            riverNotifyErrorV09145('Waterfall Construction Stopped',statusText);
             waterfallWizardBatchStop('unexpected waterfall construction exception');
         }finally{
             waterfallWizardStarting=false;
@@ -7973,7 +7989,9 @@ function waterfallWizardBuildCore(perf){
     perf.coreAt=Date.now();
     if(waterfallTerrainFaultLocked){
         statusText='Waterfall construction LOCKED after a terrain fault. Reload the original park and plugin.';
-        log('WATERFALL BUILD BLOCKED: prior terrain fault. Reload original park and plugin.');refreshWindow();return;
+        log('WATERFALL BUILD BLOCKED: prior terrain fault. Reload original park and plugin.');refreshWindow();
+        riverNotifyErrorV09145('Waterfall Construction Stopped',statusText);
+        return;
     }
     if(waterfallWizardBusy||waterfallBuildBusy||generationInProgress)return;
     waterfallWizardProgress('Analyzing waterfall','Checking the selected waterfall layout');
@@ -7981,22 +7999,24 @@ function waterfallWizardBuildCore(perf){
     perf.planMs=Date.now()-planAt;
     var logAt=Date.now();waterfallWizardLog(p);perf.planLogMs=Date.now()-logAt;
     if(p&&p.directWet)log('WATERFALL DIRECT SPILLOVER: existing wet cliff edge, scenery only; no terrain or water modifications planned.');
-    if(!p||!p.valid){statusText='Waterfall layout invalid; no changes made.';refreshWindow();return;}
+    if(!p||!p.valid){statusText='Waterfall layout invalid; no changes made.';refreshWindow();riverNotifyErrorV09145('Waterfall Build Blocked',statusText);return;}
     if(c.waterJoinShoreline&&(!p.shoreAnchored||!p.dropTiles.length||!p.allTiles.length)){
         statusText='Water-join waterfall incomplete; no changes made.';
         log('WATERFALL PREFLIGHT BLOCKED: shoreline water-join must construct the complete lower-lake connection.');
-        refreshWindow();return;
+        refreshWindow();riverNotifyErrorV09145('Waterfall Build Blocked',statusText);return;
     }
-    if(p.directWet&&p.rows.length){statusText='Unsafe wet-edge plan; no changes made.';refreshWindow();return;}
+    if(p.directWet&&p.rows.length){statusText='Unsafe wet-edge plan; no changes made.';refreshWindow();riverNotifyErrorV09145('Waterfall Build Blocked',statusText);return;}
     
     if(typeof network!=='undefined'&&network.mode!=='none'){
-        statusText='Waterfall build requires single-player mode.';refreshWindow();return;
+        statusText='Waterfall build requires single-player mode.';refreshWindow();riverNotifyErrorV09145('Single-Player Required',statusText);return;
     }
     if(typeof cheats==='undefined'||cheats.disableClearanceChecks!==true){
         statusText='Enable Disable Clearance Checks in OpenRCT2 Cheats first.';
-        log('WATERFALL BUILD BLOCKED: Disable Clearance Checks is required.');refreshWindow();return;
+        log('WATERFALL BUILD BLOCKED: Disable Clearance Checks is required.');refreshWindow();
+        riverNotifyErrorV09145('Disable Clearance Checks Required','Enable "Disable Clearance Checks" in the OpenRCT2 Cheats menu before building waterfalls.');
+        return;
     }
-    var obj=waterfallResolveObject();if(obj.error){statusText=obj.error;log('WATERFALL BUILD BLOCKED: '+obj.error);refreshWindow();return;}
+    var obj=waterfallResolveObject();if(obj.error){statusText=obj.error;log('WATERFALL BUILD BLOCKED: '+obj.error);refreshWindow();riverNotifyErrorV09145('Waterfall Scenery Unavailable',obj.error);return;}
     waterfallWizardProgress('Preparing waterfall','Planning water, terrain and corner repairs');
     var changed=[],jobs=[],seen={},errors=[];
     var authorized=waterfallGetWaterCorridor();
@@ -8085,7 +8105,9 @@ function waterfallWizardBuildCore(perf){
     }
     if(errors.length){
         log('WATERFALL PREFLIGHT FAILED #'+(waterfallWizardIndex+1)+': '+errors.slice(0,12).join('; '));
-        statusText='Waterfall preflight failed; no terrain changed. See log.';refreshWindow();return;
+        statusText='Waterfall preflight failed; no terrain changed. See log.';refreshWindow();
+        riverNotifyErrorV09145('Waterfall Build Blocked',statusText);
+        return;
     }
     waterfallWizardBusy=true;waterfallBuildBusy=true;
     var undoRec={surfaces:{},surfaceList:[],walls:[],churnTracks:[],churnRideId:null};
@@ -8123,6 +8145,7 @@ function waterfallWizardBuildCore(perf){
         log('WATERFALL SAFETY LOCK: '+terrainApplied.length+' terrain tiles may have changed. NO AUTOMATIC ROLLBACK: previous rollback caused additional damage. Reload original park and plugin before another construction test.');
         statusText='Waterfall stopped safely. Reload original park and plugin before retrying.';
         refreshWindow();waterfallPreviewOpen();
+        riverNotifyErrorV09145('Waterfall Construction Stopped',statusText);
         waterfallWizardBatchStop('terrain action/readback failure');
     }
     function terrainNext(n){
@@ -8184,6 +8207,7 @@ function waterfallWizardBuildCore(perf){
                 log('WATERFALL WATER PREFLIGHT FAILED: '+invalidWater.slice(0,12).join('; ')+'. No terrain changed.');
                 statusText='Invalid waterfall water targets; no terrain changed.';
                 refreshWindow();waterfallPreviewOpen();
+                riverNotifyErrorV09145('Waterfall Build Blocked',statusText);
                 waterfallWizardBatchStop('water preflight invalid');return;
             }
             log('WATERFALL WATER PREFLIGHT PASSED: '+changed.length+' planned targets validated before terrain mutation.');
@@ -8204,6 +8228,7 @@ function waterfallWizardBuildCore(perf){
                         '. No terrain changed.');
                     statusText='Waterfall slope preflight failed; no terrain changed. See log.';
                     refreshWindow();waterfallPreviewOpen();
+                    riverNotifyErrorV09145('Waterfall Build Blocked',statusText);
                     waterfallWizardBatchStop('slope query rejected');return;
                 }
                 if((index+1)%16===0)context.setTimeout(function(){cornerPreflightNext(index+1);},1);
@@ -8215,6 +8240,7 @@ function waterfallWizardBuildCore(perf){
                 '. No terrain changed.');
             statusText='Waterfall slope preflight exception; no terrain changed.';
             refreshWindow();waterfallPreviewOpen();
+            riverNotifyErrorV09145('Waterfall Build Blocked',statusText);
             waterfallWizardBatchStop('slope query exception');
         }
     }
@@ -8260,6 +8286,7 @@ function waterfallWizardBuildCore(perf){
             riverWorkClose();
             statusText='Waterfall partially built: '+failed+' scenery failures. See diagnostic log.';
             refreshWindow();waterfallPreviewOpen();
+            riverNotifyErrorV09145('Waterfall Partially Built',statusText);
             waterfallWizardBatchStop('wall scenery placement failed');return;
         }
         var moreFalls=waterfallWizardIndex+1<riverWaterfallCandidates.length;
@@ -11588,7 +11615,8 @@ function riverBuildFromWorkflow(precomputedBumps){
                     generationInProgress=false;
                     if(!r.success){
                         statusText='Water-join construction stopped: '+r.error;
-                        addDiagnostic(statusText,true);refreshWindow();riverWorkClose();return;
+                        addDiagnostic(statusText,true);refreshWindow();riverWorkClose();
+                        riverNotifyErrorV09145(PLUGIN_NAME,statusText);return;
                     }
                     // Paint only newly created water-join bed/bank cells.
                     // Existing wet lake and river surfaces are excluded.
@@ -11804,7 +11832,7 @@ function riverBuildFromWorkflow(precomputedBumps){
             var tr=rwbTerraceJoinApplyV09032(tj);
             generationInProgress=false;
             riverPaintedBedExclusions=null;riverEnclosedBumpBedSupplement=[];
-            if(!tr.success){statusText='Terrace join stopped: '+tr.error;addDiagnostic(statusText,true);refreshWindow();riverWorkClose();return;}
+            if(!tr.success){statusText='Terrace join stopped: '+tr.error;addDiagnostic(statusText,true);refreshWindow();riverWorkClose();riverNotifyErrorV09145(PLUGIN_NAME,statusText);return;}
             riverLogJoinedSandV09101(riverPaintNewJoinTilesV09101(tj.edits,[]),'terrace join');
             log('TERRACE JOIN v0.9032 APPLY: '+tj.stats.zones+' elevation terraces; '+tj.stats.bed+' painted bed tiles; '+tr.terrain+' terrain, '+tr.water+' new water tiles; '+tj.stats.fullEdges+' independently audited non-cliff edges, physical discrepancy '+tj.stats.fullNonCliffBefore+' -> '+tj.stats.fullNonCliffAfter+'; '+tj.stats.originalCliffs+' original cliff edges protected. 0 terrain GameActions; 0 edits outside highlight.');
             try{
@@ -11833,7 +11861,7 @@ function riverBuildFromWorkflow(precomputedBumps){
     }
     riverSeamTraceCaptureV0889(lakeSectionsForBuild,plan.sections);
     riverPlanCombinedJunctionV09008(lakeSectionsForBuild,plan.sections);
-    if(!plan.sections.length){rwbHybridDiscardV09077('no eligible river sections');riverEnclosedBumpBedSupplement=[];statusText='No safe flat sections found. No terrain changed. See diagnostic log.';refreshWindow();riverWorkClose();return;}
+    if(!plan.sections.length){rwbHybridDiscardV09077('no eligible river sections');riverEnclosedBumpBedSupplement=[];statusText='No safe flat sections found. No terrain changed. See diagnostic log.';refreshWindow();riverWorkClose();riverNotifyErrorV09145(PLUGIN_NAME,statusText);return;}
     terrainBuildOriginalPath=riverPoints;
     terrainBuildQueue=plan.sections.slice();
     function next(){
@@ -12127,9 +12155,6 @@ function refreshWindow() {
         generateButton.text="Build River";
         generateButton.isDisabled=riverPoints.length<2||generationInProgress;
     }
-    var statusLabel = win.findWidget("statusLabel");
-    if(statusLabel)statusLabel.text=statusText;
-
     var totalWidthLabel = win.findWidget("totalWidthLabel");
     if(totalWidthLabel)totalWidthLabel.text=formatFootprintSummary();
     var landscapeLabel=win.findWidget("landscapingTotalLabel");
@@ -12488,6 +12513,7 @@ function toggleTropicalTreeSelectionV09140(identifier, mode) {
     if (resolved.length >= TROPICAL_TREE_MAX_SLOTS) {
         statusText = 'Maximum ' + TROPICAL_TREE_MAX_SLOTS + ' trees selected. Click a highlighted tree to remove it.';
         refreshWindow();
+        riverNotifyErrorV09145(meta.pickerTitle, statusText);
         return { ok: false, reason: 'max' };
     }
     // Trim stale unloaded IDs first if needed so we never drop an active loaded slot.
@@ -12793,6 +12819,7 @@ function openTropicalTreePickerV09140(requestedPage, mode) {
     if (!items.length) {
         statusText = "No tree objects are loaded in this park.";
         refreshWindow();
+        riverNotifyErrorV09145(meta.pickerTitle, statusText);
         return null;
     }
     closeVisualObjectPickerV09126();
@@ -16073,9 +16100,8 @@ function applyRiverwalkLayoutV09139(win) {
         ['undoButton', 349],
         ['clearButton', 349],
         ['generateButton', 377],
-        ['statusLabel', 406],
-        ['autoSaveSettingsCheckbox', 436],
-        ['saveUserSettingsButton', 433]
+        ['autoSaveSettingsCheckbox', 416],
+        ['saveUserSettingsButton', 413]
     ];
     for (var i = 0; i < shifted.length; i++) {
         var w = win.findWidget(shifted[i][0]);
@@ -17880,6 +17906,7 @@ function generateRiver(overrideTiles, completedCallback, constructionOptions) {
                     addDiagnostic(statusText + " Completed generation steps: " + index + "/" + operations.length, true);
                     addDiagnostic(getPerformanceSummary(index), true);
                     refreshWindow();
+                    riverNotifyErrorV09145(PLUGIN_NAME, statusText);
                     if(completedCallback)completedCallback(false);else riverWorkClose();
                     return;
                 }
@@ -17909,6 +17936,7 @@ function generateRiver(overrideTiles, completedCallback, constructionOptions) {
             addDiagnostic(statusText + " Completed actions: " + index + "/" + operations.length, true);
             addDiagnostic(getPerformanceSummary(index), true);
             refreshWindow();
+            riverNotifyErrorV09145(PLUGIN_NAME, statusText);
             if(completedCallback)completedCallback(false);else riverWorkClose();
         }, 10000);
 
@@ -17932,6 +17960,7 @@ function generateRiver(overrideTiles, completedCallback, constructionOptions) {
                         ", selectionType=" + op.selectionType + ", completed actions=" + index + "/" + operations.length, true);
                     addDiagnostic(getPerformanceSummary(index), true);
                     refreshWindow();
+                    riverNotifyErrorV09145(PLUGIN_NAME, statusText);
                     if(completedCallback)completedCallback(false);else riverWorkClose();
                     return;
                 }
@@ -17951,6 +17980,7 @@ function generateRiver(overrideTiles, completedCallback, constructionOptions) {
             addDiagnostic(statusText + " Completed actions: " + index + "/" + operations.length, true);
             addDiagnostic(getPerformanceSummary(index), true);
             refreshWindow();
+            riverNotifyErrorV09145(PLUGIN_NAME, statusText);
             if(completedCallback)completedCallback(false);else riverWorkClose();
         }
     }
@@ -17963,6 +17993,7 @@ function generateRiver(overrideTiles, completedCallback, constructionOptions) {
                     generationInProgress=false;
                     statusText='Fast terrain operation stopped: rollback could not be verified. '+error;
                     addDiagnostic(statusText,true);refreshWindow();
+                    riverNotifyErrorV09145(PLUGIN_NAME,statusText);
                     if(completedCallback)completedCallback(false);else riverWorkClose();
                     return;
                 }
@@ -18296,7 +18327,7 @@ function buildRiverTabWidgets() {
             onChange:function(i){setWaterfallDefaultPoolExtra(i);} },
 
         // Group 4: Build Waterway
-        { type:"groupbox", name:"buildWaterwayGroupBox", x:8, y:333+yOff, width:324, height:94, text:"Build Waterway" },
+        { type:"groupbox", name:"buildWaterwayGroupBox", x:8, y:333+yOff, width:324, height:74, text:"Build Waterway" },
         { type:"button", name:"selectPathButton", x:16, y:349+yOff, width:184, height:22,
             text:"Select River Path", isPressed:isDrawing, isDisabled:generationInProgress,
             tooltip:"Toggle map drawing tool to drag a river path",
@@ -18313,15 +18344,13 @@ function buildRiverTabWidgets() {
             text:"Build River", isDisabled:riverPoints.length<2||generationInProgress,
             tooltip:"Build the river terrain, water, banks, and waterfalls",
             onClick:riverBuildWithFeedback },
-        { type:"label", name:"statusLabel", x:16, y:406+yOff, width:308, height:14,
-            text:statusText },
 
         // Bottom settings persistence row (River tab only)
-        { type:"checkbox", name:"autoSaveSettingsCheckbox", x:10, y:436+yOff, width:200, height:15,
+        { type:"checkbox", name:"autoSaveSettingsCheckbox", x:10, y:416+yOff, width:200, height:15,
             text:"Auto-save settings", isChecked:autoSaveSettings,
             tooltip:"Automatically remember your options whenever you change them",
             onChange:function(checked){setAutoSaveSettings(checked);} },
-        { type:"button", name:"saveUserSettingsButton", x:246, y:433+yOff, width:86, height:20,
+        { type:"button", name:"saveUserSettingsButton", x:246, y:413+yOff, width:86, height:20,
             text:"Save Now",
             isDisabled:autoSaveSettings||generationInProgress||waterfallBuildBusy||waterfallWizardBusy,
             tooltip:"Save current options as your default settings",
@@ -18343,8 +18372,8 @@ function buildInfoTabWidgets() {
         { type:"label", x:16, y:189, width:308, height:14, text:"3. Click Build River, then configure waterfalls." },
 
         { type:"groupbox", x:8, y:219, width:324, height:64, text:"Latest Changes" },
-        { type:"label", x:16, y:235, width:308, height:14, text:"v"+PLUGIN_VERSION+": Build stays on current waterfall &" },
-        { type:"label", x:16, y:251, width:308, height:14, text:"clears highlight for easy inspect / Undo." },
+        { type:"label", x:16, y:235, width:308, height:14, text:"v"+PLUGIN_VERSION+": Popup alerts for critical errors;" },
+        { type:"label", x:16, y:251, width:308, height:14, text:"removed cramped status line on main window." },
         { type:"label", x:16, y:267, width:308, height:14, text:"See CHANGELOG.md on GitHub for full history." }
     ];
 }
