@@ -153,7 +153,8 @@ function bootPlugin(src, env, sandboxExtras) {
     const riverWin = env.ui.getWindow('river-waterfall-builder');
     assert(riverWin, 'Water Wizard main window should open');
     assert.equal(riverWin.width, 340, 'Main window width should be compact 340px');
-    assert.equal(riverWin.height, 462, 'River tab height should be compact 462px');
+    assert.equal(riverWin.height, 442, 'River tab height should be compact 442px');
+    assert.equal(riverWin.findWidget('statusLabel'), null, 'Main window must not render cramped statusLabel widget');
     assert(Array.isArray(riverWin.tabs) && riverWin.tabs.length === 2, 'Main window must use 2 native OpenRCT2 tabs');
     for (const removed of ['Save Test Data', 'Load Test Data', 'Save Log']) {
         assert.equal(riverWin.widgets.filter(w => w.text === removed).length, 0,
