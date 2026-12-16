@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9143 (Sync Waterfall Settings between main page & per-waterfall popup).
+// Water Wizard — experimental v0.9144 (Build stays on current waterfall & clears highlight).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9143";
+var PLUGIN_VERSION = "0.9144";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // OpenRCT2 colour index for recolorable waterfall walls (7 = Light blue).
 var WATERFALL_WALL_DEFAULT_COLOUR = 7;
@@ -5819,13 +5819,18 @@ function waterfallValidateSourceFedFaces(candidate,plan){
     if(trimmed)plan.warnings.push('Source-water validation trimmed '+trimmed+' unsupported waterfall-face tiles (dry land upstream).');
 }
 function waterfallPreviewRefresh(){
+    var st=waterfallWizardSelections[waterfallWizardIndex];
+    if(st&&st.state==='built'){
+        ui.tileSelection.range=null;ui.tileSelection.tiles=[];
+        return;
+    }
     var p=waterfallWizardPlan(),tiles=[];
     if(p){
         var candidate=riverWaterfallCandidates[waterfallWizardIndex];
         var source=(!p.valid&&candidate&&candidate.tiles&&candidate.tiles.length)?
             candidate.tiles:p.allTiles;
         for(var j=0;j<source.length;j++)tiles.push({x:source[j].x*TILE_SIZE,y:source[j].y*TILE_SIZE});
-        if(!p.valid&&candidate&&waterfallWizardSelections[waterfallWizardIndex].state!=='built')
+        if(!p.valid&&candidate)
             log('WATERFALL PLANNER DETAIL #'+(waterfallWizardIndex+1)+
                 ': '+p.warnings.join(' | '));
     }
@@ -5894,12 +5899,7 @@ function waterfallWizardNext(state){
     waterfallTestCaseActive=true;
     log('WATERFALL '+(index+1)+' '+state.toUpperCase());
     if(waterfallWizardBatchActive)return; // Batch dispatcher advances only after churn finishes.
-    var target=-1,i;
-    for(i=index+1;i<riverWaterfallCandidates.length;i++)
-        if(waterfallWizardSelections[i].state==='pending'){target=i;break;}
-    if(target<0)for(i=0;i<index;i++)
-        if(waterfallWizardSelections[i].state==='pending'){target=i;break;}
-    waterfallWizardIndex=target>=0?target:index;
+    waterfallWizardIndex=index;
     waterfallPreviewOpen();
 }
 function waterfallWizardBatchStop(reason){
@@ -18343,8 +18343,8 @@ function buildInfoTabWidgets() {
         { type:"label", x:16, y:189, width:308, height:14, text:"3. Click Build River, then configure waterfalls." },
 
         { type:"groupbox", x:8, y:219, width:324, height:64, text:"Latest Changes" },
-        { type:"label", x:16, y:235, width:308, height:14, text:"v"+PLUGIN_VERSION+": Synced Pool width, Naturalize & churn" },
-        { type:"label", x:16, y:251, width:308, height:14, text:"defaults on main page + per-waterfall popup." },
+        { type:"label", x:16, y:235, width:308, height:14, text:"v"+PLUGIN_VERSION+": Build stays on current waterfall &" },
+        { type:"label", x:16, y:251, width:308, height:14, text:"clears highlight for easy inspect / Undo." },
         { type:"label", x:16, y:267, width:308, height:14, text:"See CHANGELOG.md on GitHub for full history." }
     ];
 }

@@ -139,6 +139,17 @@ ctx.waterfallWizardBatchStop('synthetic failure');
 assert.equal(ctx.waterfallWizardBatchActive,false,'failure stops batch');
 assert.equal(selections[0].state,'pending','failed job remains pending');
 
+// Single-waterfall Build stays on the built waterfall rather than auto-advancing to Next
+const singleOpenBefore=openCount;
+ctx.waterfallWizardIndex=0;
+selections[0].state='pending';
+selections[1].state='pending';
+ctx.waterfallWizardBatchActive=false;
+ctx.waterfallWizardNext('built');
+assert.equal(selections[0].state,'built');
+assert.equal(ctx.waterfallWizardIndex,0,'single Build stays on current waterfall so user can inspect or Undo right away');
+assert.equal(openCount,singleOpenBefore+1,'Build refreshes current waterfall popup');
+
 const previewState={
   waterfallWizardIndex:0,waterfallWizardSelections:[{steps:0,poolExtra:0,state:'pending'}],
   riverWaterfallCandidates:[{upper:{z:320},lower:{z:304},geometry:{axis:'x'},
@@ -148,7 +159,7 @@ const previewState={
   waterfallWizardBatchActive:false,waterfallTerrainFaultLocked:false,
   waterfallWizardDone:false,waterfallWizardRefreshClosing:false,
   waterfallWizardLastPosition:null,waterfallPreviewWindowClass:'test-waterfall',
-  waterfallWizardPlan(){return this.riverWaterfallCandidates[this.waterfallWizardIndex].stepPlan;},
+  waterfallWizardPlan(){return hlCtx.riverWaterfallCandidates[hlCtx.waterfallWizardIndex].stepPlan;},
   rwbWaterfallPreviouslyBuiltV09040(){return null;},
   waterfallPreviewRefresh(){},riverWorkflowChildPositionV09020(){return {x:22,y:35};},
   riverWorkflowRememberV09006(){},log(){},waterfallWizardSetSteps(){},
@@ -216,4 +227,26 @@ undoBtn=previewState.ui.current.desc.widgets.find(w=>w.name==='waterfallUndoActi
 assert.equal(undoBtn.isDisabled,false,'Undo enabled once waterfall is built and churn finished');
 assert.equal(undoBtn.onClick,previewState.waterfallWizardUndo,'Undo button calls waterfallWizardUndo');
 
-console.log('PASS: v0.9143 Per-waterfall settings + Undo button gating, quiet Done, concise spillover prompt, gray native controls and wizard lifecycle');
+// Verify waterfallPreviewRefresh highlights pending waterfalls and clears highlight when built (restored on Undo)
+const refreshSlice=extract('function waterfallPreviewRefresh(){','function waterfallWizardSetSteps(');
+const hlCtx={
+  TILE_SIZE:32,
+  waterfallWizardIndex:0,
+  waterfallWizardSelections:[{state:'pending'}],
+  riverWaterfallCandidates:[{tiles:[{x:4,y:5}],stepPlan:{valid:true,allTiles:[{x:4,y:5},{x:4,y:6}],warnings:[]}}],
+  waterfallWizardPlan(){return hlCtx.riverWaterfallCandidates[hlCtx.waterfallWizardIndex].stepPlan;},
+  ui:{tileSelection:{range:null,tiles:[]}},
+  log(){}
+};
+vm.createContext(hlCtx);
+vm.runInContext(refreshSlice,hlCtx);
+hlCtx.waterfallPreviewRefresh();
+assert.equal(hlCtx.ui.tileSelection.tiles.length,2,'pending waterfall highlights its planned tiles');
+hlCtx.waterfallWizardSelections[0].state='built';
+hlCtx.waterfallPreviewRefresh();
+assert.equal(hlCtx.ui.tileSelection.tiles.length,0,'built waterfall clears highlight for unobstructed inspection');
+hlCtx.waterfallWizardSelections[0].state='pending';
+hlCtx.waterfallPreviewRefresh();
+assert.equal(hlCtx.ui.tileSelection.tiles.length,2,'undone waterfall restores highlight cleanly');
+
+console.log('PASS: v0.9144 Build-stays-on-current + highlight clear + Per-waterfall settings + Undo button gating verified');
