@@ -49,14 +49,15 @@ function createHarness(opts) {
     ];
     const smallScenery = (opts && opts.smallScenery) || [
         { index: 0, identifier: 'fidwell.v2.scenery_small.th1', name: 'Canary Palm', flags: (1 << 28) | 1, baseImageId: 85001 },
-        { index: 1, identifier: 'fidwell.v1.scenery_small.sbh3plm2', name: 'Colorable Palm', flags: (1 << 28) | 1, baseImageId: 85002 },
+        { index: 1, identifier: 'fidwell.v1.scenery_small.sbh3plm2', name: 'Colorable Palm', flags: (1 << 28) | 1 | (1 << 10) | (1 << 19), baseImageId: 85002 },
         { index: 2, identifier: 'rct2.scenery_small.tpm', name: 'Stock Palm', flags: (1 << 28) | 1, baseImageId: 85003 },
         { index: 3, identifier: 'rct2.scenery_small.tco', name: 'Oak Tree', flags: (1 << 28) | 1, baseImageId: 85004 },
-        { index: 4, identifier: 'custom.scenery_small.neonpalm', name: 'Neon Tree', flags: (1 << 28) | 1, baseImageId: 85005 },
+        { index: 4, identifier: 'custom.scenery_small.neonpalm', name: 'Neon Tree', flags: (1 << 28) | 1 | (1 << 10) | (1 << 19) | (1 << 29), baseImageId: 85005 },
         { index: 5, identifier: 'rct2.scenery_small.tcf', name: 'Caucasian Fir', flags: (1 << 28) | 1, baseImageId: 85006 },
         { index: 6, identifier: 'fidwell.v1.scenery_small.sb2palm1', name: 'Cabana Porch', flags: 1, baseImageId: 85007 },
-        { index: 7, identifier: 'rct2.scenery_small.tsh0', name: 'Bush', flags: 0, baseImageId: 85002 },
-        { index: 8, identifier: 'custom.scenery_small.rock1', name: 'Boulder', flags: 1, baseImageId: 85001 }
+        { index: 7, identifier: 'rct2.scenery_small.tsh0', name: 'Bush', flags: 1 << 10, baseImageId: 85002 },
+        { index: 8, identifier: 'custom.scenery_small.rock1', name: 'Boulder', flags: 1, baseImageId: 85001 },
+        { index: 9, identifier: 'rct2.scenery_small.tg15', name: 'Gardens', flags: 0x00020064, baseImageId: 85008, sceneryGroups: ['rct2.scenery_group.scggardn'] }
     ];
     const windows = new Map();
     const menuItems = {};
@@ -161,6 +162,7 @@ function createHarness(opts) {
                 if (id === 85001) return { type: 'raw', width: 2, height: 1, data: new Uint8Array([120, 121]) }; // Canary Palm: 0 colors
                 if (id === 85002) return makeRle([245, 205]); // Colorable Palm: 2 colors (Primary + Secondary)
                 if (id === 85005) return makeRle([245, 205, 50]); // Neon Tree: 3 colors
+                if (id === 85008) return makeRle([208, 209, 210, 74]); // Gardens (tg15): non-colorable native pink (202..213)
                 return { type: 'raw', width: 1, height: 1, data: new Uint8Array([120]) };
             },
             draw(id, size, cb) {
@@ -515,16 +517,16 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(wallBtn.height, 68);
     assert.equal(typeof wallBtn.image, 'number');
     assert(h.drawnImages.get(wallBtn.image).size.width === 43 && h.drawnImages.get(wallBtn.image).size.height === 64);
-    assert(h.drawnImages.get(wallBtn.image).ops.some(o => o.op === 'image' && o.srcId === 40003),
-        'Default Wall swatch must draw centered Brick sprite (40003)');
+    assert(h.drawnImages.get(wallBtn.image).ops.some(o => o.op === 'image' && o.srcId === 40003 && o.colour === undefined && o.secondaryColour === 30 && o.tertiaryColour === 18),
+        'Default Wall swatch must draw centered Brick sprite (40003) with identity secondary/tertiary colours');
     assert.equal(pathBtn.isVisible, true);
     assert.equal(pathBtn.isDisabled, false);
     assert.equal(pathBtn.width, 47);
     assert.equal(pathBtn.height, 68);
     assert.equal(typeof pathBtn.image, 'number');
     assert(h.drawnImages.get(pathBtn.image).size.width === 43 && h.drawnImages.get(pathBtn.image).size.height === 64);
-    assert(h.drawnImages.get(pathBtn.image).ops.some(o => o.op === 'image' && o.srcId === 50002),
-        'Default Path swatch must draw centered Crazy Paving sprite (50002)');
+    assert(h.drawnImages.get(pathBtn.image).ops.some(o => o.op === 'image' && o.srcId === 50002 && o.colour === undefined && o.secondaryColour === 30 && o.tertiaryColour === 18),
+        'Default Path swatch must draw centered Crazy Paving sprite (50002) with identity secondary/tertiary colours');
     assert.equal(fenceBtn.isVisible, true);
     assert.equal(fenceBtn.isDisabled, false);
     assert.equal(fenceBtn.width, 47);
@@ -608,8 +610,8 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(typeof woodImgId, 'number');
     assert.notEqual(woodImgId, noneImgId);
     const woodDraw = h.drawnImages.get(woodImgId);
-    assert(woodDraw && woodDraw.ops.some(o => o.op === 'image' && o.srcId === 60011 && o.x === 21 && o.y === 40 && o.colour === 24 && o.secondaryColour === undefined),
-        '1-color Fence preview must center sprite 60011 inside 43x64 and remap Primary colour only');
+    assert(woodDraw && woodDraw.ops.some(o => o.op === 'image' && o.srcId === 60011 && o.x === 21 && o.y === 40 && o.colour === 24 && o.secondaryColour === 30 && o.tertiaryColour === 18),
+        '1-color Fence preview must center sprite 60011 inside 43x64 and preserve native pink/yellow secondary/tertiary channels');
     assert.equal(win.findWidget('riverwalkFencePrimaryColourPicker').isVisible, true, '1-color fence must show Primary picker');
     assert.equal(win.findWidget('riverwalkFenceSecondaryColourPicker').isVisible, false, '1-color fence must hide Secondary picker');
     assert.equal(win.findWidget('riverwalkFenceTertiaryColourPicker').isVisible, false, '1-color fence must hide Tertiary picker');
@@ -651,8 +653,8 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(win.findWidget('riverwalkFenceSecondaryColourPicker').isVisible, false);
     assert.equal(win.findWidget('riverwalkFenceTertiaryColourPicker').isVisible, false);
     const hedgeImgId = win.findWidget('riverwalkFenceStyleButton').image;
-    assert(h.drawnImages.get(hedgeImgId).ops.some(o => o.op === 'image' && o.srcId === 60013 && o.colour === undefined),
-        'Non-colorable fence preview must leave g.colour undefined for native artwork');
+    assert(h.drawnImages.get(hedgeImgId).ops.some(o => o.op === 'image' && o.srcId === 60013 && o.colour === undefined && o.secondaryColour === 30 && o.tertiaryColour === 18),
+        'Non-colorable fence preview must preserve native artwork (g.colour undefined, identity secondary=30, tertiary=18)');
 
     // Switch back to Wooden Post Fence for Edge=0 and reload persistence checks
     win.findWidget('riverwalkFenceStyleButton').onClick();
@@ -841,6 +843,9 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     );
     binPicker.findWidget('visualPickerItem_1').onClick();
     assert.equal(win.findWidget('riverwalkBinStyleButton').tooltip, 'Bin style: Litter Bin (click to change)');
+    assert(h.drawnImages.get(win.findWidget('riverwalkBinStyleButton').image).ops.some(
+        o => o.op === 'image' && o.srcId === 80001 && o.colour === undefined && o.secondaryColour === 30 && o.tertiaryColour === 18),
+        'Furniture preview must draw native artwork with identity secondary/tertiary colours');
     assert.equal(win.findWidget('riverwalkBinFreqSpinner').isDisabled, false, 'Bin Freq must enable once a bin is selected');
 
     // Light picker excludes Fire Hydrant, TVs, Fountains
@@ -1060,6 +1065,20 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     win2.findWidget('rockyShrubSlotDensity_0').onChange(0); // Low
     assert.equal(h2.ctx.selectedForestShrubs[0].density, 'low');
 
+    // Non-recolorable pink Gardens (tg15, palette 208..210, flags 0x20064): hides colour pickers and preserves pink preview
+    fsPicker.findWidget('visualPickerItem_1').onClick(); // Gardens (tg15)
+    assert.equal(win2.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: 2 / 5');
+    assert.equal(win2.findWidget('rockyShrubSlotButton_1').tooltip, 'Shrub/Rock 2: Gardens (click to change)');
+    assert.equal(win2.findWidget('rockyShrubSlotPrimary_1').isVisible, false, 'tg15 (no primary flag) must hide Primary picker');
+    assert.equal(win2.findWidget('rockyShrubSlotSecondary_1').isVisible, false, 'tg15 must hide Secondary picker even though sprite has 208..210 pixels');
+    assert.equal(win2.findWidget('rockyShrubSlotTertiary_1').isVisible, false, 'tg15 must hide Tertiary picker');
+    const gardensImgId = win2.findWidget('rockyShrubSlotButton_1').image;
+    assert(h2.drawnImages.get(gardensImgId).ops.some(
+        o => o.op === 'image' && o.srcId === 85008 && o.colour === undefined && o.secondaryColour === 30 && o.tertiaryColour === 18),
+        'Non-recolorable Gardens (tg15) preview must pass BrightPink (30) + Yellow (18) identity maps instead of Colour::black (0)');
+    fsPicker.findWidget('visualPickerItem_1').onClick(); // Unselect Gardens before next checks
+    assert.equal(win2.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: 1 / 5');
+
     // Switching to Tropical Beach closes the "Forest Shrubs & Rocks" picker and restores Beach trees; Cliffs collapses to 442px
     assert(h2.ui.getWindow('rwb-visual-object-picker'));
     win2.findWidget('landscapingTypeDropdown').onChange(4); // Tropical Beach
@@ -1090,7 +1109,7 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     const rsPicker = h2.ui.getWindow('rwb-visual-object-picker');
     assert(rsPicker && rsPicker.title === 'Rocky Shore Shrubs & Rocks', 'Clicking shrub slot switches picker to Shrubs & Rocks');
     rsPicker.findWidget('visualPickerItem_0').onClick(); // Bush
-    h2.ui.getWindow('rwb-visual-object-picker').findWidget('visualPickerItem_1').onClick(); // Boulder
+    h2.ui.getWindow('rwb-visual-object-picker').findWidget('visualPickerItem_2').onClick(); // Boulder (after Bush, Gardens)
     assert.equal(win2.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: 2 / 5');
     assert.equal(win2.findWidget('rockyShrubSlotPrimary_0').isVisible, true);
     win2.findWidget('rockyShrubSlotPrimary_0').onChange(18);

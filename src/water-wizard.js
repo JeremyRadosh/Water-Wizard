@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9150 (Forest style: 1-5 Trees & Shrubs/Rocks pickers, per-item density, random scatter).
+// Water Wizard — experimental v0.9151 (Preserve native un-remapped pink/yellow palette colours in sprite previews and detect small scenery colour slots from flags).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9150";
+var PLUGIN_VERSION = "0.9151";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // OpenRCT2 colour index for recolorable waterfall walls (7 = Light blue).
 var WATERFALL_WALL_DEFAULT_COLOUR = 7;
@@ -15884,6 +15884,10 @@ function riverLogRockyShoreV09149(result,label){
 var SMALL_SCENERY_FLAG_FULL_TILE = 1;
 var SMALL_SCENERY_FLAG_REQUIRES_FLAT = 4;
 var SMALL_SCENERY_FLAG_IS_TREE = 1 << 28;
+var SMALL_SCENERY_FLAG_HAS_GLASS = 1 << 9;
+var SMALL_SCENERY_FLAG_HAS_PRIMARY_COLOUR = 1 << 10;
+var SMALL_SCENERY_FLAG_HAS_SECONDARY_COLOUR = 1 << 19;
+var SMALL_SCENERY_FLAG_HAS_TERTIARY_COLOUR = 1 << 29;
 var TROPICAL_PALM_LEAF_COLOURS = [13, 15, 16]; // Moss Green, Olive Green, Dark Olive Green
 var TROPICAL_PALM_TRUNK_COLOURS = [23, 24];    // Saturated Brown, Dark Brown
 var TROPICAL_PALM_TERTIARY_COLOUR = 16;        // Dark Olive Green
@@ -16022,6 +16026,7 @@ function riverGetAvailableTreesV09140(mode) {
             numImages: typeof o.numImages === 'number' ? o.numImages : 1,
             fullTile: (flags & SMALL_SCENERY_FLAG_FULL_TILE) !== 0,
             requiresFlat: (flags & SMALL_SCENERY_FLAG_REQUIRES_FLAT) !== 0,
+            smallSceneryFlags: typeof o.flags === 'number' ? o.flags : null,
             isPalm: isPalm
         };
         if (isPalm && !isStock) customPalms.push(entry);
@@ -16114,6 +16119,7 @@ function riverGetAvailableShrubsAndRocksV09149() {
             numImages: typeof o.numImages === 'number' ? o.numImages : 1,
             fullTile: (flags & SMALL_SCENERY_FLAG_FULL_TILE) !== 0,
             requiresFlat: (flags & SMALL_SCENERY_FLAG_REQUIRES_FLAT) !== 0,
+            smallSceneryFlags: typeof o.flags === 'number' ? o.flags : null,
             isRock: isRock
         };
         if (isRock && !isStock) customRocks.push(entry);
@@ -17044,6 +17050,12 @@ function riverDrawNonePreviewV09140(g, W, H) {
     g.text('{BLACK}None', Math.max(0, Math.floor((W - sz.width) / 2)), Math.max(0, Math.floor((H - sz.height) / 2)));
 }
 
+// OpenRCT2 ScGraphicsContext::image() unconditionally calls ImageId::WithTertiary(tertiaryColour.value_or(0)),
+// which forces secondary/tertiary remap channels active and defaults unset channels to Colour::black (0), turning
+// native pink (202..213) and yellow (46..57) sprite pixels grey-blue. BrightPink (30) and Yellow (18) are identity maps.
+var PREVIEW_IDENTITY_SECONDARY_COLOUR = 30;
+var PREVIEW_IDENTITY_TERTIARY_COLOUR = 18;
+
 function riverDrawCenteredSpritePreviewV09140(g, imageId, W, H) {
     var info = typeof g.getImage === 'function' ? g.getImage(imageId) : null;
     if (info && info.width > 0 && info.height > 0 && info.offset) {
@@ -17094,6 +17106,8 @@ function riverGetStaticSwatchPreviewImageIdV09140(item, cachePrefix, widthPx, he
             g.fill = 0;
             g.clear();
             g.colour = undefined;
+            g.secondaryColour = PREVIEW_IDENTITY_SECONDARY_COLOUR;
+            g.tertiaryColour = PREVIEW_IDENTITY_TERTIARY_COLOUR;
             riverDrawCenteredSpritePreviewV09140(g, item.baseImageId, W, H);
         });
     } catch (drawErr) {
@@ -17110,6 +17124,13 @@ function riverGetStaticSwatchPreviewImageIdV09140(item, cachePrefix, widthPx, he
 function riverDetectFenceColourSlotsV09132(item) {
     if (!item || item.isNone || typeof item.baseImageId !== 'number') {
         return { primary: false, secondary: false, tertiary: false };
+    }
+    if (typeof item.smallSceneryFlags === 'number') {
+        var sf = item.smallSceneryFlags;
+        var pFlag = (sf & (SMALL_SCENERY_FLAG_HAS_PRIMARY_COLOUR | SMALL_SCENERY_FLAG_HAS_GLASS)) !== 0;
+        var sFlag = pFlag && (sf & SMALL_SCENERY_FLAG_HAS_SECONDARY_COLOUR) !== 0;
+        var tFlag = (sf & SMALL_SCENERY_FLAG_HAS_TERTIARY_COLOUR) !== 0;
+        return { primary: pFlag, secondary: sFlag, tertiary: tFlag };
     }
     var cacheKey = String(item.baseImageId);
     if (riverFenceColourSlotsCacheV09132[cacheKey]) {
@@ -17208,8 +17229,8 @@ function riverGetFencePreviewImageIdV09128(item, widthPx, heightPx) {
             } else {
                 // Only apply colour remapping for detected colour slots so non-colorable walls render natively.
                 g.colour = slots.primary ? riverwalkFencePrimaryColour : undefined;
-                g.secondaryColour = slots.secondary ? riverwalkFenceSecondaryColour : undefined;
-                g.tertiaryColour = slots.tertiary ? riverwalkFenceTertiaryColour : undefined;
+                g.secondaryColour = slots.secondary ? riverwalkFenceSecondaryColour : PREVIEW_IDENTITY_SECONDARY_COLOUR;
+                g.tertiaryColour = slots.tertiary ? riverwalkFenceTertiaryColour : PREVIEW_IDENTITY_TERTIARY_COLOUR;
                 riverDrawCenteredSpritePreviewV09140(g, item.baseImageId, W, H);
             }
         });
@@ -17482,6 +17503,8 @@ function riverGetFurniturePreviewImageIdV09139(item, widthPx, heightPx) {
                 riverDrawNonePreviewV09140(g, W, H);
             } else {
                 g.colour = undefined;
+                g.secondaryColour = PREVIEW_IDENTITY_SECONDARY_COLOUR;
+                g.tertiaryColour = PREVIEW_IDENTITY_TERTIARY_COLOUR;
                 riverDrawCenteredSpritePreviewV09140(g, item.baseImageId, W, H);
             }
         });
@@ -17590,8 +17613,8 @@ function riverGetTreePreviewImageIdV09140(item, colours, cachePrefix, widthPx, h
     var sCol = colours && isValidWaterfallColour(colours.secondaryColour) ? colours.secondaryColour : TROPICAL_TREE_DEFAULT_SECONDARY;
     var tCol = colours && isValidWaterfallColour(colours.tertiaryColour) ? colours.tertiaryColour : TROPICAL_TREE_DEFAULT_TERTIARY;
     var colourSig = !item ? 'none'
-        : (slots.primary
-            ? (pCol + ',' + (slots.secondary ? sCol : '-') + ',' + (slots.tertiary ? tCol : '-'))
+        : ((slots.primary || slots.secondary || slots.tertiary)
+            ? ((slots.primary ? pCol : '-') + ',' + (slots.secondary ? sCol : '-') + ',' + (slots.tertiary ? tCol : '-'))
             : 'native');
     var cached = riverTreePreviewCacheV09140[key];
     if (cached && cached.colourSig === colourSig) {
@@ -17613,8 +17636,8 @@ function riverGetTreePreviewImageIdV09140(item, colours, cachePrefix, widthPx, h
                 riverDrawNonePreviewV09140(g, W, H);
             } else {
                 g.colour = slots.primary ? pCol : undefined;
-                g.secondaryColour = slots.secondary ? sCol : undefined;
-                g.tertiaryColour = slots.tertiary ? tCol : undefined;
+                g.secondaryColour = slots.secondary ? sCol : PREVIEW_IDENTITY_SECONDARY_COLOUR;
+                g.tertiaryColour = slots.tertiary ? tCol : PREVIEW_IDENTITY_TERTIARY_COLOUR;
                 riverDrawCenteredSpritePreviewV09140(g, item.baseImageId, W, H);
             }
         });
