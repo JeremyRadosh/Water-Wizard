@@ -54,7 +54,9 @@ function createHarness(opts) {
         { index: 3, identifier: 'rct2.scenery_small.tco', name: 'Oak Tree', flags: (1 << 28) | 1, baseImageId: 85004 },
         { index: 4, identifier: 'custom.scenery_small.neonpalm', name: 'Neon Tree', flags: (1 << 28) | 1, baseImageId: 85005 },
         { index: 5, identifier: 'rct2.scenery_small.tcf', name: 'Caucasian Fir', flags: (1 << 28) | 1, baseImageId: 85006 },
-        { index: 6, identifier: 'fidwell.v1.scenery_small.sb2palm1', name: 'Cabana Porch', flags: 1, baseImageId: 85007 }
+        { index: 6, identifier: 'fidwell.v1.scenery_small.sb2palm1', name: 'Cabana Porch', flags: 1, baseImageId: 85007 },
+        { index: 7, identifier: 'rct2.scenery_small.tsh0', name: 'Bush', flags: 0, baseImageId: 85002 },
+        { index: 8, identifier: 'custom.scenery_small.rock1', name: 'Boulder', flags: 1, baseImageId: 85001 }
     ];
     const windows = new Map();
     const menuItems = {};
@@ -704,7 +706,7 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].riverwalkFenceId, '');
 
     // Switching unified Style away from Riverwalk closes any open picker, hides swatches + Auto-straighten, restores Density,
-    // shows Forest tree slots at 474px, and switching to Rocky Shore collapses back to 442px with style hint
+    // shows Forest tree slots at 474px, Rocky Shore expands to 596px (Trees + Shrubs & Rocks + per-item densities), and Cliffs collapses to 442px
     winReload.findWidget('canalWallStyleButton').onClick();
     assert(hReload.ui.getWindow('rwb-visual-object-picker'));
     winReload.findWidget('landscapingTypeDropdown').onChange(1); // Forest
@@ -723,11 +725,24 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(winReload.findWidget('tropicalTreeSlotButton_0').isVisible, true);
     assertNoNonGroupOverlap(winReload.widgets, 'River tab (Forest style mode)');
     winReload.findWidget('landscapingTypeDropdown').onChange(2); // Rocky Shore
-    assert.equal(winReload.height, 442, 'Switching to Rocky Shore must collapse River tab to 442px');
+    assert.equal(winReload.height, 596, 'Switching to Rocky Shore must expand River tab to 596px for Trees + Shrubs & Rocks');
     assert.equal(winReload.findWidget('tropicalTreesCountLabel').isVisible, false);
-    assert.equal(winReload.findWidget('riverStyleHintLabel').isVisible, true);
-    assert(winReload.findWidget('riverStyleHintLabel').text.includes('rocky shore'));
+    assert.equal(winReload.findWidget('landscapingDensityLabel').isVisible, false);
+    assert.equal(winReload.findWidget('landscapingDensityDropdown').isVisible, false);
+    assert.equal(winReload.findWidget('rockyTreesCountLabel').isVisible, true);
+    assert.equal(winReload.findWidget('rockyShrubsCountLabel').isVisible, true);
+    assert.equal(winReload.findWidget('rockyTreeSlotDensity_0').isVisible, true);
+    assert.equal(winReload.findWidget('rockyShrubSlotDensity_0').isVisible, true);
+    assert.equal(winReload.findWidget('riverStyleHintLabel').isVisible, false);
     assertNoNonGroupOverlap(winReload.widgets, 'River tab (Rocky Shore style mode)');
+    winReload.findWidget('landscapingTypeDropdown').onChange(5); // Cliffs
+    assert.equal(winReload.height, 442, 'Switching to Cliffs must collapse River tab to 442px');
+    assert.equal(winReload.findWidget('rockyTreesCountLabel').isVisible, false);
+    assert.equal(winReload.findWidget('rockyShrubsCountLabel').isVisible, false);
+    assert.equal(winReload.findWidget('rockyTreeSlotDensity_0').isVisible, false);
+    assert.equal(winReload.findWidget('riverStyleHintLabel').isVisible, true);
+    assert(winReload.findWidget('riverStyleHintLabel').text.includes('cliff'));
+    assertNoNonGroupOverlap(winReload.widgets, 'River tab (Cliffs style mode)');
 
     // Map change frees cached imageManager preview allocations
     assert(hReload.allocatedImages.size > 0);
@@ -877,8 +892,8 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(win.height, 570, 'Returning to River tab must restore Riverwalk 570px height');
     win.findWidget('landscapingTypeDropdown').onChange(1); // Forest
     assert.equal(win.height, 474, 'Switching from Riverwalk to Forest must resize River tab to 474px');
-    win.findWidget('landscapingTypeDropdown').onChange(2); // Rocky Shore
-    assert.equal(win.height, 442, 'Switching away from Riverwalk/tree styles must collapse River tab back to 442px');
+    win.findWidget('landscapingTypeDropdown').onChange(5); // Cliffs
+    assert.equal(win.height, 442, 'Switching away from Riverwalk/tree/rocky styles must collapse River tab back to 442px');
     win.findWidget('landscapingTypeDropdown').onChange(3); // Back to Riverwalk before reload check
     assert.equal(win.height, 570);
 
@@ -1033,18 +1048,45 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(h2.ctx.selectedForestTrees.length, 2);
     assert.equal(h2.ctx.selectedTropicalTrees.length, 5, 'Editing Forest trees must not alter saved Tropical Beach trees');
 
-    // Switching to Tropical Beach closes the "Forest Trees" picker and restores Beach trees; Rocky Shore collapses to 442px
+    // Switching to Tropical Beach closes the "Forest Trees" picker and restores Beach trees; Cliffs collapses to 442px
     assert(h2.ui.getWindow('rwb-visual-object-picker'));
     win2.findWidget('landscapingTypeDropdown').onChange(4); // Tropical Beach
     assert.equal(h2.ui.getWindow('rwb-visual-object-picker'), null, 'Switching to Tropical Beach must close open Forest Trees popup');
     assert.equal(win2.findWidget('tropicalTreesCountLabel').text, 'Trees: 5 / 5');
-    win2.findWidget('landscapingTypeDropdown').onChange(2); // Rocky Shore
-    assert.equal(win2.height, 442, 'Switching from tree style to Rocky Shore must collapse River tab to 442px');
+    win2.findWidget('landscapingTypeDropdown').onChange(5); // Cliffs
+    assert.equal(win2.height, 442, 'Switching from tree style to Cliffs must collapse River tab to 442px');
     assert.equal(win2.findWidget('tropicalTreeSlotButton_0').isVisible, false);
     assert.equal(win2.findWidget('tropicalTreeSlotPrimary_1').isVisible, false);
 
-    // Reload persistence check in Forest mode: both selectedForestTrees and selectedTropicalTrees survive reload + Pool width default
-    win2.findWidget('landscapingTypeDropdown').onChange(1); // Forest
+    // Rocky Shore UI: 596px height, 5 Trees + 5 Shrubs/Rocks + per-item density + color + persistence
+    win2.findWidget('landscapingTypeDropdown').onChange(2); // Rocky Shore
+    assert.equal(win2.height, 596, 'Rocky Shore must expand River tab to 596px');
+    assert.equal(win2.findWidget('rockyTreesCountLabel').text, 'Trees: None');
+    assert.equal(win2.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: None');
+    assert.equal(win2.findWidget('rockyTreeSlotDensity_0').isDisabled, true, 'Empty Rocky tree slot density must be disabled');
+    assert.equal(win2.findWidget('rockyShrubSlotDensity_0').isDisabled, true, 'Empty Rocky shrub slot density must be disabled');
+    win2.findWidget('rockyTreeSlotButton_0').onClick();
+    const rtPicker = h2.ui.getWindow('rwb-visual-object-picker');
+    assert(rtPicker && rtPicker.title === 'Rocky Shore Trees');
+    rtPicker.findWidget('visualPickerItem_1').onClick(); // Oak Tree
+    assert.equal(win2.findWidget('rockyTreesCountLabel').text, 'Trees: 1 / 5');
+    assert.equal(win2.findWidget('rockyTreeSlotDensity_0').isDisabled, false);
+    win2.findWidget('rockyTreeSlotDensity_0').onChange(2); // High
+    assert.equal(h2.ctx.selectedRockyTrees[0].density, 'high');
+    win2.findWidget('rockyShrubSlotButton_0').onClick();
+    const rsPicker = h2.ui.getWindow('rwb-visual-object-picker');
+    assert(rsPicker && rsPicker.title === 'Rocky Shore Shrubs & Rocks', 'Clicking shrub slot switches picker to Shrubs & Rocks');
+    rsPicker.findWidget('visualPickerItem_0').onClick(); // Bush
+    h2.ui.getWindow('rwb-visual-object-picker').findWidget('visualPickerItem_1').onClick(); // Boulder
+    assert.equal(win2.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: 2 / 5');
+    assert.equal(win2.findWidget('rockyShrubSlotPrimary_0').isVisible, true);
+    win2.findWidget('rockyShrubSlotPrimary_0').onChange(18);
+    win2.findWidget('rockyShrubSlotDensity_1').onChange(0); // Low
+    assertNoNonGroupOverlap(win2.widgets, 'River tab (Rocky Shore populated slots)');
+    win2.findWidget('landscapingTypeDropdown').onChange(1); // Switch back to Forest before h3 check
+    assert.equal(h2.ui.getWindow('rwb-visual-object-picker'), null, 'Switching away from Rocky Shore must close Shrubs & Rocks popup');
+
+    // Reload persistence check in Forest mode: Forest, Tropical Beach, AND Rocky Shore selections all survive reload + Pool width default
     win2.findWidget('waterfallPoolWidthDropdown').onChange(2); // Wider (+2 tiles/side)
     const h3 = createHarness({ sharedStore });
     h3.menuItems['Water Wizard']();
@@ -1055,6 +1097,11 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(win3.findWidget('tropicalTreeSlotButton_0').tooltip, 'Forest tree 1: Oak Tree (click to change)');
     assert.equal(win3.findWidget('tropicalTreeSlotPrimary_1').colour, 30);
     assert.equal(h3.ctx.selectedTropicalTrees.length, 5);
+    assert.equal(h3.ctx.selectedRockyTrees.length, 1);
+    assert.equal(h3.ctx.selectedRockyTrees[0].density, 'high');
+    assert.equal(h3.ctx.selectedRockyShrubs.length, 2);
+    assert.equal(h3.ctx.selectedRockyShrubs[0].primaryColour, 18);
+    assert.equal(h3.ctx.selectedRockyShrubs[1].density, 'low');
 
     h3.triggerMapChange();
     assert.equal(h3.allocatedImages.size, 0, 'map.change must free all cached preview allocations including tree slots');
