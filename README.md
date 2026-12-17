@@ -7,6 +7,13 @@
 [![OpenRCT2 Plugin API](https://img.shields.io/badge/OpenRCT2%20API-v127-blue)](https://openrct2.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
 
+<p align="center">
+  <img src="docs/media/water-wizard-demo.gif" alt="Water Wizard building a Forest river with stepped waterfalls in OpenRCT2" width="700">
+</p>
+<p align="center">
+  <em>Drawing a curving Forest river across tiered terrain, building two stepped waterfalls with the interactive Waterfall Construction wizard, and automatically landscaping the shoreline.</em>
+</p>
+
 ---
 
 ## What It Does
@@ -82,7 +89,7 @@ Water Wizard is currently in **public beta (`v0.9156`)**. If you run into an edg
 
 ## Repository, Development & Testing
 
-- **Current code:** `v0.9156` across `main`, `develop`, and `experimental`.
+- **Current code:** `v0.9156` on `main`; `v0.9157` on `develop` and `experimental`.
 - **Historical rollback:** `backups/river-waterfall-builder-v0.867.js` is preserved unchanged.
 - **Standalone companion tools:**
   - [tools/poip/poip.js](tools/poip/poip.js) — `POIP` park object & map inspector.
@@ -95,7 +102,7 @@ Water Wizard is currently in **public beta (`v0.9156`)**. If you run into an edg
   - [Test harness and fixtures](tests/README.md)
   - [Release history](CHANGELOG.md)
 
-`src/` contains plugin code; `tools/` contains developer utilities; `tests/` contains 41 offline regression harnesses, ESLint static analysis, PARK fixtures, and accepted TC04 baselines. CI checks do not replace in-game OpenRCT2 acceptance.
+`src/` contains plugin code; `tools/` contains developer utilities; `tests/` contains 42 offline regression harnesses, ESLint static analysis, PARK fixtures, and accepted TC04 baselines. CI checks do not replace in-game OpenRCT2 acceptance.
 
 ### Release Promotion Policy
 
