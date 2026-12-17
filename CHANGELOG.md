@@ -28,6 +28,11 @@ Only verified development and release milestones are listed. A version being pre
 
 ## [Unreleased] — develop
 
+### v0.9157 — December 17, 2026 (verified on `develop`)
+- Promoted `experimental` to `develop` (PR #113 / PR #114 / Closes #112) following owner in-game verification on `Flatland_terrain.park` Test Case 13.
+- Added automatic contour-following topological waterfall fallback in `waterfallWizardPlan()` when straight waterfall planning cliff-prunes tiles along diagonal hillsides, eliminating jutting hillside blocks and exposed water edges (`42` offline regression harnesses passing).
+- Added hero gameplay demo animation (`docs/media/water-wizard-demo.gif`) to root [README.md](README.md).
+
 ### v0.9114 — earlier development baseline (PR #28)
 - Promoted `experimental` to `develop` through [PR #28](../../pull/28).
 - Added configurable landscaping edge width with live highlight preview and Forest/Sandy outer halo painting, Tropical Beach naming, numeric `+/-` steppers, dropdown single-select UI controls, and wider side-by-side controls.
