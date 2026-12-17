@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9157 (Automatic contour-following topological waterfall fallback when diagonal hillsides trigger straight-line cliff pruning).
+// Water Wizard — experimental v0.9158 (Prevent phantom leapfrog waterfall candidates from drawn-path recovery outside painted riverbed or over accepted waterfall chains).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9157";
+var PLUGIN_VERSION = "0.9158";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // OpenRCT2 colour index for recolorable waterfall walls (7 = Light blue).
 var WATERFALL_WALL_DEFAULT_COLOUR = 7;
@@ -3624,12 +3624,74 @@ function waterfallHasAcceptedSlopeGuideV09088(candidates,guide){
         return c.source==='painted slope'&&c.guideTiles===guide;
     });
 }
+function waterfallTilesNearEachOtherV09158(a,b,maxDist){
+    if(!a||!b||!a.length||!b.length)return false;
+    for(var i=0;i<a.length;i++){
+        for(var j=0;j<b.length;j++){
+            if(Math.max(Math.abs(a[i].x-b[j].x),Math.abs(a[i].y-b[j].y))<=maxDist)return true;
+        }
+    }
+    return false;
+}
+// Drawn-path recovery must not stitch slopes that already belong to accepted
+// waterfalls or leapfrog across an existing downhill waterfall chain
+// connecting the same river mouths (e.g. Riverwalk Auto-straighten drift).
+function waterfallShouldSkipPaintedPathV09158(candidates,high,low,highContact,lowContact,between){
+    var i,j,c,primaryGuides=[];
+    for(i=0;i<candidates.length;i++){
+        c=candidates[i];
+        if(c.source==='painted slope'&&c.guideTiles&&c.guideTiles.length){
+            primaryGuides.push(c.guideTiles);
+        }
+    }
+    if(between&&between.length&&primaryGuides.length){
+        var allCovered=true;
+        for(i=0;i<between.length;i++){
+            var bt=between[i],covered=false;
+            for(j=0;j<primaryGuides.length&&!covered;j++){
+                var gt=primaryGuides[j];
+                for(var g=0;g<gt.length;g++){
+                    if(Math.max(Math.abs(gt[g].x-bt.x),Math.abs(gt[g].y-bt.y))<=1){
+                        covered=true;break;
+                    }
+                }
+            }
+            if(!covered){allCovered=false;break;}
+        }
+        if(allCovered)return 'all path slope tiles already belong to accepted painted-slope waterfalls';
+    }
+    var adj={},visited={},queue=[high.region],head=0;
+    for(i=0;i<candidates.length;i++){
+        c=candidates[i];
+        if(!adj[c.upper.region])adj[c.upper.region]=[];
+        adj[c.upper.region].push(c.lower.region);
+    }
+    visited[high.region]=true;
+    while(head<queue.length){
+        var cur=queue[head++],next=adj[cur]||[];
+        for(i=0;i<next.length;i++){
+            var nxt=next[i];
+            if(nxt===low.region){
+                var contactNear=false;
+                for(j=0;j<candidates.length&&!contactNear;j++){
+                    c=candidates[j];
+                    if(c.upper.region===high.region&&waterfallTilesNearEachOtherV09158(highContact,c.upperContact,4))contactNear=true;
+                    if(c.lower.region===low.region&&waterfallTilesNearEachOtherV09158(lowContact,c.lowerContact,4))contactNear=true;
+                }
+                if(contactNear)return 'upper region '+high.region+' already connects downhill to lower region '+low.region+' near these mouths';
+                head=queue.length;break;
+            }
+            if(!visited[nxt]){visited[nxt]=true;queue.push(nxt);}
+        }
+    }
+    return '';
+}
 function detectRiverWaterfallCandidates(sections,directOnly){
     riverWaterfallCandidates=[];riverWaterfallCandidateTiles=[];
     waterfallAuthorizedFootprint=null;
     waterfallWaterCorridor=null;
     waterfallGetAuthorizedFootprint();
-    var painted=getPaintedRiverbedTiles(),slopes={},riverByKey={},constructed={},seen={};
+    var painted=getPaintedRiverbedTiles(),paintedSet={},slopes={},riverByKey={},constructed={},seen={};
     var i,j,t,s,key,allCandidates={},componentInfo=[];
     function k(x,y){return x+','+y;}
     var dirs8=[[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
@@ -3645,6 +3707,7 @@ function detectRiverWaterfallCandidates(sections,directOnly){
     }
     for(i=0;i<painted.length;i++){
         t=painted[i];s=getSurface(t.x,t.y);key=k(t.x,t.y);
+        paintedSet[key]=true;
         if(s&&s.slope!==0&&!riverByKey[key])slopes[key]={x:t.x,y:t.y};
     }
     function addCandidate(upper,lower,upperContact,lowerContact,guide,origin){
@@ -3815,27 +3878,34 @@ function detectRiverWaterfallCandidates(sections,directOnly){
         var stop=stroke+1<riverStrokeStarts.length?riverStrokeStarts[stroke+1]:riverPoints.length;
         var prior=null,between=[];
         for(var n=first;n<stop;n++){
-            var point=riverPoints[n],surface=getSurface(point.x,point.y);
-            if(!surface)continue;
-            var region=riverByKey[k(point.x,point.y)];
+            var point=riverPoints[n],pk=k(point.x,point.y),surface=getSurface(point.x,point.y);
+            if(!surface||!paintedSet[pk]){prior=null;between=[];continue;}
+            var region=riverByKey[pk];
             if(surface.slope!==0){between.push({x:point.x,y:point.y});continue;}
             if(!region){continue;}
             if(prior&&region.region!==prior.region&&between.length){
                 var high=region.z>prior.z?region:prior,low=region.z>prior.z?prior:region;
                 var highContact=nearRegionContact(between,high.region,4),lowContact=nearRegionContact(between,low.region,4);
                 if(high.z>low.z&&highContact.tiles.length&&lowContact.tiles.length){
-                    var guide=between.slice(),guideKeys={};
-                    guide.forEach(function(v){guideKeys[k(v.x,v.y)]=true;});
-                    for(var w=0;w<painted.length;w++){
-                        var t=painted[w],sf=getSurface(t.x,t.y);
-                        if(!sf||sf.slope===0||guideKeys[k(t.x,t.y)])continue;
-                        for(var q=0;q<between.length;q++){
-                            if(Math.max(Math.abs(t.x-between[q].x),Math.abs(t.y-between[q].y))<=2){
-                                guideKeys[k(t.x,t.y)]=true;guide.push(t);break;
+                    var skipReason=waterfallShouldSkipPaintedPathV09158(
+                        riverWaterfallCandidates,high,low,highContact.tiles,lowContact.tiles,between);
+                    if(skipReason){
+                        log('WATERFALL SUPPLEMENTARY SKIP: painted path upper region '+
+                            high.region+' -> lower region '+low.region+' skipped ('+skipReason+').');
+                    }else{
+                        var guide=between.slice(),guideKeys={};
+                        guide.forEach(function(v){guideKeys[k(v.x,v.y)]=true;});
+                        for(var w=0;w<painted.length;w++){
+                            var t=painted[w],sf=getSurface(t.x,t.y);
+                            if(!sf||sf.slope===0||guideKeys[k(t.x,t.y)])continue;
+                            for(var q=0;q<between.length;q++){
+                                if(Math.max(Math.abs(t.x-between[q].x),Math.abs(t.y-between[q].y))<=2){
+                                    guideKeys[k(t.x,t.y)]=true;guide.push(t);break;
+                                }
                             }
                         }
+                        if(addCandidate(high,low,highContact.tiles,lowContact.tiles,guide,'painted path'))supplementary++;
                     }
-                    if(addCandidate(high,low,highContact.tiles,lowContact.tiles,guide,'painted path'))supplementary++;
                 }
             }
             if(!prior||region.region!==prior.region){prior=region;between=[];}
