@@ -6,6 +6,7 @@ Only verified development and release milestones are listed. A version being pre
 
 ### v0.9156 — December 16, 2026 (Beta Release on `main`)
 - First beta-ready promotion to `main` from `v0.9080` through `v0.9156`, explicitly approved by the project owner after in-game OpenRCT2 testing (`Plugin API v127`).
+- Published official `v0.9156` GitHub Release with downloadable `water-wizard.js` asset, repository topics (`openrct2`, `openrct2-plugin`, `rct2`, `javascript`), and player-first showcase [README.md](README.md).
 - **Configurable Selection Erase, Continue Drawing & Unified Undo (`v0.9155`–`v0.9156`, PR #107 / PR #108, Closes #106):**
   - Added riverbed-driven **Erase** tool with configurable **Eraser Size** spinner (`1x1`–`8x8`, persisted in `UserPreferences.v1`); temporarily displays only surviving riverbed tiles while erasing so trimmed waterways cleanly re-wrap banks, Riverwalk walkways/end caps, waterfalls, and decorative edges.
   - Updated **Select River Path** to keep existing drawn strokes until **Clear** or build completion, and updated **Undo** to revert both draw and erase actions in LIFO order.
