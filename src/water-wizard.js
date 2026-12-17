@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9156 (Riverbed-driven Selection Erase 1x1-8x8 so walkways, banks, end caps, and edges wrap cleanly around trimmed rivers; continue drawing & unified Undo).
+// Water Wizard — experimental v0.9157 (Automatic contour-following topological waterfall fallback when diagonal hillsides trigger straight-line cliff pruning).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9156";
+var PLUGIN_VERSION = "0.9157";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // OpenRCT2 colour index for recolorable waterfall walls (7 = Light blue).
 var WATERFALL_WALL_DEFAULT_COLOUR = 7;
@@ -3587,6 +3587,8 @@ function waterfallClipStraightPlan(candidate,plan,preserveWidePools){
         var stage=plan.stages.filter(function(st){return st.type===row.type&&st.index===row.stageIndex+1;})[0];
         if(stage){stage.tiles=stage.tiles.concat(row.tiles);if(stage.type==='drop')stage.width=stage.tiles.length;}
     });
+    plan.cliffPruned=cliffPruned;
+    plan.overhangTrimmed=overhangTrimmed;
     if(changed)plan.warnings.push('Clipped '+changed+
         ' outer-bank/extra row tiles to preserve the selected water corridor.');
     if(cliffPruned)plan.warnings.push('Pruned '+cliffPruned+
@@ -6112,6 +6114,51 @@ function waterfallWizardPlan(){
     }
     waterfallClipStraightPlan(c,p,extra>0);
     waterfallCheckAuthorizedPlan(c,p);
+    if(p.valid&&!p.routed&&!p.directWet&&!c.waterJoinShoreline&&(p.cliffPruned||0)>0){
+        var topoFallback=waterfallPlanTopologicalCandidate(c);
+        if(topoFallback&&topoFallback.valid&&topoFallback.allTiles&&topoFallback.allTiles.length){
+            var tfOffset=topoFallback.shoreAnchored?0:(waterLevel-riverDepth)*16;
+            for(var tfs=0;tfs<topoFallback.stages.length;tfs++){
+                var tfStage=topoFallback.stages[tfs];
+                if(tfStage.type==='drop'){tfStage.fromZ+=tfOffset;tfStage.toZ+=tfOffset;}
+                else tfStage.waterZ+=tfOffset;
+            }
+            for(var tfr=0;tfr<topoFallback.rows.length;tfr++){
+                var tfRow=topoFallback.rows[tfr];
+                if(tfRow.type==='drop'){tfRow.fromZ+=tfOffset;tfRow.toZ+=tfOffset;}
+                else tfRow.waterZ+=tfOffset;
+            }
+            for(var tvs=0;tvs<topoFallback.stages.length;tvs++){
+                var vst=topoFallback.stages[tvs];
+                if((vst.type==='drop'&&(!isValidWaterWorldZ(vst.fromZ)||!isValidWaterWorldZ(vst.toZ)))||
+                    (vst.type==='pool'&&!isValidWaterWorldZ(vst.waterZ))){
+                    topoFallback.valid=false;
+                    break;
+                }
+            }
+            for(var tvr=0;tvr<topoFallback.rows.length&&topoFallback.valid;tvr++){
+                var vrt=topoFallback.rows[tvr],vrz=vrt.type==='drop'?vrt.toZ:vrt.waterZ;
+                if(!isValidWaterWorldZ(vrz))topoFallback.valid=false;
+            }
+            if(topoFallback.valid)waterfallCheckAuthorizedPlan(c,topoFallback);
+            if(topoFallback.valid&&topoFallback.routed){
+                var tfFaceEdges=0;
+                topoFallback.dropTiles.forEach(function(t){tfFaceEdges+=(t.edges||[t.edge]).length;});
+                if(tfFaceEdges<=2&&topoFallback.allTiles.length>Math.max(6,tfFaceEdges*6)){
+                    topoFallback.valid=false;
+                }
+            }
+            if(topoFallback.valid)waterfallValidateTopologyFaces(c,topoFallback);
+            if(topoFallback.valid){
+                if(extra){
+                    topoFallback.warnings.push('Routed geometry uses Natural pool width for now; saved width preference is retained, not applied.');
+                }
+                topoFallback.warnings.push('DIAGONAL FALLBACK: switched from straight layout (cliff-pruned='+(p.cliffPruned||0)+
+                    ', overhang-trimmed='+(p.overhangTrimmed||0)+') to contour-following topological waterfall.');
+                p=topoFallback;
+            }
+        }
+    }
     if(p.valid&&!p.directWet&&p.routed){
         var faceEdges=0;
         p.dropTiles.forEach(function(t){faceEdges+=(t.edges||[t.edge]).length;});
@@ -20833,8 +20880,8 @@ function buildInfoTabWidgets() {
         { type:"label", x:16, y:189, width:308, height:14, text:"3. Click Build River, then configure waterfalls." },
 
         { type:"groupbox", x:8, y:219, width:324, height:64, text:"Latest Changes" },
-        { type:"label", x:16, y:235, width:308, height:14, text:"v"+PLUGIN_VERSION+": Selection Erase (1x1-8x8)," },
-        { type:"label", x:16, y:251, width:308, height:14, text:"continue drawing, and unified Draw/Erase Undo." },
+        { type:"label", x:16, y:235, width:308, height:14, text:"v"+PLUGIN_VERSION+": Diagonal-hillside waterfall fix," },
+        { type:"label", x:16, y:251, width:308, height:14, text:"Selection Erase (1x1-8x8), and unified Undo." },
         { type:"label", x:16, y:267, width:308, height:14, text:"See CHANGELOG.md on GitHub for full history." }
     ];
 }

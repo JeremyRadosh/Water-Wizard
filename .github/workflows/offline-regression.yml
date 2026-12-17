@@ -65,6 +65,8 @@ jobs:
         run: node tests/harness/waterfall_wizard_ui_workflow_tests.js src/water-wizard.js
       - name: Dry-cliff rim protection (Option A) regression
         run: node tests/harness/dry_cliff_rim_tests.js src/water-wizard.js
+      - name: Diagonal-hillside topological waterfall fallback regression
+        run: node tests/harness/diagonal_waterfall_fallback_tests.js src/water-wizard.js
       - name: Full River Build Undo (RWR-07) regression
         run: node tests/harness/river_undo_tests.js src/water-wizard.js
       - name: Per-waterfall Undo (RWR-11d) regression

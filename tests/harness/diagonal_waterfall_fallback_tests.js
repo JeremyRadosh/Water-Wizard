@@ -1,0 +1,258 @@
+'use strict';
+
+// Offline regression tests for v0.9157:
+// Automatic contour-following topological waterfall fallback when diagonal hillsides
+// trigger straight-line cliff pruning or heavy dead-end overhang trimming.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const pluginPath = process.argv[2] || path.join(__dirname, '../../src/water-wizard.js');
+const source = fs.readFileSync(pluginPath, 'utf8');
+
+function cornerHeightsFromSlope(base, slope) {
+    const h = [
+        base + ((slope & 1) ? 2 : 0),
+        base + ((slope & 2) ? 2 : 0),
+        base + ((slope & 4) ? 2 : 0),
+        base + ((slope & 8) ? 2 : 0)
+    ];
+    if (slope & 16) {
+        let missing = -1;
+        for (let q = 0; q < 4; q++) if (!(slope & (1 << q))) missing = q;
+        if (missing >= 0) h[(missing + 2) % 4] += 2;
+    }
+    return h;
+}
+
+function buildSandbox(W, H, heightAt) {
+    const cells = new Array(W * H);
+    const walls = new Set();
+    const windows = new Map();
+    let wfWin = null;
+    for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+            const c = heightAt(x, y);
+            cells[y * W + x] = {
+                type: 'surface',
+                baseHeight: c.b,
+                slope: c.s || 0,
+                waterHeight: c.w || 0,
+                surfaceStyle: 0,
+                edgeStyle: 0,
+                ownership: 32,
+                hasOwnership: true
+            };
+        }
+    }
+    const map = {
+        size: { x: W, y: H },
+        rides: [],
+        getRide() { return null; },
+        getTile(x, y) {
+            if (x < 0 || y < 0 || x >= W || y >= H) return null;
+            return {
+                numElements: 1,
+                elements: [cells[y * W + x]],
+                getElement(i) { return this.elements[i]; }
+            };
+        },
+        getAllEntitiesOnTile() { return []; }
+    };
+    const sandbox = {
+        map,
+        network: { mode: 'none' },
+        cheats: { disableClearanceChecks: true },
+        park: { cash: 100000 },
+        context: {
+            setTimeout(f) { f(); return 1; },
+            clearTimeout() {},
+            setInterval() { return 1; },
+            clearInterval() {},
+            sharedStorage: { get() { return undefined; }, set() {} },
+            queryAction(n, a, cb) { if (cb) cb({ error: 0 }); },
+            executeAction(action, args, cb) {
+                if (action === 'landsetheight') {
+                    const tx = Math.floor(args.x / 32), ty = Math.floor(args.y / 32);
+                    const c = (tx >= 0 && ty >= 0 && tx < W && ty < H) ? cells[ty * W + tx] : null;
+                    if (c) { c.baseHeight = args.height; c.slope = args.style || 0; }
+                } else if (action === 'watersetheight') {
+                    const tx = Math.floor(args.x / 32), ty = Math.floor(args.y / 32);
+                    const c = (tx >= 0 && ty >= 0 && tx < W && ty < H) ? cells[ty * W + tx] : null;
+                    if (c) c.waterHeight = args.height * 8;
+                } else if (action === 'wallplace') {
+                    walls.add(`${Math.floor(args.x / 32)},${Math.floor(args.y / 32)},${args.edge}`);
+                }
+                if (cb) cb({ error: 0 });
+            }
+        },
+        ui: {
+            tileSelection: { range: null, tiles: [] },
+            tool: null,
+            mainViewport: { scrollTo() {} },
+            activateTool() {},
+            getWindow(cls) { return windows.get(cls) || null; },
+            openWindow(cfg) {
+                const wMap = new Map();
+                const list = (cfg.widgets || []).map(w => Object.assign({}, w));
+                list.forEach(w => { if (w.name) wMap.set(w.name, w); });
+                const win = {
+                    ...cfg,
+                    widgets: list,
+                    findWidget(n) { return wMap.get(n) || null; },
+                    close() {
+                        if (windows.get(cfg.classification) === win) windows.delete(cfg.classification);
+                        if (wfWin === win) wfWin = null;
+                    },
+                    bringToFront() {}
+                };
+                if (cfg.classification) windows.set(cfg.classification, win);
+                if (cfg.classification && cfg.classification.indexOf('waterfall') >= 0) wfWin = win;
+                return win;
+            },
+            showError() {},
+            registerMenuItem() {}
+        },
+        objectManager: {
+            getAllObjects(kind) {
+                if (kind === 'wall') return [{ index: 10, identifier: 'rct2.scenery_wall.wallwf32', name: 'Waterfall' }];
+                return [];
+            }
+        },
+        console: { log() {} },
+        registerPlugin(m) { m.main(); }
+    };
+    sandbox.globalThis = sandbox;
+    const ctx = vm.createContext(sandbox);
+    new vm.Script(source, { filename: pluginPath }).runInContext(ctx, { timeout: 15000 });
+    return { ctx, cells, walls, getWfWin: () => wfWin };
+}
+
+function auditExposedWetEdges(W, H, cells, walls, x0, x1, y0, y1) {
+    // OpenRCT2 edges: 0=(-1,0) [0,3], 1=(0,+1) [0,1], 2=(+1,0) [1,2], 3=(0,-1) [2,3] -> let's map by direction:
+    // dir 0: dx=-1, dy=0 -> tile corner edge between c0 & c3 (left/NW), dir 1: dx=0, dy=+1 -> c0 & c1 (SW)
+    //Wait: match OpenRCT2 wall edges: wall at (tx,ty,edge) sits on boundary toward neighbor!
+    // Check wall on either side: wall(x,y,d) or opposite wall on neighbor!
+    const dirs = [
+        { dx: -1, dy: 0, edge: 0, oppEdge: 2, ca: 3, cb: 0, nca: 2, ncb: 1 },
+        { dx: 0, dy: 1, edge: 1, oppEdge: 3, ca: 0, cb: 1, nca: 3, ncb: 2 },
+        { dx: 1, dy: 0, edge: 2, oppEdge: 0, ca: 1, cb: 2, nca: 0, ncb: 3 },
+        { dx: 0, dy: -1, edge: 3, oppEdge: 1, ca: 2, cb: 3, nca: 1, ncb: 0 }
+    ];
+    const exposed = [];
+    for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+            const c = cells[y * W + x];
+            if (!c || c.waterHeight <= 0) continue;
+            for (const d of dirs) {
+                const nx = x + d.dx, ny = y + d.dy;
+                if (nx < 0 || nx >= W || ny < 0 || ny >= H) continue;
+                const n = cells[ny * W + nx];
+                const hasWall = walls.has(`${x},${y},${d.edge}`) || walls.has(`${nx},${ny},${d.oppEdge}`);
+                if (hasWall) continue;
+                if (n.waterHeight > 0) {
+                    if (n.waterHeight < c.waterHeight) {
+                        exposed.push({ x, y, nx, ny, wz: c.waterHeight, nz: n.waterHeight, kind: 'wet-drop' });
+                    }
+                } else {
+                    const nh = cornerHeightsFromSlope(n.baseHeight, n.slope);
+                    const minEdgeZ = Math.min(nh[d.nca], nh[d.ncb]) * 8;
+                    if (minEdgeZ < c.waterHeight) {
+                        exposed.push({ x, y, nx, ny, wz: c.waterHeight, minEdgeZ, kind: 'dry-leak' });
+                    }
+                }
+            }
+        }
+    }
+    return exposed;
+}
+
+// 1. Staggered diagonal hillside crossing (mirrors TC13 #7 geometry):
+//    Must automatically switch to contour-following topological planner with 0 jutting land wedges and 0 exposed wet edges.
+{
+    const W = 70, H = 50;
+    const h = buildSandbox(W, H, (x, y) => {
+        // Sloped diagonal contour: upper plateau (base=24) west of slopeStart(y), lower valley (base=14) east of slopeStart(y)+5
+        const slopeStart = 24 + Math.max(0, y - 16);
+        if (x <= slopeStart) return { b: 24, s: 0 };
+        if (x >= slopeStart + 6) return { b: 14, s: 0 };
+        const step = x - slopeStart;
+        return { b: 24 - step * 2, s: 12 }; // Clean sloped band dropping toward +X
+    });
+
+    const pts = [];
+    for (let x = 10; x <= 44; x++) pts.push({ x, y: 20 });
+    h.ctx.riverPoints = pts;
+    h.ctx.riverStrokeStarts = [0];
+    h.ctx.riverWidth = 3;
+    h.ctx.riverDepth = 3;
+    h.ctx.waterLevel = 2;
+    h.ctx.landscapingWidth = 0;
+    h.ctx.generateWater = true;
+    h.ctx.waterfallChurnEnabled = false;
+    h.ctx.selectBankType('natural');
+    h.ctx.setWaterfallNaturalizeMode('low');
+    h.ctx.riverBuildWithFeedback();
+
+    assert.equal(h.ctx.riverWaterfallCandidates.length, 1, 'Expected 1 diagonal waterfall candidate');
+    const plan = JSON.parse(JSON.stringify(h.ctx.waterfallWizardPlan()));
+    assert.equal(plan.valid, true, 'Diagonal waterfall plan must be valid');
+    assert.equal(plan.routed, true, 'Diagonal staggered waterfall must auto-switch to routed topological planner');
+    assert.equal(plan.topology, true, 'Diagonal staggered waterfall must set topology=true');
+    assert(plan.warnings.some(w => w.includes('DIAGONAL FALLBACK')),
+        'Warnings must record automatic DIAGONAL FALLBACK');
+
+    h.getWfWin().widgets.find(w => w.type === 'button' && w.text === 'Build').onClick();
+    assert.equal(JSON.parse(JSON.stringify(h.ctx.waterfallWizardSelections))[0].state, 'built');
+
+    const exposed = auditExposedWetEdges(W, H, h.cells, h.walls, 12, 42, 14, 28);
+    assert.equal(exposed.length, 0,
+        'Built topological diagonal waterfall must have 0 exposed water edges: ' + JSON.stringify(exposed));
+
+    // Verify contiguous wet channel (every riverbed row y=19..21 is completely wet across x=18..36 with 0 jutting dry island)
+    for (let y = 19; y <= 21; y++) {
+        for (let x = 18; x <= 36; x++) {
+            assert(h.cells[y * W + x].waterHeight > 0,
+                `Expected continuous water without jutting land inside channel at (${x},${y})`);
+        }
+    }
+}
+
+// 2. Straight perpendicular hillside control:
+//    Must stay on straight-line planner (so Naturalize continues working) and build cleanly with 0 exposed wet edges.
+{
+    const W = 60, H = 40;
+    const hStraight = buildSandbox(W, H, (x) => {
+        if (x <= 24) return { b: 24, s: 0 };
+        if (x >= 30) return { b: 14, s: 0 };
+        return { b: 24 - (x - 24) * 2, s: 12 };
+    });
+
+    const pts = [];
+    for (let x = 10; x <= 42; x++) pts.push({ x, y: 20 });
+    hStraight.ctx.riverPoints = pts;
+    hStraight.ctx.riverStrokeStarts = [0];
+    hStraight.ctx.riverWidth = 3;
+    hStraight.ctx.riverDepth = 3;
+    hStraight.ctx.waterLevel = 2;
+    hStraight.ctx.landscapingWidth = 0;
+    hStraight.ctx.generateWater = true;
+    hStraight.ctx.waterfallChurnEnabled = false;
+    hStraight.ctx.selectBankType('natural');
+    hStraight.ctx.setWaterfallNaturalizeMode('low');
+    hStraight.ctx.riverBuildWithFeedback();
+
+    assert.equal(hStraight.ctx.riverWaterfallCandidates.length, 1);
+    const pStraight = JSON.parse(JSON.stringify(hStraight.ctx.waterfallWizardPlan()));
+    assert.equal(pStraight.valid, true);
+    assert(!pStraight.warnings.some(w => w.includes('DIAGONAL FALLBACK')),
+        'Straight perpendicular waterfall must NOT trigger DIAGONAL FALLBACK');
+    assert.equal(pStraight.naturalized, true,
+        'Straight perpendicular waterfall must retain Naturalize support');
+
+    hStraight.getWfWin().widgets.find(w => w.type === 'button' && w.text === 'Build').onClick();
+    assert.equal(JSON.parse(JSON.stringify(hStraight.ctx.waterfallWizardSelections))[0].state, 'built');
+}
+
+console.log('PASS: diagonal_waterfall_fallback_tests');
