@@ -4,6 +4,23 @@ Only verified development and release milestones are listed. A version being pre
 
 ## main branch
 
+### v0.9162 — December 21, 2026 (Beta Release on `main`)
+- Second beta promotion to `main` covering `v0.9157` through `v0.9162`, explicitly approved by the project owner after in-game OpenRCT2 testing (`Plugin API v127`).
+- Updated [README.md](README.md) with 6 static OpenRCT2 screenshots (`docs/media/*.PNG`, replacing animated GIFs) and refreshed walkthrough copy for public beta & `openrct2plugins.org`.
+- **Highlight Riverbed Only Toggle (`v0.9162`, Closes #126, PR #127):**
+  - Added a **Highlight riverbed only** checkbox inside **Build Waterway** below **Draw Mode** (`previewBedOnly` persisted in `UserPreferences.v1`) so users can switch live between full bed + banks/edge highlighting and riverbed-only highlighting to spot unselected gaps inside wide channels and lakes.
+- **Enclosed Sunken Divot Normalization (`v0.9161`, Closes #124, PR #125):**
+  - Extended enclosed riverbed normalization to level sunken interior ground pockets alongside bumps (`ENCLOSED DIVOT DETECTION`), preventing dry cutouts or dropped tiles inside flat sections.
+- **Point-to-Point Draw Mode (`v0.9160`, Closes #121, PR #122):**
+  - Added a **Draw Mode** selector (**Freehand Drag** vs. **Point-to-Point**) allowing players to click straight-line corners with a live preview segment (double-click last tile to complete), seamlessly compatible with **Erase** and **Riverwalk Auto-straighten**.
+- **Shared Wizard Window Position (`v0.9159`, Closes #119, PR #120):**
+  - Unified remembered screen coordinates (`(x, y)`) between **Waterfall Construction** and **Boardwalk Construction** popups so both wizards open cleanly in the same spot.
+- **Waterfall & Path Reliability Fixes (`v0.9157`–`v0.9158`, Closes #112, PR #113, PR #117):**
+  - Prevented phantom leapfrog waterfalls caused by stray painted-path centerline recovery (`v0.9158`).
+  - Added automatic contour-following topological waterfall fallback when straight waterfall planning cliff-prunes tiles along diagonal hillsides, eliminating jutting blocks and exposed water edges (`v0.9157`).
+- **Verification:**
+  - All `48` offline regression harnesses, ESLint static analysis (`0` new errors), historical park lab replays, `TC04` baseline checksum verification, `main-release-docs` guard, and dynamic `v0.9162` version check pass cleanly.
+
 ### v0.9156 — December 16, 2026 (Beta Release on `main`)
 - First beta-ready promotion to `main` from `v0.9080` through `v0.9156`, explicitly approved by the project owner after in-game OpenRCT2 testing (`Plugin API v127`).
 - Published official `v0.9156` GitHub Release with downloadable `water-wizard.js` asset, repository topics (`openrct2`, `openrct2-plugin`, `rct2`, `javascript`), and player-first showcase [README.md](README.md).
@@ -27,6 +44,10 @@ Only verified development and release milestones are listed. A version being pre
 - Previous `main` baseline prior to the `v0.9156` beta promotion.
 
 ## [Unreleased] — develop
+
+- *(No unreleased changes yet beyond `v0.9162`.)*
+
+## Earlier development milestones (promoted into `main`)
 
 ### v0.9114 — earlier development baseline (PR #28)
 - Promoted `experimental` to `develop` through [PR #28](../../pull/28).

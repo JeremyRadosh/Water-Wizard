@@ -2,43 +2,60 @@
 
 > Build realistic rivers, stepped waterfalls, canal-style Riverwalks, and themed shorelines directly inside OpenRCT2—complete with automated terrain sculpting, water placement, scenery scattering, and full build undo.
 
-[![Latest Release](https://img.shields.io/badge/release-v0.9156%20(Beta)-0ea5e9)](https://github.com/JeremyRadosh/Water-Wizard/releases/latest)
+[![Latest Release](https://img.shields.io/badge/release-v0.9162%20(Beta)-0ea5e9)](https://github.com/JeremyRadosh/Water-Wizard/releases/latest)
 [![Download Plugin](https://img.shields.io/badge/download-water--wizard.js-22c55e)](https://github.com/JeremyRadosh/Water-Wizard/releases/latest)
 [![OpenRCT2 Plugin API](https://img.shields.io/badge/OpenRCT2%20API-v127-blue)](https://openrct2.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
+
+<p align="center">
+  <img src="docs/media/hero-waterway.PNG" alt="Water Wizard building a curved Forest river, lake island, and stepped waterfalls in OpenRCT2" width="760">
+</p>
+<p align="center">
+  <em>Building a Forest river, two stepped waterfalls, and a wooded lake island directly inside OpenRCT2 (v0.9162).</em>
+</p>
 
 ---
 
 ## What It Does
 
-- **Draw natural waterways anywhere on owned land:** Drag across flat valleys, hills, cliffs, or existing lakes/rivers and **Water Wizard** carves the riverbed, slopes the banks, fills the water, and blends joins cleanly.
-- **Turn terrain drops into stepped waterfalls:** Interactive **Waterfall Construction** wizard lets you tune drop counts, **Naturalize** jaggedness, intermediate **Pool width**, waterfall wall color, and **Waterfall churn**.
-- **Decorate shorelines or build full Riverwalk canals:** Pick from **Grassy**, **Forest**, **Rocky Shore**, **Tropical Beach**, or **Riverwalk** (canal walls, boardwalk paths, fences, bins, lights, and benches).
-- **Safe experimentation:** Built-in dry-cliff rim protection, spillover prompts, multi-stroke editing with **Erase** (`1x1`–`8x8`), and one-click **Undo River** (reverts up to 3 builds completely).
+- **Draw natural waterways on owned land:** Sketch across flat terrain, hills, cliffs, or existing water using **Freehand Drag** or **Point-to-Point** mode; **Water Wizard** carves the riverbed, slopes the banks, fills water, and blends existing river/lake joins automatically.
+- **Turn terrain drops into stepped waterfalls:** The interactive **Waterfall Construction** wizard lets you tune drop counts, **Naturalize** jaggedness, intermediate **Pool width**, waterfall wall color, and **Waterfall churn**, even along steep or diagonal hillsides.
+- **Theme shorelines or build full Riverwalk canals:** Choose **Grassy**, **Forest**, **Rocky Shore**, **Tropical Beach**, or **Riverwalk** (vertical canal walls, boardwalk paths, fences, bins, lights, and benches).
+- **Edit safely without guesswork:** Toggle **Highlight riverbed only** to spot gaps inside wide rivers/lakes, trim paths with the configurable **Erase** (`1x1`–`8x8`) brush, inspect spillover highlights before terrain changes, or revert up to **3** entire rivers with **Undo River**.
 
 ---
 
 ## Installation
 
-1. Download **`water-wizard.js`** from the [**Latest GitHub Release (`v0.9156`)**](https://github.com/JeremyRadosh/Water-Wizard/releases/latest).
+1. Download **`water-wizard.js`** from the [**Latest GitHub Release (`v0.9162`)**](https://github.com/JeremyRadosh/Water-Wizard/releases/latest).
 2. Copy **`water-wizard.js`** into your OpenRCT2 `plugin/` directory:
    - **Windows:** `%USERPROFILE%\Documents\OpenRCT2\plugin\water-wizard.js`
    - **macOS:** `~/Library/Application Support/OpenRCT2/plugin/water-wizard.js`
    - **Linux:** `~/.config/OpenRCT2/plugin/water-wizard.js`
-3. Open **OpenRCT2** (single-player / latest `develop` or Plugin API v127+ build) and launch **Water Wizard** from the **Map** toolbar menu.
+3. Open **OpenRCT2** (single-player / latest `develop` or Plugin API v127+) and launch **Water Wizard** from the **Map** toolbar menu.
 
 > [!IMPORTANT]
-> Enable **Disable Clearance Checks** in OpenRCT2's **Cheats** menu before building waterfalls, Riverwalk boardwalks, or shore scenery. Water Wizard will prompt you if clearance checks are turned off when needed.
+> Enable **Disable Clearance Checks** in OpenRCT2's **Cheats** menu before building waterfalls, Riverwalk boardwalks, or shore scenery. Water Wizard alerts you with a popup prompt if clearance checks need to be enabled.
 
 ---
 
-## Features
+## Features & Walkthrough
 
-### 1. Draw, Continue Drawing & Precision Erase
+### 1. Flexible Path Drawing, Highlight Toggle & Precision Erase
 
-- Click **Select River Path** and drag across the map to sketch a river path. Clicking **Select River Path** again **preserves** your current selection so you can connect branches, extend strokes, or paint back over erased areas.
-- Click **Erase** with the configurable **Eraser Size** spinner (**`1x1`–`8x8`**) to trim tiles directly from the riverbed—while erasing, the highlight isolates just the riverbed so trimming stays accurate, and banks, walkways, and edges automatically re-wrap around the trimmed shape.
-- Click **Undo** to step backward through both draw strokes and erase actions in order, or **Clear** to reset the selection.
+- **Draw Mode (`Freehand Drag` vs. `Point-to-Point`):** Drag freehand curves across the map, or switch to **Point-to-Point** to click corners with a live straight-line preview (double-click the last tile to finish a chain).
+- **Highlight riverbed only:** Toggle between previewing the full waterway footprint (riverbed + banks + edge, default) and highlighting only the riverbed water channel so missed interior gaps stand out clearly before you build.
+- **Continue Drawing & Precision Erase (`1x1`–`8x8`):** Clicking **Select River Path** preserves your current strokes so you can extend branches or patch sections. Switch to **Erase** (`1x1`–`8x8`) to carve openings or trim sections cleanly—banks, boardwalks, and edges automatically re-wrap around the surviving bed.
+- **LIFO Undo & Clear:** **Undo** steps backward across both draw strokes/segments and erase actions in order; **Clear** resets the current selection after confirmation.
+
+<p align="center">
+  <img src="docs/media/draw-preview.PNG" alt="Highlight riverbed only mode showing an unselected lake island loop before building" width="720">
+</p>
+<p align="center">
+  <em>Using <strong>Highlight riverbed only</strong> to preview the exact water channel and leave a clean interior island before building.</em>
+</p>
+
+---
 
 ### 2. Five River Styles & Visual Scenery Pickers
 
@@ -50,39 +67,66 @@
 | **Tropical Beach** | Smooth Sand banks & sandy beach halo | Up to 5 Palms/Trees + 5 Shrubs/Rocks + beach clusters |
 | **Riverwalk** | Vertical canal walls + ground-hugging boardwalks | Selectable Wall, Path, Fence (+ colors), Bins, Lights & Benches |
 
-- All four natural styles share visual **1–5 Trees** and **1–5 Shrubs & Rocks** pickers with palette color pickers, separate overall **Density** (`Low` / `Medium` / `High`) dropdowns, **1–5** per-item relative frequency weights, and clustered tree placement.
+- Every natural style shares visual **1–5 Trees** and **1–5 Shrubs & Rocks** object pickers with palette color pickers, independent **Density** (`Low` / `Medium` / `High`) dropdowns, **1–5** relative per-item weights, and clustered placement.
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/media/style-tropical-beach.PNG" alt="Tropical Beach style shoreline with palm trees, sandy banks, and cascading waterfall lake" width="380"><br><em>Tropical Beach</em></td>
+    <td align="center"><img src="docs/media/style-rocky-shore.PNG" alt="Rocky Shore style shoreline with rock texture, conifers, and multi-drop waterfalls" width="380"><br><em>Rocky Shore</em></td>
+  </tr>
+</table>
+
+---
 
 ### 3. Riverwalk Canals, Boardwalk Wizard & Path Furniture
 
-- Configure **Canal Wall**, **Footpath**, and **Fence** (with fence color swatches) directly from visual preview pickers, plus **Auto-straighten** (`Strong`, `Medium`, `Low`, `Off`).
-- After carving the canal, the **Boardwalk Construction** wizard highlights each left/right side and canal end cap one at a time so you can **Add**, **Skip**, or **Add All** walkways along exactly the edges you want.
-- Automatically places spaced **Bins**, **Lights**, and **Benches** (configurable **Freq `1`–`10`**) along built boardwalks.
+- Configure **Canal Wall**, **Footpath**, and **Fence** (with primary/secondary/tertiary color swatches) from visual preview pickers, plus **Auto-straighten** (`Strong`, `Medium`, `Low`, `Off`).
+- After carving a Riverwalk canal, the interactive **Boardwalk Construction** popup highlights each side and canal end cap one at a time so you can **Add**, **Skip**, or **Add All** walkways along just the edges you want.
+- Automatically places spaced **Bins**, **Lights**, and **Benches** (configurable **Freq `1`–`10`**) along constructed boardwalks.
 
-### 4. Stepped Waterfall Wizard & Shoreline Safety
+<p align="center">
+  <img src="docs/media/style-riverwalk-canal.PNG" alt="Riverwalk canal built with Point-to-Point draw mode, brick boardwalks, fences, lamps, benches, and bins" width="720">
+</p>
+<p align="center">
+  <em>Zig-zag <strong>Riverwalk</strong> canal drawn with <strong>Point-to-Point</strong> mode, complete with double-wide boardwalks, fences, lamps, benches, and bins.</em>
+</p>
 
-- Detects elevation drops along your path (as well as river-into-lake/river mouth joins) and opens the interactive **Waterfall Construction** popup.
-- Customize **Drops**, **Naturalize** (`Off`, `Low`, `High`), **Pool width** (`Natural`, `+1`, `+2`), **Waterfall churn**, and waterfall **color** per waterfall or as defaults.
-- Includes **per-waterfall Undo**, dry-cliff rim protection (preventing exposed water edges over dry hillsides), and highlighted spillover confirmation prompts with automatic camera centering.
+---
+
+### 4. Stepped Waterfall Wizard & Terrain Safety
+
+- Automatically detects terrain drops and river/lake mouth joins, then opens the interactive **Waterfall Construction** popup (at the same screen location remembered across **Waterfall** and **Boardwalk** wizards).
+- Customize drop count, **Naturalize** (`Off`, `Low`, `High`), **Pool width** (`Natural`, `+1`, `+2`), **Waterfall churn**, and waterfall **color** individually or via main-window defaults—with **per-waterfall Undo** built in.
+- Handles steep/diagonal hillsides cleanly with topological waterfall routing, levels enclosed riverbed bumps and sunken divots safely, protects dry hillsides with cliff-rim checks, and highlights overflow/spillover areas with automatic camera centering before modifying outside land.
+
+<p align="center">
+  <img src="docs/media/waterfall-wizard.PNG" alt="Waterfall Construction popup configuring a 2-drop waterfall with Wider (+1 tile/side) pool width and Low naturalize" width="720">
+</p>
+<p align="center">
+  <em>The interactive <strong>Waterfall Construction</strong> popup previewing drop placement, <strong>Pool width</strong>, and <strong>Naturalize</strong> controls over highlighted terrain.</em>
+</p>
+
+---
 
 ### 5. Full River Build Undo & Auto-Save Preferences
 
-- **Undo River** cleanly reverts an entire completed river build—terrain heights, water, waterfalls, churn tracks, walls, footpaths, path additions, and trees/shrubs—for up to **3** recent builds, with an interactive multi-river selector when more than one river is on the undo stack.
-- **Auto-save settings** remembers your River Dimensions, Style pickers, colors, Waterfall defaults, and **Eraser Size** between OpenRCT2 sessions.
+- **Undo River** cleanly restores an entire built waterway—terrain heights, water, waterfalls, churn tracks, walls, footpaths, path additions, and trees/shrubs—for up to **3** recent builds, with an interactive multi-river selector when more than one river is on the stack.
+- **Auto-save settings** preserves your River Dimensions, Draw Mode, Highlight toggle, Style pickers, colors, Waterfall defaults, and **Eraser Size** between OpenRCT2 sessions.
 
 ---
 
 ## Beta Testing & Feedback
 
-Water Wizard is currently in **public beta (`v0.9156`)**. If you run into an edge case or have suggestions:
+Water Wizard is in active **public beta**. If you run into a layout edge case or have suggestions:
 
-- Report bugs or feature ideas on [**GitHub Issues**](https://github.com/JeremyRadosh/Water-Wizard/issues).
-- Helpful bug reports include: a screenshot of the issue, what style/settings you used, and (if possible) the park save file.
+- Report bugs or feature requests on [**GitHub Issues**](https://github.com/JeremyRadosh/Water-Wizard/issues).
+- Helpful reports include a screenshot of the result, the Style/settings used, and (if possible) the `.park` save file.
 
 ---
 
 ## Repository, Development & Testing
 
-- **Current code:** `v0.9156` across `main`, `develop`, and `experimental`.
+- **Branch versions:** `v0.9162` across `main`, `develop`, and `experimental`.
 - **Historical rollback:** `backups/river-waterfall-builder-v0.867.js` is preserved unchanged.
 - **Standalone companion tools:**
   - [tools/poip/poip.js](tools/poip/poip.js) — `POIP` park object & map inspector.
@@ -95,8 +139,8 @@ Water Wizard is currently in **public beta (`v0.9156`)**. If you run into an edg
   - [Test harness and fixtures](tests/README.md)
   - [Release history](CHANGELOG.md)
 
-`src/` contains plugin code; `tools/` contains developer utilities; `tests/` contains 41 offline regression harnesses, ESLint static analysis, PARK fixtures, and accepted TC04 baselines. CI checks do not replace in-game OpenRCT2 acceptance.
+`src/` contains plugin code; `tools/` contains developer utilities; `tests/` contains 48 offline regression harnesses, ESLint static analysis, `.park` fixtures, and accepted `TC04` baselines. Offline CI checks do not replace in-game OpenRCT2 acceptance.
 
 ### Release Promotion Policy
 
-Work is developed on `experimental` or short-lived branches and verified in-game before promotion to `develop`. Promotion into `main` requires explicit owner acceptance, passing CI checks, and updated **README.md** and **CHANGELOG.md** in the same pull request (enforced by `.github/workflows/main-release-docs.yml`).
+Work is developed on short-lived branches and `experimental`, verified in-game in OpenRCT2 before promotion to `develop`, and promoted into `main` only with explicit owner acceptance, passing CI checks, and updated **README.md** and **CHANGELOG.md** (enforced by `.github/workflows/main-release-docs.yml`).
