@@ -5,10 +5,10 @@
 [![Latest Release](https://img.shields.io/badge/release-v0.9162%20(Beta)-0ea5e9)](https://github.com/JeremyRadosh/Water-Wizard/releases/latest)
 [![Download Plugin](https://img.shields.io/badge/download-water--wizard.js-22c55e)](https://github.com/JeremyRadosh/Water-Wizard/releases/latest)
 [![OpenRCT2 Plugin API](https://img.shields.io/badge/OpenRCT2%20API-v127-blue)](https://openrct2.org/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)](https://github.com/JeremyRadosh/Water-Wizard/blob/main/LICENSE)
 
 <p align="center">
-  <img src="docs/media/hero-waterway.PNG" alt="Water Wizard building a curved Forest river, lake island, and stepped waterfalls in OpenRCT2" width="760">
+  <img src="https://raw.githubusercontent.com/JeremyRadosh/Water-Wizard/main/docs/media/hero-waterway.PNG" alt="Water Wizard building a curved Forest river, lake island, and stepped waterfalls in OpenRCT2" width="760">
 </p>
 <p align="center">
   <em>Building a Forest river, two stepped waterfalls, and a wooded lake island directly inside OpenRCT2 (v0.9162).</em>
@@ -49,7 +49,7 @@
 - **LIFO Undo & Clear:** **Undo** steps backward across both draw strokes/segments and erase actions in order; **Clear** resets the current selection after confirmation.
 
 <p align="center">
-  <img src="docs/media/draw-preview.PNG" alt="Highlight riverbed only mode showing an unselected lake island loop before building" width="720">
+  <img src="https://raw.githubusercontent.com/JeremyRadosh/Water-Wizard/main/docs/media/draw-preview.PNG" alt="Highlight riverbed only mode showing an unselected lake island loop before building" width="720">
 </p>
 <p align="center">
   <em>Using <strong>Highlight riverbed only</strong> to preview the exact water channel and leave a clean interior island before building.</em>
@@ -71,8 +71,8 @@
 
 <table>
   <tr>
-    <td align="center"><img src="docs/media/style-tropical-beach.PNG" alt="Tropical Beach style shoreline with palm trees, sandy banks, and cascading waterfall lake" width="380"><br><em>Tropical Beach</em></td>
-    <td align="center"><img src="docs/media/style-rocky-shore.PNG" alt="Rocky Shore style shoreline with rock texture, conifers, and multi-drop waterfalls" width="380"><br><em>Rocky Shore</em></td>
+    <td align="center"><img src="https://raw.githubusercontent.com/JeremyRadosh/Water-Wizard/main/docs/media/style-tropical-beach.PNG" alt="Tropical Beach style shoreline with palm trees, sandy banks, and cascading waterfall lake" width="380"><br><em>Tropical Beach</em></td>
+    <td align="center"><img src="https://raw.githubusercontent.com/JeremyRadosh/Water-Wizard/main/docs/media/style-rocky-shore.PNG" alt="Rocky Shore style shoreline with rock texture, conifers, and multi-drop waterfalls" width="380"><br><em>Rocky Shore</em></td>
   </tr>
 </table>
 
@@ -85,7 +85,7 @@
 - Automatically places spaced **Bins**, **Lights**, and **Benches** (configurable **Freq `1`–`10`**) along constructed boardwalks.
 
 <p align="center">
-  <img src="docs/media/style-riverwalk-canal.PNG" alt="Riverwalk canal built with Point-to-Point draw mode, brick boardwalks, fences, lamps, benches, and bins" width="720">
+  <img src="https://raw.githubusercontent.com/JeremyRadosh/Water-Wizard/main/docs/media/style-riverwalk-canal.PNG" alt="Riverwalk canal built with Point-to-Point draw mode, brick boardwalks, fences, lamps, benches, and bins" width="720">
 </p>
 <p align="center">
   <em>Zig-zag <strong>Riverwalk</strong> canal drawn with <strong>Point-to-Point</strong> mode, complete with double-wide boardwalks, fences, lamps, benches, and bins.</em>
@@ -100,7 +100,7 @@
 - Handles steep/diagonal hillsides cleanly with topological waterfall routing, levels enclosed riverbed bumps and sunken divots safely, protects dry hillsides with cliff-rim checks, and highlights overflow/spillover areas with automatic camera centering before modifying outside land.
 
 <p align="center">
-  <img src="docs/media/waterfall-wizard.PNG" alt="Waterfall Construction popup configuring a 2-drop waterfall with Wider (+1 tile/side) pool width and Low naturalize" width="720">
+  <img src="https://raw.githubusercontent.com/JeremyRadosh/Water-Wizard/main/docs/media/waterfall-wizard.PNG" alt="Waterfall Construction popup configuring a 2-drop waterfall with Wider (+1 tile/side) pool width and Low naturalize" width="720">
 </p>
 <p align="center">
   <em>The interactive <strong>Waterfall Construction</strong> popup previewing drop placement, <strong>Pool width</strong>, and <strong>Naturalize</strong> controls over highlighted terrain.</em>
@@ -129,15 +129,15 @@ Water Wizard is in active **public beta**. If you run into a layout edge case or
 - **Branch versions:** `v0.9162` across `main`, `develop`, and `experimental`.
 - **Historical rollback:** `backups/river-waterfall-builder-v0.867.js` is preserved unchanged.
 - **Standalone companion tools:**
-  - [tools/poip/poip.js](tools/poip/poip.js) — `POIP` park object & map inspector.
-  - [tools/ww-tester/ww-tester.js](tools/ww-tester/ww-tester.js) — `Water Wizard Tester` for saving/replaying test cases and diagnostic logs.
+  - [tools/poip/poip.js](https://github.com/JeremyRadosh/Water-Wizard/blob/main/tools/poip/poip.js) — `POIP` park object & map inspector.
+  - [tools/ww-tester/ww-tester.js](https://github.com/JeremyRadosh/Water-Wizard/blob/main/tools/ww-tester/ww-tester.js) — `Water Wizard Tester` for saving/replaying test cases and diagnostic logs.
 - **Documentation & policies:**
-  - [Product requirements](docs/REQUIREMENTS.md)
-  - [Development standards](docs/DEVELOPMENT_STANDARDS.md)
-  - [Branching and release policy](docs/BRANCHING_AND_RELEASE_POLICY.md)
-  - [Testing requirements](docs/TESTING_REQUIREMENTS.md)
-  - [Test harness and fixtures](tests/README.md)
-  - [Release history](CHANGELOG.md)
+  - [Product requirements](https://github.com/JeremyRadosh/Water-Wizard/blob/main/docs/REQUIREMENTS.md)
+  - [Development standards](https://github.com/JeremyRadosh/Water-Wizard/blob/main/docs/DEVELOPMENT_STANDARDS.md)
+  - [Branching and release policy](https://github.com/JeremyRadosh/Water-Wizard/blob/main/docs/BRANCHING_AND_RELEASE_POLICY.md)
+  - [Testing requirements](https://github.com/JeremyRadosh/Water-Wizard/blob/main/docs/TESTING_REQUIREMENTS.md)
+  - [Test harness and fixtures](https://github.com/JeremyRadosh/Water-Wizard/blob/main/tests/README.md)
+  - [Release history](https://github.com/JeremyRadosh/Water-Wizard/blob/main/CHANGELOG.md)
 
 `src/` contains plugin code; `tools/` contains developer utilities; `tests/` contains 48 offline regression harnesses, ESLint static analysis, `.park` fixtures, and accepted `TC04` baselines. Offline CI checks do not replace in-game OpenRCT2 acceptance.
 
