@@ -6,7 +6,7 @@ Only verified development and release milestones are listed. A version being pre
 
 ### v0.9162 — December 21, 2026 (Beta Release on `main`)
 - Second beta promotion to `main` covering `v0.9157` through `v0.9162`, explicitly approved by the project owner after in-game OpenRCT2 testing (`Plugin API v127`).
-- Updated [README.md](README.md) with 6 static OpenRCT2 screenshots (`docs/media/*.PNG`, replacing animated GIFs), clarified the **Disable Clearance Checks** setup note, and refreshed walkthrough copy for public beta & `openrct2plugins.org`.
+- Updated [README.md](README.md) with 6 static OpenRCT2 screenshots (`docs/media/*.PNG`, replacing animated GIFs), absolute GitHub URLs for external plugin directory rendering (`openrct2plugins.org`), clarified **Disable Clearance Checks** setup note, and refreshed walkthrough copy for public beta.
 - **Highlight Riverbed Only Toggle (`v0.9162`, Closes #126, PR #127):**
   - Added a **Highlight riverbed only** checkbox inside **Build Waterway** below **Draw Mode** (`previewBedOnly` persisted in `UserPreferences.v1`) so users can switch live between full bed + banks/edge highlighting and riverbed-only highlighting to spot unselected gaps inside wide channels and lakes.
 - **Enclosed Sunken Divot Normalization (`v0.9161`, Closes #124, PR #125):**
