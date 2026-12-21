@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9160 (Add Freehand Drag / Point-to-Point Draw Mode toggle across all styles, on top of v0.9159 shared wizard popup position).
+// Water Wizard — experimental v0.9161 (Normalize enclosed sunken divots in riverbeds alongside enclosed bumps, on top of v0.9160).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9160";
+var PLUGIN_VERSION = "0.9161";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // OpenRCT2 colour index for recolorable waterfall walls (7 = Light blue).
 var WATERFALL_WALL_DEFAULT_COLOUR = 7;
@@ -3071,7 +3071,85 @@ function findEnclosedRiverBumps() {
         if(contained&&component.length){groups++;for(j=0;j<component.length;j++)results.push(component[j]);}
     }
     log("ENCLOSED LANDFORM DETECTION: "+groups+" enclosed elevated groups; "+results.length+" tiles within full river footprint.");
+    var divotInside={};
+    for(i=0;i<full.length;i++)divotInside[full[i].x+","+full[i].y]=true;
+    var divots=riverFindEnclosedDivotsV09161(divotInside,results,getPaintedRiverbedTiles());
+    if(divots.length)results=results.concat(divots);
     return results;
+}
+// Mirrors enclosed-bump detection downward: fills sunken pits/divots (plus their
+// bounding slope walls) that lie completely enclosed within the full river
+// footprint by flat surrounding terrain at a single higher elevation `target`.
+function riverFindEnclosedDivotsV09161(insideMap, existingLandforms, painted) {
+    var processed={}, existingTarget={}, result=[], divotGroups=0, i, k;
+    var dirs=[[-1,-1],[0,-1],[1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1]];
+    for(i=0;i<(existingLandforms||[]).length;i++){
+        var el=existingLandforms[i], ek=el.x+","+el.y;
+        processed[ek]=true;
+        existingTarget[ek]=el.target;
+    }
+    var seeds=painted||getPaintedRiverbedTiles();
+    for(i=0;i<seeds.length;i++){
+        var seed=seeds[i], sk=seed.x+","+seed.y, ss=getSurface(seed.x,seed.y);
+        if(processed[sk]||!riverIsOwnedSurface(ss)||ss.waterHeight>0)continue;
+        var targets={};
+        for(var j=0;j<dirs.length;j++){
+            var nx=seed.x+dirs[j][0], ny=seed.y+dirs[j][1], nk=nx+","+ny;
+            var ns=getSurface(nx,ny);
+            if(!ns||ns.waterHeight>0)continue;
+            var effectiveFlat=(existingTarget[nk]!==undefined)
+                ? existingTarget[nk]
+                : (ns.slope===0 ? ns.baseHeight : null);
+            if(effectiveFlat!==null && effectiveFlat>ss.baseHeight)targets[effectiveFlat]=true;
+        }
+        var choices=Object.keys(targets).map(Number).sort(function(a,b){return a-b;});
+        for(var ci=0;ci<choices.length;ci++){
+            var target=choices[ci], queue=[{x:seed.x,y:seed.y}], head=0, seen={}, tiles=[];
+            var contained=true, boundaryFlat=0, otherBoundary=false;
+            while(head<queue.length && tiles.length<=500 && contained){
+                var t=queue[head++];
+                k=t.x+","+t.y;
+                if(seen[k])continue;
+                seen[k]=true;
+                var surf=getSurface(t.x,t.y);
+                if(!surf||surf.waterHeight>0){contained=false;break;}
+                if(existingTarget[k]!==undefined){
+                    if(existingTarget[k]===target){boundaryFlat++;continue;}
+                    otherBoundary=true;continue;
+                }
+                if(surf.baseHeight>=target){
+                    if(surf.slope===0){
+                        if(surf.baseHeight===target)boundaryFlat++;
+                        else otherBoundary=true;
+                    }else{
+                        contained=false;
+                    }
+                    continue;
+                }
+                if(!insideMap[k]||processed[k]||!riverIsOwnedSurface(surf)){
+                    contained=false;break;
+                }
+                tiles.push({x:t.x,y:t.y,base:surf.baseHeight,slope:surf.slope,target:target,isDivot:true});
+                for(var d=0;d<dirs.length;d++){
+                    var qx=t.x+dirs[d][0], qy=t.y+dirs[d][1], qk=qx+","+qy;
+                    if(!seen[qk])queue.push({x:qx,y:qy});
+                }
+            }
+            if(tiles.length>500||head<queue.length)contained=false;
+            if(contained&&!otherBoundary&&boundaryFlat>=3&&tiles.length){
+                divotGroups++;
+                for(var a=0;a<tiles.length;a++){
+                    var dt=tiles[a], dk=dt.x+","+dt.y;
+                    processed[dk]=true;
+                    result.push(dt);
+                }
+                break;
+            }
+        }
+    }
+    log("ENCLOSED DIVOT DETECTION: "+divotGroups+" enclosed sunken divot group(s); "+
+        result.length+" sunken tile(s) normalized within full river footprint.");
+    return result;
 }
 
 
@@ -3264,7 +3342,10 @@ function riverEnclosedPrepareAsyncV09021(done,fail){
             riverWorkUpdate('Preparing river','Checking painted riverbed for raised terrain');
             riverEnclosedPaintedAsyncV09021(function(painted){
                 riverEnclosedSecondAsyncV09021(painted,full,bumps,function(extra){
-                    done(bumps.concat(extra));
+                    var combined=bumps.concat(extra),divotInside={};
+                    for(var fi=0;fi<full.length;fi++)divotInside[full[fi].x+','+full[fi].y]=true;
+                    var divots=riverFindEnclosedDivotsV09161(divotInside,combined,painted);
+                    done(divots.length?combined.concat(divots):combined);
                 },fail);
             },fail);
         },fail);
@@ -12342,7 +12423,7 @@ function riverBuildFromWorkflow(precomputedBumps){
     var orthogonal=[[1,0],[-1,0],[0,1],[0,-1]];
     for(eb=0;eb<changedBumps.length;eb++){
         ep=changedBumps[eb];
-        if(originalPainted[ep.x+','+ep.y])continue;
+        if(ep.isDivot||originalPainted[ep.x+','+ep.y])continue;
         for(var ed=0;ed<orthogonal.length;ed++){
             var ex=ep.x+orthogonal[ed][0],ey=ep.y+orthogonal[ed][1];
             if(normalizedPainted[ex+','+ey]===ep.target){
