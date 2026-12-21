@@ -43,6 +43,8 @@ jobs:
         run: node tests/harness/ww_tester_bridge_tests.js
       - name: Selection Erase (1x1-8x8), continue drawing, and unified Draw/Erase Undo regression
         run: node tests/harness/selection_erase_tests.js src/water-wizard.js
+      - name: Freehand Drag vs Point-to-Point draw mode regression
+        run: node tests/harness/point_to_point_draw_mode_tests.js src/water-wizard.js
       - name: OpenRCT2-native tabbed UI, waterfall colour picker, and auto-save regression
         run: node tests/harness/native_ui_redesign_tests.js src/water-wizard.js
       - name: Hybrid deep-river lake-entry join regression
@@ -63,6 +65,8 @@ jobs:
         run: node tests/harness/rjtc05_terminal_crest_tests.js src/water-wizard.js
       - name: Waterfall wizard navigation and Build All regression
         run: node tests/harness/waterfall_wizard_ui_workflow_tests.js src/water-wizard.js
+      - name: Shared Waterfall and Boardwalk popup position regression
+        run: node tests/harness/wizard_popup_position_tests.js src/water-wizard.js
       - name: Dry-cliff rim protection (Option A) regression
         run: node tests/harness/dry_cliff_rim_tests.js src/water-wizard.js
       - name: Diagonal-hillside topological waterfall fallback regression
