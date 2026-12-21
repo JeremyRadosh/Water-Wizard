@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9158 (Prevent phantom leapfrog waterfall candidates from drawn-path recovery outside painted riverbed or over accepted waterfall chains).
+// Water Wizard — experimental v0.9159 (Share screen position between Waterfall Construction and Boardwalk Construction popups).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9158";
+var PLUGIN_VERSION = "0.9159";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // OpenRCT2 colour index for recolorable waterfall walls (7 = Light blue).
 var WATERFALL_WALL_DEFAULT_COLOUR = 7;
@@ -854,6 +854,52 @@ function riverWorkflowPlaceV09006(args){
     var p=riverWorkflowChildPositionV09020(args.width,args.height);
     if(p){args.x=p.x;args.y=p.y;}
     return args;
+}
+var riverWizardSharedPositionV09159 = null;
+var riverWizardSharedMainAnchorV09159 = null;
+function riverWizardClampPositionV09159(pos, childWidth, childHeight) {
+    if (!pos || typeof pos.x !== 'number' || typeof pos.y !== 'number') return null;
+    var margin = 8;
+    var w = childWidth || 396;
+    var h = childHeight || 300;
+    var screenW = (typeof ui !== 'undefined' && ui && typeof ui.width === 'number' &&
+        isFinite(ui.width) && ui.width > 0) ? ui.width : null;
+    var screenH = (typeof ui !== 'undefined' && ui && typeof ui.height === 'number' &&
+        isFinite(ui.height) && ui.height > 0) ? ui.height : null;
+    var x = screenW === null ? pos.x : Math.max(margin, Math.min(Math.max(margin, screenW - margin - w), pos.x));
+    var y = screenH === null ? pos.y : Math.max(margin, Math.min(Math.max(margin, screenH - margin - h), pos.y));
+    return { x: x, y: y };
+}
+function riverWizardRememberPositionV09159(pos) {
+    if (!pos || typeof pos.x !== 'number' || !isFinite(pos.x) ||
+        typeof pos.y !== 'number' || !isFinite(pos.y)) return;
+    riverWizardSharedPositionV09159 = { x: pos.x, y: pos.y };
+    var main = riverWorkflowMainAnchorV09019();
+    if (main) riverWizardSharedMainAnchorV09159 = { x: main.x, y: main.y };
+    if (typeof waterfallWizardLastPosition !== 'undefined') {
+        waterfallWizardLastPosition = { x: pos.x, y: pos.y };
+    }
+    if (typeof boardwalkWizardLastPositionV09138 !== 'undefined') {
+        boardwalkWizardLastPositionV09138 = { x: pos.x, y: pos.y };
+    }
+}
+function riverWizardResolvePositionV09159(childWidth, childHeight) {
+    var main = riverWorkflowMainAnchorV09019();
+    if (main && riverWizardSharedMainAnchorV09159 &&
+        (main.x !== riverWizardSharedMainAnchorV09159.x ||
+         main.y !== riverWizardSharedMainAnchorV09159.y)) {
+        riverWizardSharedPositionV09159 = null;
+        if (typeof waterfallWizardLastPosition !== 'undefined') waterfallWizardLastPosition = null;
+        if (typeof boardwalkWizardLastPositionV09138 !== 'undefined') boardwalkWizardLastPositionV09138 = null;
+    }
+    if (main) riverWizardSharedMainAnchorV09159 = { x: main.x, y: main.y };
+    if (riverWizardSharedPositionV09159) {
+        return riverWizardClampPositionV09159(riverWizardSharedPositionV09159, childWidth, childHeight);
+    }
+    var refW = Math.max(childWidth || 396, 396);
+    var refH = Math.max(childHeight || 300, 300);
+    var fallback = riverWorkflowChildPositionV09020(refW, refH);
+    return fallback ? riverWizardClampPositionV09159(fallback, childWidth, childHeight) : null;
 }
 var riverWorkWindowClass="rwb-working";
 var riverWorkActive=false,riverWorkPhase="";
@@ -5556,7 +5602,7 @@ function waterfallWizardOrder(){
     });
     waterfallWizardIndex=0;waterfallWizardSelections=[];
     waterfallWizardBatchActive=false;waterfallWizardBatchQueue=[];
-    waterfallWizardDone=false;waterfallWizardRefreshClosing=false;waterfallWizardLastPosition=null;
+    waterfallWizardDone=false;waterfallWizardRefreshClosing=false;
     for(var i=0;i<riverWaterfallCandidates.length;i++){
         var natSeed = Math.floor(Math.random() * 2147483646) + 1;
         waterfallWizardSelections.push({
@@ -6704,11 +6750,15 @@ function waterfallPreviewOpen(){
         waterfallWizardIndex=Math.max(0,riverWaterfallCandidates.length-1);
     var existing=ui.getWindow(waterfallPreviewWindowClass);
     var defaultPosition=existing?null:
-        (waterfallWizardLastPosition||riverWorkflowChildPositionV09020(396,300));
+        (typeof riverWizardResolvePositionV09159==='function'?
+            riverWizardResolvePositionV09159(396,300):
+            (waterfallWizardLastPosition||riverWorkflowChildPositionV09020(396,300)));
     var oldX=existing?existing.x:(defaultPosition?defaultPosition.x:null),
         oldY=existing?existing.y:(defaultPosition?defaultPosition.y:null);
     if(existing){
         waterfallWizardLastPosition={x:existing.x,y:existing.y};
+        if(typeof riverWizardRememberPositionV09159==='function')
+            riverWizardRememberPositionV09159(waterfallWizardLastPosition);
         riverWorkflowRememberV09006(existing);
         waterfallWizardRefreshClosing=true;
         try{existing.close();}finally{waterfallWizardRefreshClosing=false;}
@@ -6860,7 +6910,11 @@ function waterfallPreviewOpen(){
         ],
         onUpdate:function(){
             var current=ui.getWindow(waterfallPreviewWindowClass);
-            if(current)waterfallWizardLastPosition={x:current.x,y:current.y};
+            if(current){
+                waterfallWizardLastPosition={x:current.x,y:current.y};
+                if(typeof riverWizardRememberPositionV09159==='function')
+                    riverWizardRememberPositionV09159(waterfallWizardLastPosition);
+            }
         },
         onClose:function(){
             if(waterfallWizardRefreshClosing||waterfallWizardDone)return;
@@ -6875,8 +6929,12 @@ function waterfallPreviewOpen(){
             },1);
         }
     };
-    if(oldX!==null&&oldY!==null){uiArgs.x=oldX;uiArgs.y=oldY;}
-    if(oldX!==null&&oldY!==null)waterfallWizardLastPosition={x:oldX,y:oldY};
+    if(oldX!==null&&oldY!==null){
+        uiArgs.x=oldX;uiArgs.y=oldY;
+        waterfallWizardLastPosition={x:oldX,y:oldY};
+        if(typeof riverWizardRememberPositionV09159==='function')
+            riverWizardRememberPositionV09159(waterfallWizardLastPosition);
+    }
     ui.openWindow(uiArgs);
     riverWorkflowRememberV09006(ui.getWindow(waterfallPreviewWindowClass));
 }
@@ -19800,6 +19858,12 @@ function boardwalkWizardCloseV09138(clearSelection) {
     var existing = typeof ui !== 'undefined' && ui && typeof ui.getWindow === 'function'
         ? ui.getWindow(boardwalkWindowClassV09138) : null;
     if (existing) {
+        if (typeof existing.x === 'number' && typeof existing.y === 'number') {
+            boardwalkWizardLastPositionV09138 = { x: existing.x, y: existing.y };
+            if (typeof riverWizardRememberPositionV09159 === 'function') {
+                riverWizardRememberPositionV09159(boardwalkWizardLastPositionV09138);
+            }
+        }
         boardwalkWizardRefreshClosingV09138 = true;
         try { existing.close(); } finally { boardwalkWizardRefreshClosingV09138 = false; }
     }
@@ -19963,11 +20027,16 @@ function boardwalkPreviewOpenV09138() {
     if (!boardwalkWizardActiveV09138 || !boardwalkWizardSectionsV09138.length) return;
     var existing = ui.getWindow(boardwalkWindowClassV09138);
     var defaultPos = existing ? null :
-        (boardwalkWizardLastPositionV09138 || riverWorkflowChildPositionV09020(396, 196));
+        (typeof riverWizardResolvePositionV09159 === 'function'
+            ? riverWizardResolvePositionV09159(396, 196)
+            : (boardwalkWizardLastPositionV09138 || riverWorkflowChildPositionV09020(396, 196)));
     var oldX = existing ? existing.x : (defaultPos ? defaultPos.x : null);
     var oldY = existing ? existing.y : (defaultPos ? defaultPos.y : null);
     if (existing) {
         boardwalkWizardLastPositionV09138 = { x: existing.x, y: existing.y };
+        if (typeof riverWizardRememberPositionV09159 === 'function') {
+            riverWizardRememberPositionV09159(boardwalkWizardLastPositionV09138);
+        }
         riverWorkflowRememberV09006(existing);
         boardwalkWizardRefreshClosingV09138 = true;
         try { existing.close(); } finally { boardwalkWizardRefreshClosingV09138 = false; }
@@ -20036,7 +20105,12 @@ function boardwalkPreviewOpenV09138() {
         ],
         onUpdate: function () {
             var current = ui.getWindow(boardwalkWindowClassV09138);
-            if (current) boardwalkWizardLastPositionV09138 = { x: current.x, y: current.y };
+            if (current) {
+                boardwalkWizardLastPositionV09138 = { x: current.x, y: current.y };
+                if (typeof riverWizardRememberPositionV09159 === 'function') {
+                    riverWizardRememberPositionV09159(boardwalkWizardLastPositionV09138);
+                }
+            }
         },
         onClose: function () {
             if (boardwalkWizardRefreshClosingV09138 || !boardwalkWizardActiveV09138) return;
@@ -20056,6 +20130,9 @@ function boardwalkPreviewOpenV09138() {
         uiArgs.x = oldX;
         uiArgs.y = oldY;
         boardwalkWizardLastPositionV09138 = { x: oldX, y: oldY };
+        if (typeof riverWizardRememberPositionV09159 === 'function') {
+            riverWizardRememberPositionV09159(boardwalkWizardLastPositionV09138);
+        }
     }
     ui.openWindow(uiArgs);
     riverWorkflowRememberV09006(ui.getWindow(boardwalkWindowClassV09138));
