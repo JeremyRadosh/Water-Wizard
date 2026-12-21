@@ -45,6 +45,8 @@ jobs:
         run: node tests/harness/selection_erase_tests.js src/water-wizard.js
       - name: Freehand Drag vs Point-to-Point draw mode regression
         run: node tests/harness/point_to_point_draw_mode_tests.js src/water-wizard.js
+      - name: Enclosed sunken divot normalization regression
+        run: node tests/harness/enclosed_divot_tests.js src/water-wizard.js
       - name: OpenRCT2-native tabbed UI, waterfall colour picker, and auto-save regression
         run: node tests/harness/native_ui_redesign_tests.js src/water-wizard.js
       - name: Hybrid deep-river lake-entry join regression
