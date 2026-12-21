@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9160 (Add Freehand Drag / Point-to-Point Draw Mode toggle across all styles, on top of v0.9159 shared wizard popup position).
+// Water Wizard — experimental v0.9162 (Add UI toggle between full river highlight and riverbed-only highlight, on top of v0.9161).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9160";
+var PLUGIN_VERSION = "0.9162";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // OpenRCT2 colour index for recolorable waterfall walls (7 = Light blue).
 var WATERFALL_WALL_DEFAULT_COLOUR = 7;
@@ -13,7 +13,7 @@ var WINDOW_CLASS = "river-waterfall-builder";
 var TOOL_ID = "river-waterfall-builder-draw";
 var ERASE_TOOL_ID = "river-waterfall-builder-erase";
 var MAIN_WINDOW_WIDTH = 340;
-var MAIN_WINDOW_RIVER_HEIGHT = 490;
+var MAIN_WINDOW_RIVER_HEIGHT = 508;
 var MAIN_WINDOW_RIVERWALK_EXTRA_HEIGHT = 128;
 var MAIN_WINDOW_ROCKY_EXTRA_HEIGHT = 154;
 var MAIN_WINDOW_INFO_HEIGHT = 293;
@@ -348,6 +348,10 @@ var riverPointChainActiveV09160 = false;
 var riverPointChainStartIdxV09160 = -1;
 var riverPointChainAnchorV09160 = null;
 var riverPointHoverCoordsV09160 = null;
+var riverPreviewBedOnlyV09162 = false;
+function riverGetPreviewHighlightWidthV09162() {
+    return riverPreviewBedOnlyV09162 ? riverWidth : getCalculatedTotalLandscapingWidth();
+}
 var WATERFALL_NATURALIZE_MODES = ["off", "low", "high"];
 var waterfallNaturalizeMode = "off";
 var WATERFALL_POOL_WIDTH_LABELS = ["Natural", "Wider (+1 tile/side)", "Wider (+2 tiles/side)"];
@@ -374,6 +378,7 @@ function buildUserSettingsPayload(){
         selectedBankType:selectedBankType,landscapingWidth:landscapingWidth,
         riverwalkStraightenMode:riverwalkStraightenMode,
         drawMode:riverDrawModeV09160,
+        previewBedOnly:!!riverPreviewBedOnlyV09162,
         landscapingDensity:landscapingDensity,
         canalWallEdgeId:selectedCanalWallEdgeId,
         riverwalkPathSurfaceId:selectedRiverwalkPathSurfaceId,
@@ -556,6 +561,8 @@ function loadUserSettings(){
             riverwalkStraightenMode=p.riverwalkStraightenMode;
         if(RIVER_DRAW_MODES_V09160.indexOf(p.drawMode)>=0)
             riverDrawModeV09160=p.drawMode;
+        if(typeof p.previewBedOnly==="boolean")
+            riverPreviewBedOnlyV09162=p.previewBedOnly;
         if(p.landscapingOptions&&typeof p.landscapingOptions==="object"){
             for(var k in landscapingOptions)if(Object.prototype.hasOwnProperty.call(landscapingOptions,k)&&
                 typeof p.landscapingOptions[k]==="boolean")landscapingOptions[k]=p.landscapingOptions[k];
@@ -3071,7 +3078,85 @@ function findEnclosedRiverBumps() {
         if(contained&&component.length){groups++;for(j=0;j<component.length;j++)results.push(component[j]);}
     }
     log("ENCLOSED LANDFORM DETECTION: "+groups+" enclosed elevated groups; "+results.length+" tiles within full river footprint.");
+    var divotInside={};
+    for(i=0;i<full.length;i++)divotInside[full[i].x+","+full[i].y]=true;
+    var divots=riverFindEnclosedDivotsV09161(divotInside,results,getPaintedRiverbedTiles());
+    if(divots.length)results=results.concat(divots);
     return results;
+}
+// Mirrors enclosed-bump detection downward: fills sunken pits/divots (plus their
+// bounding slope walls) that lie completely enclosed within the full river
+// footprint by flat surrounding terrain at a single higher elevation `target`.
+function riverFindEnclosedDivotsV09161(insideMap, existingLandforms, painted) {
+    var processed={}, existingTarget={}, result=[], divotGroups=0, i, k;
+    var dirs=[[-1,-1],[0,-1],[1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1]];
+    for(i=0;i<(existingLandforms||[]).length;i++){
+        var el=existingLandforms[i], ek=el.x+","+el.y;
+        processed[ek]=true;
+        existingTarget[ek]=el.target;
+    }
+    var seeds=painted||getPaintedRiverbedTiles();
+    for(i=0;i<seeds.length;i++){
+        var seed=seeds[i], sk=seed.x+","+seed.y, ss=getSurface(seed.x,seed.y);
+        if(processed[sk]||!riverIsOwnedSurface(ss)||ss.waterHeight>0)continue;
+        var targets={};
+        for(var j=0;j<dirs.length;j++){
+            var nx=seed.x+dirs[j][0], ny=seed.y+dirs[j][1], nk=nx+","+ny;
+            var ns=getSurface(nx,ny);
+            if(!ns||ns.waterHeight>0)continue;
+            var effectiveFlat=(existingTarget[nk]!==undefined)
+                ? existingTarget[nk]
+                : (ns.slope===0 ? ns.baseHeight : null);
+            if(effectiveFlat!==null && effectiveFlat>ss.baseHeight)targets[effectiveFlat]=true;
+        }
+        var choices=Object.keys(targets).map(Number).sort(function(a,b){return a-b;});
+        for(var ci=0;ci<choices.length;ci++){
+            var target=choices[ci], queue=[{x:seed.x,y:seed.y}], head=0, seen={}, tiles=[];
+            var contained=true, boundaryFlat=0, otherBoundary=false;
+            while(head<queue.length && tiles.length<=500 && contained){
+                var t=queue[head++];
+                k=t.x+","+t.y;
+                if(seen[k])continue;
+                seen[k]=true;
+                var surf=getSurface(t.x,t.y);
+                if(!surf||surf.waterHeight>0){contained=false;break;}
+                if(existingTarget[k]!==undefined){
+                    if(existingTarget[k]===target){boundaryFlat++;continue;}
+                    otherBoundary=true;continue;
+                }
+                if(surf.baseHeight>=target){
+                    if(surf.slope===0){
+                        if(surf.baseHeight===target)boundaryFlat++;
+                        else otherBoundary=true;
+                    }else{
+                        contained=false;
+                    }
+                    continue;
+                }
+                if(!insideMap[k]||processed[k]||!riverIsOwnedSurface(surf)){
+                    contained=false;break;
+                }
+                tiles.push({x:t.x,y:t.y,base:surf.baseHeight,slope:surf.slope,target:target,isDivot:true});
+                for(var d=0;d<dirs.length;d++){
+                    var qx=t.x+dirs[d][0], qy=t.y+dirs[d][1], qk=qx+","+qy;
+                    if(!seen[qk])queue.push({x:qx,y:qy});
+                }
+            }
+            if(tiles.length>500||head<queue.length)contained=false;
+            if(contained&&!otherBoundary&&boundaryFlat>=3&&tiles.length){
+                divotGroups++;
+                for(var a=0;a<tiles.length;a++){
+                    var dt=tiles[a], dk=dt.x+","+dt.y;
+                    processed[dk]=true;
+                    result.push(dt);
+                }
+                break;
+            }
+        }
+    }
+    log("ENCLOSED DIVOT DETECTION: "+divotGroups+" enclosed sunken divot group(s); "+
+        result.length+" sunken tile(s) normalized within full river footprint.");
+    return result;
 }
 
 
@@ -3264,7 +3349,10 @@ function riverEnclosedPrepareAsyncV09021(done,fail){
             riverWorkUpdate('Preparing river','Checking painted riverbed for raised terrain');
             riverEnclosedPaintedAsyncV09021(function(painted){
                 riverEnclosedSecondAsyncV09021(painted,full,bumps,function(extra){
-                    done(bumps.concat(extra));
+                    var combined=bumps.concat(extra),divotInside={};
+                    for(var fi=0;fi<full.length;fi++)divotInside[full[fi].x+','+full[fi].y]=true;
+                    var divots=riverFindEnclosedDivotsV09161(divotInside,combined,painted);
+                    done(divots.length?combined.concat(divots):combined);
                 },fail);
             },fail);
         },fail);
@@ -12342,7 +12430,7 @@ function riverBuildFromWorkflow(precomputedBumps){
     var orthogonal=[[1,0],[-1,0],[0,1],[0,-1]];
     for(eb=0;eb<changedBumps.length;eb++){
         ep=changedBumps[eb];
-        if(originalPainted[ep.x+','+ep.y])continue;
+        if(ep.isDivot||originalPainted[ep.x+','+ep.y])continue;
         for(var ed=0;ed<orthogonal.length;ed++){
             var ex=ep.x+orthogonal[ed][0],ey=ep.y+orthogonal[ed][1];
             if(normalizedPainted[ex+','+ey]===ep.target){
@@ -12793,6 +12881,11 @@ function refreshWindow() {
         drawModePicker.selectedIndex = riverDrawModeV09160 === "point" ? 1 : 0;
         drawModePicker.isDisabled = generationInProgress;
     }
+    var bedOnlyCheckbox = win.findWidget("previewBedOnlyCheckbox");
+    if(bedOnlyCheckbox){
+        bedOnlyCheckbox.isChecked = riverPreviewBedOnlyV09162;
+        bedOnlyCheckbox.isDisabled = generationInProgress;
+    }
     var undoButton = win.findWidget("undoButton");
     if(undoButton)undoButton.isDisabled=(riverPoints.length===0&&riverSelectionHistoryV09155.length===0)||generationInProgress;
     var clearButton = win.findWidget("clearButton");
@@ -12884,7 +12977,8 @@ function captureOriginalTileSelection() {
 function ensureRiverHighlightCache() {
     var bankSig = typeof selectedBankType !== "undefined" ? selectedBankType : "gentle_slope";
     var styleSig = typeof isLandscapingStyleSelected === "function" ? (isLandscapingStyleSelected() ? "1" : "0") : "1";
-    var signature=riverWidth+"/"+riverDepth+"/"+landscapingWidth+"/"+bankSig+"/"+styleSig+(riverErasedTileCountV09155>0?("/e"+riverErasedVersionV09155):"");
+    var modeSig = riverPreviewBedOnlyV09162 ? "bed" : "full";
+    var signature=riverWidth+"/"+riverDepth+"/"+landscapingWidth+"/"+bankSig+"/"+styleSig+"/"+modeSig+(riverErasedTileCountV09155>0?("/e"+riverErasedVersionV09155):"");
     if(riverHighlightWidthSignature!==signature || !riverHighlightCache || riverHighlightCachedStrokes>riverStrokeStarts.length){
         riverHighlightCache=[];riverHighlightKeySet={};riverHighlightCachedStrokes=0;
         riverHighlightWidthSignature=signature;
@@ -12895,6 +12989,10 @@ function ensureRiverHighlightCache() {
             if(!bed.length){
                 riverHighlightCache=[];
                 riverHighlightKeySet={};
+            }else if(riverPreviewBedOnlyV09162){
+                riverHighlightCache=bed;
+                riverHighlightKeySet={};
+                for(var bi=0;bi<bed.length;bi++)riverHighlightKeySet[bed[bi].x+","+bed[bi].y]=true;
             }else{
                 var expandR=Math.max(0,Math.ceil((getCalculatedTotalLandscapingWidth()-riverWidth)/2));
                 var expanded=riverExpandTilesByRadiusV09156(bed,expandR);
@@ -12907,13 +13005,14 @@ function ensureRiverHighlightCache() {
     }
     var original=riverPoints;
     var started=Date.now(),newTiles=0,added=0;
+    var highlightW=riverGetPreviewHighlightWidthV09162();
     for(var stroke=riverHighlightCachedStrokes;stroke<riverStrokeStarts.length;stroke++){
         var from=riverStrokeStarts[stroke];
         var to=stroke+1<riverStrokeStarts.length?riverStrokeStarts[stroke+1]:riverPoints.length;
         if(to<=from)continue;
         try{
             riverPoints=original.slice(from,to);
-            var tiles=buildRiverTileList(getCalculatedTotalLandscapingWidth(),true);
+            var tiles=buildRiverTileList(highlightW,true);
             newTiles+=tiles.length;
             for(var i=0;i<tiles.length;i++){
                 var t=tiles[i],key=t.x+","+t.y;
@@ -12929,10 +13028,11 @@ function ensureRiverHighlightCache() {
 }
 function riverAddHighlightPadV09160(previewTiles, pt, keySet) {
     if (!pt) return;
-    var half = Math.max(1, Math.ceil(getCalculatedTotalLandscapingWidth() / 2));
+    var hw = riverGetPreviewHighlightWidthV09162();
+    var half = Math.floor(hw / 2);
     for (var dx = -half; dx <= half; dx++) {
         for (var dy = -half; dy <= half; dy++) {
-            if (Math.abs(dx) > half - 1 && Math.abs(dy) > half - 1) continue;
+            if (half > 0 && Math.abs(dx) > half - 1 && Math.abs(dy) > half - 1) continue;
             var x = pt.x + dx, y = pt.y + dy, key = x + "," + y;
             if (isInsideMap(x, y) && !keySet[key]) {
                 keySet[key] = true;
@@ -12951,11 +13051,11 @@ function applyPathHighlight() {
             ensureRiverHighlightCache();
             previewTiles = riverHighlightCache.slice();
             if(dragActive){
-                var seen={},half=Math.ceil(getCalculatedTotalLandscapingWidth()/2);
+                var seen={},hwDrag=riverGetPreviewHighlightWidthV09162(),half=Math.floor(hwDrag/2);
                 for(var k=riverStrokeActiveStart;k<riverPoints.length;k++){
                     var p=riverPoints[k];
                     for(var dx=-half;dx<=half;dx++)for(var dy=-half;dy<=half;dy++){
-                        if(Math.abs(dx)>half-1&&Math.abs(dy)>half-1)continue;
+                        if(half>0&&Math.abs(dx)>half-1&&Math.abs(dy)>half-1)continue;
                         var x=p.x+dx,y=p.y+dy,key=x+","+y;
                         if(isInsideMap(x,y)&&!seen[key]&&!riverHighlightKeySet[key]){
                             seen[key]=true;previewTiles.push({x:x,y:y});
@@ -12966,9 +13066,7 @@ function applyPathHighlight() {
                 var ptSeen={};
                 for(var ps=0;ps<previewTiles.length;ps++)ptSeen[previewTiles[ps].x+","+previewTiles[ps].y]=true;
                 var activeLen=riverPointChainStartIdxV09160>=0?(riverPoints.length-riverPointChainStartIdxV09160):0;
-                if(activeLen<2){
-                    riverAddHighlightPadV09160(previewTiles,riverPointChainAnchorV09160,ptSeen);
-                }
+                var addedHoverTiles=false;
                 if(riverPointHoverCoordsV09160&&
                    (riverPointHoverCoordsV09160.x!==riverPointChainAnchorV09160.x||
                     riverPointHoverCoordsV09160.y!==riverPointChainAnchorV09160.y)){
@@ -12979,16 +13077,20 @@ function applyPathHighlight() {
                         try{
                             riverPoints=baseSlice.concat(segTail);
                             riverStrokeStarts=[0];
-                            var hoverTiles=buildRiverTileList(getCalculatedTotalLandscapingWidth(),true);
+                            var hoverTiles=buildRiverTileList(riverGetPreviewHighlightWidthV09162(),true);
                             for(var hi=0;hi<hoverTiles.length;hi++){
                                 var ht=hoverTiles[hi],hk=ht.x+","+ht.y;
                                 if(!ptSeen[hk]){ptSeen[hk]=true;previewTiles.push(ht);}
                             }
+                            addedHoverTiles=hoverTiles.length>0;
                         }finally{
                             riverPoints=origPts;
                             riverStrokeStarts=origStarts;
                         }
                     }
+                }
+                if(activeLen<2&&!addedHoverTiles){
+                    riverAddHighlightPadV09160(previewTiles,riverPointChainAnchorV09160,ptSeen);
                 }
             }
         }
@@ -13891,6 +13993,18 @@ function setRiverDrawModeV09160(mode) {
         startDrawingTool();
         return;
     }
+    maybeAutoSaveUserSettings();
+    refreshWindow();
+}
+function setRiverPreviewBedOnlyV09162(enabled) {
+    var next = !!enabled;
+    if (riverPreviewBedOnlyV09162 === next) return;
+    riverPreviewBedOnlyV09162 = next;
+    riverHighlightCache = null;
+    riverHighlightKeySet = {};
+    riverHighlightCachedStrokes = 0;
+    riverHighlightWidthSignature = "";
+    if (riverPoints.length > 0 && !riverPreviewDismissedAfterBuild) refreshPathPreview();
     maybeAutoSaveUserSettings();
     refreshWindow();
 }
@@ -18710,16 +18824,17 @@ function applyRiverwalkLayoutV09139(win) {
         ['buildWaterwayGroupBox', 333],
         ['drawModeLabel', 351],
         ['drawModeDropdown', 349],
-        ['selectPathButton', 371],
-        ['undoButton', 371],
-        ['clearButton', 371],
-        ['erasePathButton', 397],
-        ['eraserSizeLabel', 401],
-        ['eraserSizeSpinner', 400],
-        ['generateButton', 425],
-        ['undoRiverButton', 425],
-        ['autoSaveSettingsCheckbox', 464],
-        ['saveUserSettingsButton', 461]
+        ['previewBedOnlyCheckbox', 369],
+        ['selectPathButton', 389],
+        ['undoButton', 389],
+        ['clearButton', 389],
+        ['erasePathButton', 415],
+        ['eraserSizeLabel', 419],
+        ['eraserSizeSpinner', 418],
+        ['generateButton', 443],
+        ['undoRiverButton', 443],
+        ['autoSaveSettingsCheckbox', 482],
+        ['saveUserSettingsButton', 479]
     ];
     for (var i = 0; i < shifted.length; i++) {
         var w = win.findWidget(shifted[i][0]);
@@ -21178,7 +21293,7 @@ function buildRiverTabWidgets() {
             onChange:function(i){setWaterfallDefaultPoolExtra(i);} },
 
         // Group 4: Build Waterway
-        { type:"groupbox", name:"buildWaterwayGroupBox", x:8, y:333+yOff, width:324, height:122, text:"Build Waterway" },
+        { type:"groupbox", name:"buildWaterwayGroupBox", x:8, y:333+yOff, width:324, height:140, text:"Build Waterway" },
         { type:"label", name:"drawModeLabel", x:16, y:351+yOff, width:78, height:14,
             text:"Draw Mode:" },
         { type:"dropdown", name:"drawModeDropdown", x:96, y:349+yOff, width:228, height:15,
@@ -21187,46 +21302,52 @@ function buildRiverTabWidgets() {
             isDisabled:generationInProgress,
             tooltip:"Freehand Drag: click and drag. Point-to-Point: click corners with live preview; double-click last tile to finish.",
             onChange:function(i){ setRiverDrawModeV09160(i===1?"point":"drag"); } },
-        { type:"button", name:"selectPathButton", x:16, y:371+yOff, width:184, height:22,
+        { type:"checkbox", name:"previewBedOnlyCheckbox", x:16, y:369+yOff, width:308, height:15,
+            text:"Highlight riverbed only",
+            isChecked:riverPreviewBedOnlyV09162,
+            isDisabled:generationInProgress,
+            tooltip:"Preview only the riverbed (water channel) while drawing, instead of full riverbed + banks & edge",
+            onChange:function(checked){ setRiverPreviewBedOnlyV09162(checked); } },
+        { type:"button", name:"selectPathButton", x:16, y:389+yOff, width:184, height:22,
             text:"Select River Path", isPressed:isDrawing, isDisabled:generationInProgress,
             tooltip:"Toggle drawing tool to draw or add to the river path",
             onClick:toggleDrawingTool },
-        { type:"button", name:"undoButton", x:206, y:371+yOff, width:56, height:22,
+        { type:"button", name:"undoButton", x:206, y:389+yOff, width:56, height:22,
             text:"Undo", isDisabled:(riverPoints.length===0&&riverSelectionHistoryV09155.length===0)||generationInProgress,
             tooltip:"Undo the last draw or erase action",
             onClick:undoPoint },
-        { type:"button", name:"clearButton", x:268, y:371+yOff, width:56, height:22,
+        { type:"button", name:"clearButton", x:268, y:389+yOff, width:56, height:22,
             text:"Clear", isDisabled:riverPoints.length===0||generationInProgress,
             tooltip:"Clear the entire selected river path",
             onClick:clearPathWithConfirmV09147 },
-        { type:"button", name:"erasePathButton", x:16, y:397+yOff, width:120, height:22,
+        { type:"button", name:"erasePathButton", x:16, y:415+yOff, width:120, height:22,
             text:"Erase", isPressed:isErasing, isDisabled:riverPoints.length===0||generationInProgress,
             tooltip:"Erase waterway tiles (shows riverbed while erasing; banks & edges re-wrap automatically)",
             onClick:toggleEraseToolV09155 },
-        { type:"label", name:"eraserSizeLabel", x:146, y:401+yOff, width:78, height:14,
+        { type:"label", name:"eraserSizeLabel", x:146, y:419+yOff, width:78, height:14,
             text:"Eraser Size:", isDisabled:generationInProgress },
-        { type:"spinner", name:"eraserSizeSpinner", x:228, y:400+yOff, width:96, height:15,
+        { type:"spinner", name:"eraserSizeSpinner", x:228, y:418+yOff, width:96, height:15,
             text:riverEraserSizeV09155+"x"+riverEraserSizeV09155,
             isDisabled:generationInProgress,
             tooltip:"Eraser brush size in tiles (1x1 to 8x8)",
             onDecrement:function(){ if(riverEraserSizeV09155>RIVER_ERASER_MIN_SIZE_V09155) setRiverEraserSizeV09155(riverEraserSizeV09155-1); },
             onIncrement:function(){ if(riverEraserSizeV09155<RIVER_ERASER_MAX_SIZE_V09155) setRiverEraserSizeV09155(riverEraserSizeV09155+1); } },
-        { type:"button", name:"generateButton", x:16, y:425+yOff, width:204, height:24,
+        { type:"button", name:"generateButton", x:16, y:443+yOff, width:204, height:24,
             text:"Build River", isDisabled:!riverHasBuildableSelectionV09155()||generationInProgress||riverUndoBusyV09146,
             tooltip:"Build the river terrain, water, banks, and waterfalls",
             onClick:riverBuildWithFeedback },
-        { type:"button", name:"undoRiverButton", x:226, y:425+yOff, width:98, height:24,
+        { type:"button", name:"undoRiverButton", x:226, y:443+yOff, width:98, height:24,
             text:riverUndoBusyV09146?"Undoing...":"Undo River",
             isDisabled:!riverCanUndoBuildV09146()||generationInProgress||waterfallBuildBusy||waterfallWizardBusy||waterfallWizardStarting||waterfallWizardUndoing||boardwalkWizardBusyV09138,
             tooltip:"Undo a recently built river (terrain, water, waterfalls, paths & trees)",
             onClick:riverHandleUndoRiverButtonV09147 },
 
         // Bottom settings persistence row (River tab only)
-        { type:"checkbox", name:"autoSaveSettingsCheckbox", x:10, y:464+yOff, width:200, height:15,
+        { type:"checkbox", name:"autoSaveSettingsCheckbox", x:10, y:482+yOff, width:200, height:15,
             text:"Auto-save settings", isChecked:autoSaveSettings,
             tooltip:"Automatically remember your options whenever you change them",
             onChange:function(checked){setAutoSaveSettings(checked);} },
-        { type:"button", name:"saveUserSettingsButton", x:246, y:461+yOff, width:86, height:20,
+        { type:"button", name:"saveUserSettingsButton", x:246, y:479+yOff, width:86, height:20,
             text:"Save Now",
             isDisabled:autoSaveSettings||generationInProgress||waterfallBuildBusy||waterfallWizardBusy,
             tooltip:"Save current options as your default settings",
@@ -21248,8 +21369,8 @@ function buildInfoTabWidgets() {
         { type:"label", x:16, y:189, width:308, height:14, text:"3. Click Build River, then configure waterfalls." },
 
         { type:"groupbox", x:8, y:219, width:324, height:64, text:"Latest Changes" },
-        { type:"label", x:16, y:235, width:308, height:14, text:"v"+PLUGIN_VERSION+": Diagonal-hillside waterfall fix," },
-        { type:"label", x:16, y:251, width:308, height:14, text:"Selection Erase (1x1-8x8), and unified Undo." },
+        { type:"label", x:16, y:235, width:308, height:14, text:"v"+PLUGIN_VERSION+": Riverbed highlight toggle," },
+        { type:"label", x:16, y:251, width:308, height:14, text:"enclosed divot fix, and Point-to-Point draw." },
         { type:"label", x:16, y:267, width:308, height:14, text:"See CHANGELOG.md on GitHub for full history." }
     ];
 }

@@ -76,8 +76,10 @@ assert.deepEqual(metrics(4,2,3),[8,14]);
 assert.deepEqual(metrics(4,2,6),[8,20]);
 assert(src.includes('var signature=riverWidth+"/"+riverDepth+"/"+landscapingWidth'),
  'Highlight cache must invalidate when landscaping width changes');
-assert(src.includes('buildRiverTileList(getCalculatedTotalLandscapingWidth(),true)'),
- 'Highlight must use full landscaping width');
-assert(src.includes('var seen={},half=Math.ceil(getCalculatedTotalLandscapingWidth()/2)'),
- 'Active brush must follow enlarged landscaping width');
+assert(src.includes('return riverPreviewBedOnlyV09162 ? riverWidth : getCalculatedTotalLandscapingWidth();'),
+ 'Full highlight mode must use full landscaping width');
+assert(src.includes('buildRiverTileList(highlightW,true)') && src.includes('var highlightW=riverGetPreviewHighlightWidthV09162();'),
+ 'Highlight must route through preview highlight width helper');
+assert(src.includes('hwDrag=riverGetPreviewHighlightWidthV09162(),half=Math.floor(hwDrag/2)'),
+ 'Active brush must follow preview highlight width');
 console.log('PASS: adjustable 0/1/3/6 decorative edge; Forest and Sand halo, unchanged water/terrain/ownership and preview width');
