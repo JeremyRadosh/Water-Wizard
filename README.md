@@ -35,7 +35,7 @@
 3. Open **OpenRCT2** (single-player / latest `develop` or Plugin API v127+) and launch **Water Wizard** from the **Map** toolbar menu.
 
 > [!IMPORTANT]
-> Enable **Disable Clearance Checks** in OpenRCT2's **Cheats** menu before building waterfalls, Riverwalk boardwalks, or shore scenery. Water Wizard alerts you with a popup prompt if clearance checks need to be enabled.
+> Enable **Disable Clearance Checks** in OpenRCT2's **Cheats** menu before building waterfalls, Riverwalk boardwalks, or shore scenery. Water Wizard alerts you with a popup prompt if **Disable Clearance Checks** is turned off.
 
 ---
 
