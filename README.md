@@ -2,7 +2,7 @@
 
 > Build realistic rivers, stepped waterfalls, canal-style Riverwalks, and themed shorelines directly inside OpenRCT2—complete with automated terrain sculpting, water placement, scenery scattering, and full build undo.
 
-[![Latest Release](https://img.shields.io/badge/release-v0.9162%20(Beta)-0ea5e9)](https://github.com/JeremyRadosh/Water-Wizard/releases/latest)
+[![Latest Release](https://img.shields.io/badge/release-v0.9165%20(Beta)-0ea5e9)](https://github.com/JeremyRadosh/Water-Wizard/releases/latest)
 [![Download Plugin](https://img.shields.io/badge/download-water--wizard.js-22c55e)](https://github.com/JeremyRadosh/Water-Wizard/releases/latest)
 [![OpenRCT2 Plugin API](https://img.shields.io/badge/OpenRCT2%20API-v127-blue)](https://openrct2.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)](https://github.com/JeremyRadosh/Water-Wizard/blob/main/LICENSE)
@@ -11,7 +11,7 @@
   <img src="https://raw.githubusercontent.com/JeremyRadosh/Water-Wizard/main/docs/media/hero-waterway.PNG" alt="Water Wizard building a curved Forest river, lake island, and stepped waterfalls in OpenRCT2" width="760">
 </p>
 <p align="center">
-  <em>Building a Forest river, two stepped waterfalls, and a wooded lake island directly inside OpenRCT2 (v0.9162).</em>
+  <em>Building a Forest river, two stepped waterfalls, and a wooded lake island directly inside OpenRCT2 (v0.9165).</em>
 </p>
 
 ---
@@ -20,14 +20,14 @@
 
 - **Draw natural waterways on owned land:** Sketch across flat terrain, hills, cliffs, or existing water using **Freehand Drag** or **Point-to-Point** mode; **Water Wizard** carves the riverbed, slopes the banks, fills water, and blends existing river/lake joins automatically.
 - **Turn terrain drops into stepped waterfalls:** The interactive **Waterfall Construction** wizard lets you tune drop counts, **Naturalize** jaggedness, intermediate **Pool width**, waterfall wall color, and **Waterfall churn**, even along steep or diagonal hillsides.
-- **Theme shorelines or build full Riverwalk canals:** Choose **Grassy**, **Forest**, **Rocky Shore**, **Tropical Beach**, or **Riverwalk** (vertical canal walls, boardwalk paths, fences, bins, lights, and benches).
+- **Theme shorelines or save custom styles:** Choose built-in **Grassy**, **Forest**, **Rocky Shore**, **Tropical Beach**, or **Riverwalk** (vertical canal walls, boardwalk paths, fences, bins, lights, and benches), or customize any style in the modal **Edit Style** popup and save your own variants with **Save As...**.
 - **Edit safely without guesswork:** Toggle **Highlight riverbed only** to spot gaps inside wide rivers/lakes, trim paths with the configurable **Erase** (`1x1`–`8x8`) brush, inspect spillover highlights before terrain changes, or revert up to **3** entire rivers with **Undo River**.
 
 ---
 
 ## Installation
 
-1. Download **`water-wizard.js`** from the [**Latest GitHub Release (`v0.9162`)**](https://github.com/JeremyRadosh/Water-Wizard/releases/latest).
+1. Download **`water-wizard.js`** from the [**Latest GitHub Release (`v0.9165`)**](https://github.com/JeremyRadosh/Water-Wizard/releases/latest).
 2. Copy **`water-wizard.js`** into your OpenRCT2 `plugin/` directory:
    - **Windows:** `%USERPROFILE%\Documents\OpenRCT2\plugin\water-wizard.js`
    - **macOS:** `~/Library/Application Support/OpenRCT2/plugin/water-wizard.js`
@@ -57,9 +57,9 @@
 
 ---
 
-### 2. Five River Styles & Visual Scenery Pickers
+### 2. River Styles, Modal Edit Style Popup & Custom Styles
 
-| Style | Terrain & Bank | Scenery & Extras |
+| Built-In Style | Terrain & Bank | Scenery & Extras |
 | :--- | :--- | :--- |
 | **Grassy** | Sloped grass banks matching surrounding ground | Up to 5 Trees + 5 Shrubs/Rocks with density & weights |
 | **Forest** | Dirt & grass clumps with convex rocky bank outcrops | Up to 5 Trees + 5 Shrubs/Rocks + clustered woodland scatter |
@@ -67,6 +67,7 @@
 | **Tropical Beach** | Smooth Sand banks & sandy beach halo | Up to 5 Palms/Trees + 5 Shrubs/Rocks + beach clusters |
 | **Riverwalk** | Vertical canal walls + ground-hugging boardwalks | Selectable Wall, Path, Fence (+ colors), Bins, Lights & Benches |
 
+- **Streamlined Style Selector & Custom Styles:** Pick any style from the alphabetically sorted **Style** dropdown on the compact main window, click **Edit...** to tune its **Edge** width, **Auto-straighten**, or visual **1–5** object pickers inside the modal **Edit Style** popup, or use **Save As...** to create, rename, and delete your own custom variations (e.g., *Grassy Spring*, *Riverwalk 2*). Unsaved **Edit Style** changes cancel cleanly without altering saved styles, and built-in styles include **Reset Default**.
 - Every natural style shares visual **1–5 Trees** and **1–5 Shrubs & Rocks** object pickers with palette color pickers, independent **Density** (`Low` / `Medium` / `High`) dropdowns, **1–5** relative per-item weights, and clustered placement.
 
 <table>
@@ -97,7 +98,7 @@
 
 - Automatically detects terrain drops and river/lake mouth joins, then opens the interactive **Waterfall Construction** popup (at the same screen location remembered across **Waterfall** and **Boardwalk** wizards).
 - Customize drop count, **Naturalize** (`Off`, `Low`, `High`), **Pool width** (`Natural`, `+1`, `+2`), **Waterfall churn**, and waterfall **color** individually or via main-window defaults—with **per-waterfall Undo** built in.
-- Handles steep/diagonal hillsides cleanly with topological waterfall routing, levels enclosed riverbed bumps and sunken divots safely, protects dry hillsides with cliff-rim checks, and highlights overflow/spillover areas with automatic camera centering before modifying outside land.
+- Handles steep/diagonal hillsides and 1-tile L-corner ridges cleanly with topological waterfall routing, keeps dry retaining banks above adjacent pool water heights, levels enclosed riverbed bumps and sunken divots safely, protects dry hillsides with cliff-rim checks, and highlights overflow/spillover areas with automatic camera centering before modifying outside land.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/JeremyRadosh/Water-Wizard/main/docs/media/waterfall-wizard.PNG" alt="Waterfall Construction popup configuring a 2-drop waterfall with Wider (+1 tile/side) pool width and Low naturalize" width="720">
@@ -111,7 +112,7 @@
 ### 5. Full River Build Undo & Auto-Save Preferences
 
 - **Undo River** cleanly restores an entire built waterway—terrain heights, water, waterfalls, churn tracks, walls, footpaths, path additions, and trees/shrubs—for up to **3** recent builds, with an interactive multi-river selector when more than one river is on the stack.
-- **Auto-save settings** preserves your River Dimensions, Draw Mode, Highlight toggle, Style pickers, colors, Waterfall defaults, and **Eraser Size** between OpenRCT2 sessions.
+- **Auto-save settings** preserves your River Dimensions, active Style, custom style catalog, Draw Mode, Highlight toggle, Waterfall defaults, and **Eraser Size** between OpenRCT2 sessions (including an informational heads-up if a style uses custom scenery/path objects missing from the current park).
 
 ---
 
@@ -126,7 +127,7 @@ Water Wizard is in active **public beta**. If you run into a layout edge case or
 
 ## Repository, Development & Testing
 
-- **Branch versions:** `v0.9162` across `main`, `develop`, and `experimental`.
+- **Branch versions:** `v0.9165` across `main`, `develop`, and `experimental`.
 - **Historical rollback:** `backups/river-waterfall-builder-v0.867.js` is preserved unchanged.
 - **Standalone companion tools:**
   - [tools/poip/poip.js](https://github.com/JeremyRadosh/Water-Wizard/blob/main/tools/poip/poip.js) — `POIP` park object & map inspector.

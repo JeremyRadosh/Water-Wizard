@@ -4,6 +4,21 @@ Only verified development and release milestones are listed. A version being pre
 
 ## main branch
 
+### v0.9165 — December 23, 2026 (Beta Release on `main`)
+- Third beta promotion to `main` covering `v0.9163` through `v0.9165`, explicitly approved by the project owner after in-game OpenRCT2 testing (`Plugin API v127`).
+- Updated [README.md](README.md) for `v0.9165` to document the compact `340x450` main window, modal **Edit Style** popup, custom **Save As...** styles, and corner/1-tile waterfall reliability fixes.
+- **Modal Edit Style Popup & Custom Styles (`v0.9163`, Closes #138, PR #141 / PR #143):**
+  - Moved style configuration controls (**Edge** width, **Auto-straighten**, **Wall** / **Path** / **Fence** + colors, **Trees** & **Shrubs/Rocks** pickers, densities, and item ratios) into a dedicated modal **Edit Style** popup (`rwb-style-editor`) using isolated temporary drafts (`Save`, **Save As...**, `Cancel`, and `Reset Default` on built-ins).
+  - Streamlined the main Water Wizard River tab (`340x450`) with an alphabetically sorted **Style** dropdown, **Edit...** button, and confirmation-guarded **Delete** icon button for user-created custom styles (`copiedFromId` fallback on delete).
+  - Pre-populated all five built-in styles (*Forest*, *Grassy*, *Riverwalk*, *Rocky Shore*, *Tropical Beach*) with tuned defaults, migrated legacy `UserPreferences.v1` stores seamlessly, removed hardcoded style-name dependencies from logic, and added a single non-error notice when cross-park custom objects are missing.
+- **Waterfall Corner & Retaining-Bank Reliability Fixes (`v0.9164`–`v0.9165`, PR #142 / PR #143):**
+  - Added zero-approach topological planning fallback and L-corner 90-degree wrapping (`collectGuideAnchoredDirectDropV09164`) along 1-tile ridges, preventing unbuildable single-drop failures and protruding elbow corner blocks.
+  - Guarded dry retaining banks in `waterfallPlanFinalGuardedCorners` so final corner trimming cannot lower banks below adjacent pool water levels and leave exposed water edges.
+- **Test Case Custom Style Persistence (`v0.9165`, PR #142 / PR #143):**
+  - Saved and restored `activeStyleId` and `activeStyleName` across `Water Wizard Tester` Test Case snapshots (pre-build and post-build) instead of reverting custom styles back to built-in defaults.
+- **Verification:**
+  - Owner-verified in-game in OpenRCT2 (`Test Case 17` corner waterfalls and `Grassy Spring` custom style save/load); all `48` offline regression harnesses (including `style_editor_modal_tests.js` plus `diagonal_waterfall_fallback_tests.js` & `ww_tester_bridge_tests.js` coverage), ESLint static analysis (`0` new errors), historical park lab replays, `TC04` baseline verification, `main-release-docs` guard, and dynamic `v0.9165` version check pass cleanly.
+
 ### v0.9162 — December 21, 2026 (Beta Release on `main`)
 - Second beta promotion to `main` covering `v0.9157` through `v0.9162`, explicitly approved by the project owner after in-game OpenRCT2 testing (`Plugin API v127`).
 - Updated [README.md](README.md) with 6 static OpenRCT2 screenshots (`docs/media/*.PNG`, replacing animated GIFs), absolute GitHub URLs for external plugin directory rendering (`openrct2plugins.org`), clarified **Disable Clearance Checks** setup note, and refreshed walkthrough copy for public beta.
@@ -45,7 +60,7 @@ Only verified development and release milestones are listed. A version being pre
 
 ## [Unreleased] — develop
 
-- *(No unreleased changes yet beyond `v0.9162`.)*
+- *(No unreleased changes yet beyond `v0.9165`.)*
 
 ## Earlier development milestones (promoted into `main`)
 
