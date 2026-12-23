@@ -429,4 +429,54 @@ function createHarness(opts) {
     assert.equal(hC.ui.getWindow('rwb-style-info-dialog'), null, 'Zero-object mock park must suppress missing-item notice');
 }
 
+// 5. Dynamic style name propagation (custom styles + renamed built-ins have zero hard-coded UI titles/statuses)
+{
+    const sharedStore = {};
+    const h = createHarness({ sharedStore });
+    h.menuItems['Water Wizard']();
+    const win = h.ui.getWindow('river-waterfall-builder');
+
+    // Rename built-in Forest & Riverwalk entries in saved store cleanly to simulate future rename support
+    h.ctx.riverFindStyleByIdV09163('forest').name = 'Cedar Woods';
+    h.ctx.riverFindStyleByIdV09163('riverwalk').name = 'Grand Canal';
+
+    // Select Cedar Woods -> open Edit Style -> tree & shrub picker titles + base/empty metadata use Cedar Woods dynamically
+    const cedarIdx = Array.from(win.findWidget('landscapingTypeDropdown').items).indexOf('Cedar Woods');
+    win.findWidget('landscapingTypeDropdown').onChange(cedarIdx >= 0 ? cedarIdx : 0);
+    h.ctx.refreshWindow();
+    const liveCedarIdx = Array.from(win.findWidget('landscapingTypeDropdown').items).indexOf('Cedar Woods');
+    assert(liveCedarIdx >= 0, 'Renamed built-in style must appear dynamically in Style dropdown');
+    win.findWidget('editStyleButton').onClick();
+    const edCedar = h.ui.getWindow('rwb-style-editor');
+    assert(edCedar.findWidget('styleEditorBaseLabel').text.includes('Cedar Woods'), 'Base label must reflect renamed style');
+    edCedar.findWidget('rockyTreeSlotButton_0').onClick();
+    assert.equal(h.ui.getWindow('rwb-visual-object-picker').title, 'Cedar Woods Trees');
+    edCedar.findWidget('rockyShrubSlotButton_0').onClick();
+    assert.equal(h.ui.getWindow('rwb-visual-object-picker').title, 'Cedar Woods Shrubs & Rocks');
+    const forestMeta = h.ctx.getTreeStyleMetaV09141('forest');
+    assert.equal(forestMeta.noTreesTitle, 'No Cedar Woods Scenery Selected');
+    assert(forestMeta.noTreesStatus.includes('cedar woods'));
+
+    // Save As custom "Custom Woods" from Cedar Woods -> copiedFrom + picker title reflect "Custom Woods"
+    edCedar.findWidget('styleEditorSaveAsButton').onClick();
+    const sa = h.ui.getWindow('rwb-style-save-as');
+    sa.findWidget('saveAsNameBox').setText('Custom Woods');
+    sa.findWidget('saveAsConfirmButton').onClick();
+    win.findWidget('editStyleButton').onClick();
+    const edCustom = h.ui.getWindow('rwb-style-editor');
+    assert(edCustom.findWidget('styleEditorBaseLabel').text.includes('Base: Cedar Woods'));
+    assert(edCustom.findWidget('styleEditorBaseLabel').text.includes('Copied from: Cedar Woods'));
+    edCustom.findWidget('rockyTreeSlotButton_0').onClick();
+    assert.equal(h.ui.getWindow('rwb-visual-object-picker').title, 'Custom Woods Trees');
+    edCustom.findWidget('styleEditorCancelButton').onClick();
+
+    // Select Grand Canal -> Edit Style tooltip uses Grand Canal dynamically
+    const canalIdx = Array.from(win.findWidget('landscapingTypeDropdown').items).indexOf('Grand Canal');
+    win.findWidget('landscapingTypeDropdown').onChange(canalIdx);
+    win.findWidget('editStyleButton').onClick();
+    const edCanal = h.ui.getWindow('rwb-style-editor');
+    assert(edCanal.findWidget('riverwalkStraightenDropdown').tooltip.includes('Grand Canal'));
+    edCanal.findWidget('styleEditorCancelButton').onClick();
+}
+
 console.log('PASS: Modal Edit Style, Save As validation, custom rename/delete fallback, legacy migration, and cross-park preservation verified');

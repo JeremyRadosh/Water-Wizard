@@ -41,132 +41,47 @@ function getDefaultTreeModeForActiveStyleV09152() {
     if (dual === "rocky") return "rocky_trees";
     return "tropical";
 }
+function riverGetStyleDisplayNameByBaseKeyV09163(baseKey) {
+    var active = (typeof riverStyleDraftActiveV09163 !== "undefined" && riverStyleDraftActiveV09163 && riverStyleDraftV09163)
+        ? riverStyleDraftV09163
+        : (typeof riverGetActiveStyleV09163 === "function" ? riverGetActiveStyleV09163() : null);
+    if (active && active.baseKey === baseKey && active.name) return active.name;
+    if (typeof riverFindStyleByIdV09163 === "function") {
+        var byId = riverFindStyleByIdV09163(baseKey);
+        if (byId && byId.name) return byId.name;
+    }
+    var defs = (typeof RIVER_BUILTIN_STYLE_DEFAULTS_V09163 !== "undefined") ? RIVER_BUILTIN_STYLE_DEFAULTS_V09163 : null;
+    return (defs && defs[baseKey] && defs[baseKey].name) ? defs[baseKey].name : "Style";
+}
 function getTreeStyleMetaV09141(mode) {
-    if (mode === "grassy_trees") {
-        return {
-            mode: "grassy_trees",
-            pickerTitle: "Grassy Trees",
-            slotPrefix: "Grassy tree",
-            logPrefix: "Grassy trees",
-            diagPrefix: "GRASSY TREES",
-            noTreesTitle: "No Grassy Scenery Selected",
-            noTreesStatus: "",
-            noTreesBody: "",
-            emptyAvailStatus: "No tree objects are loaded in this park.",
-            confirmClearTitle: "Clear Selected Grassy Trees",
-            confirmClearBody: "Are you sure you want to clear all selected Grassy trees?",
-            confirmClearButton: "Clear Trees"
-        };
-    }
-    if (mode === "grassy_shrubs") {
-        return {
-            mode: "grassy_shrubs",
-            pickerTitle: "Grassy Shrubs & Rocks",
-            slotPrefix: "Grassy shrub",
-            logPrefix: "Grassy shrubs",
-            diagPrefix: "GRASSY SHRUBS",
-            noTreesTitle: "No Grassy Scenery Selected",
-            noTreesStatus: "",
-            noTreesBody: "",
-            emptyAvailStatus: "No shrub or rock objects are loaded in this park.",
-            confirmClearTitle: "Clear Selected Shrubs & Rocks",
-            confirmClearBody: "Are you sure you want to clear all selected Grassy shrubs & rocks?",
-            confirmClearButton: "Clear Shrubs"
-        };
-    }
-    if (mode === "forest") {
-        return {
-            mode: "forest",
-            pickerTitle: "Forest Trees",
-            slotPrefix: "Forest tree",
-            logPrefix: "Forest trees",
-            diagPrefix: "FOREST TREES",
-            noTreesTitle: "No Forest Scenery Selected",
-            noTreesStatus: "No forest trees or shrubs selected; forest shore built without scenery.",
-            noTreesBody: "Forest shore was built without trees or shrubs. Click a Tree or Shrub slot under River Style to choose objects.",
-            emptyAvailStatus: "No tree objects are loaded in this park.",
-            confirmClearTitle: "Clear Selected Forest Trees",
-            confirmClearBody: "Are you sure you want to clear all selected Forest trees?",
-            confirmClearButton: "Clear Trees"
-        };
-    }
-    if (mode === "forest_shrubs") {
-        return {
-            mode: "forest_shrubs",
-            pickerTitle: "Forest Shrubs & Rocks",
-            slotPrefix: "Forest shrub",
-            logPrefix: "Forest shrubs",
-            diagPrefix: "FOREST SHRUBS",
-            noTreesTitle: "No Forest Scenery Selected",
-            noTreesStatus: "No forest trees or shrubs selected; forest shore built without scenery.",
-            noTreesBody: "Forest shore was built without trees or shrubs. Click a Tree or Shrub slot under River Style to choose objects.",
-            emptyAvailStatus: "No shrub or rock objects are loaded in this park.",
-            confirmClearTitle: "Clear Selected Shrubs & Rocks",
-            confirmClearBody: "Are you sure you want to clear all selected Forest shrubs & rocks?",
-            confirmClearButton: "Clear Shrubs"
-        };
-    }
-    if (mode === "rocky_trees") {
-        return {
-            mode: "rocky_trees",
-            pickerTitle: "Rocky Shore Trees",
-            slotPrefix: "Rocky tree",
-            logPrefix: "Rocky Shore trees",
-            diagPrefix: "ROCKY SHORE TREES",
-            noTreesTitle: "No Rocky Shore Scenery Selected",
-            noTreesStatus: "No trees or shrubs selected; rocky shore built without scenery.",
-            noTreesBody: "Rocky shore was built without trees or shrubs. Click a Tree or Shrub slot under River Style to choose objects.",
-            emptyAvailStatus: "No tree objects are loaded in this park.",
-            confirmClearTitle: "Clear Selected Rocky Trees",
-            confirmClearBody: "Are you sure you want to clear all selected Rocky Shore trees?",
-            confirmClearButton: "Clear Trees"
-        };
-    }
-    if (mode === "rocky_shrubs") {
-        return {
-            mode: "rocky_shrubs",
-            pickerTitle: "Rocky Shore Shrubs & Rocks",
-            slotPrefix: "Rocky shrub",
-            logPrefix: "Rocky Shore shrubs",
-            diagPrefix: "ROCKY SHORE SHRUBS",
-            noTreesTitle: "No Rocky Shore Scenery Selected",
-            noTreesStatus: "No trees or shrubs selected; rocky shore built without scenery.",
-            noTreesBody: "Rocky shore was built without trees or shrubs. Click a Tree or Shrub slot under River Style to choose objects.",
-            emptyAvailStatus: "No shrub or rock objects are loaded in this park.",
-            confirmClearTitle: "Clear Selected Shrubs & Rocks",
-            confirmClearBody: "Are you sure you want to clear all selected Rocky Shore shrubs & rocks?",
-            confirmClearButton: "Clear Shrubs"
-        };
-    }
-    if (mode === "tropical_shrubs") {
-        return {
-            mode: "tropical_shrubs",
-            pickerTitle: "Tropical Beach Shrubs & Rocks",
-            slotPrefix: "Beach shrub",
-            logPrefix: "Tropical Beach shrubs",
-            diagPrefix: "TROPICAL BEACH SHRUBS",
-            noTreesTitle: "No Beach Scenery Selected",
-            noTreesStatus: "No beach trees or shrubs selected; sandy shore built without scenery.",
-            noTreesBody: "Sandy shore was built without trees or shrubs. Click a Tree or Shrub slot under River Style to choose objects.",
-            emptyAvailStatus: "No shrub or rock objects are loaded in this park.",
-            confirmClearTitle: "Clear Selected Shrubs & Rocks",
-            confirmClearBody: "Are you sure you want to clear all selected Tropical Beach shrubs & rocks?",
-            confirmClearButton: "Clear Shrubs"
-        };
-    }
+    var cfgByMode = {
+        grassy_trees: { baseKey: "grassy", isShrub: false, mode: "grassy_trees", diagPrefix: "GRASSY TREES" },
+        grassy_shrubs: { baseKey: "grassy", isShrub: true, mode: "grassy_shrubs", diagPrefix: "GRASSY SHRUBS" },
+        forest: { baseKey: "forest", isShrub: false, mode: "forest", diagPrefix: "FOREST TREES" },
+        forest_shrubs: { baseKey: "forest", isShrub: true, mode: "forest_shrubs", diagPrefix: "FOREST SHRUBS" },
+        rocky_trees: { baseKey: "rocky", isShrub: false, mode: "rocky_trees", diagPrefix: "ROCKY SHORE TREES" },
+        rocky_shrubs: { baseKey: "rocky", isShrub: true, mode: "rocky_shrubs", diagPrefix: "ROCKY SHORE SHRUBS" },
+        tropical_shrubs: { baseKey: "tropical", isShrub: true, mode: "tropical_shrubs", diagPrefix: "TROPICAL BEACH SHRUBS" },
+        tropical: { baseKey: "tropical", isShrub: false, mode: "tropical", diagPrefix: "TROPICAL BEACH PALMS" }
+    };
+    var entry = cfgByMode[mode] || cfgByMode.tropical;
+    var styleName = riverGetStyleDisplayNameByBaseKeyV09163(entry.baseKey);
+    var isShrub = entry.isShrub;
+    var silent = entry.baseKey === "grassy";
+    var styleLower = styleName.toLowerCase();
     return {
-        mode: "tropical",
-        pickerTitle: "Tropical Beach Trees",
-        slotPrefix: "Beach tree",
-        logPrefix: "Tropical Beach trees",
-        diagPrefix: "TROPICAL BEACH PALMS",
-        noTreesTitle: "No Beach Scenery Selected",
-        noTreesStatus: "No beach trees or shrubs selected; sandy shore built without scenery.",
-        noTreesBody: "Sandy shore was built without trees or shrubs. Click a Tree or Shrub slot under River Style to choose objects.",
-        emptyAvailStatus: "No tree objects are loaded in this park.",
-        confirmClearTitle: "Clear Selected Beach Trees",
-        confirmClearBody: "Are you sure you want to clear all selected Tropical Beach trees?",
-        confirmClearButton: "Clear Trees"
+        mode: entry.mode,
+        pickerTitle: styleName + (isShrub ? " Shrubs & Rocks" : " Trees"),
+        slotPrefix: styleName + (isShrub ? " shrub" : " tree"),
+        logPrefix: styleName + (isShrub ? " shrubs" : " trees"),
+        diagPrefix: entry.diagPrefix,
+        noTreesTitle: "No " + styleName + " Scenery Selected",
+        noTreesStatus: silent ? "" : ("No " + styleLower + " trees or shrubs selected; " + styleLower + " shore built without scenery."),
+        noTreesBody: silent ? "" : (styleName + " shore was built without trees or shrubs. Click Edit... under River Style to choose objects."),
+        emptyAvailStatus: isShrub ? "No shrub or rock objects are loaded in this park." : "No tree objects are loaded in this park.",
+        confirmClearTitle: "Clear Selected " + (isShrub ? "Shrubs & Rocks" : (styleName + " Trees")),
+        confirmClearBody: "Are you sure you want to clear all selected " + styleName + (isShrub ? " shrubs & rocks?" : " trees?"),
+        confirmClearButton: isShrub ? "Clear Shrubs" : "Clear Trees"
     };
 }
 function getRiverStyleExtraHeightV09140() {
@@ -13309,8 +13224,11 @@ function riverOpenStyleSaveAsDialogV09163(){
 }
 function riverGetStyleBaseDescriptionV09163(styleObj){
     var bKey=styleObj?styleObj.baseKey:"grassy";
-    var baseNames={grassy:"Grassy",forest:"Forest (Dirt, Grass Clumps & Rock)",rocky:"Rocky Shore (Rock Ground)",riverwalk:"Riverwalk (Canal & Boardwalks)",tropical:"Tropical Beach (Sand)"};
-    var desc="Base: "+(baseNames[bKey]||"Grassy");
+    var baseTerrainSuffix={grassy:"",forest:" (Dirt, Grass Clumps & Rock)",rocky:" (Rock Ground)",riverwalk:" (Canal & Boardwalks)",tropical:" (Sand)"};
+    var baseEntry=riverFindStyleByIdV09163(bKey);
+    var defEntry=RIVER_BUILTIN_STYLE_DEFAULTS_V09163[bKey]||RIVER_BUILTIN_STYLE_DEFAULTS_V09163.grassy;
+    var baseName=(baseEntry&&baseEntry.name)?baseEntry.name:(defEntry?defEntry.name:"Default");
+    var desc="Base: "+baseName+(baseTerrainSuffix[bKey]||"");
     if(styleObj&&!styleObj.isBuiltIn&&styleObj.copiedFromId){
         var src=riverFindStyleByIdV09163(styleObj.copiedFromId);
         if(src)desc+=" | Copied from: "+src.name;
@@ -13450,7 +13368,7 @@ function riverBuildStyleEditorWidgetsV09163(draft){
                 items:["Strong","Medium","Low","Off"],
                 selectedIndex:RIVERWALK_STRAIGHTEN_MODES.indexOf(riverwalkStraightenMode),
                 isVisible:true,isDisabled:generationInProgress,
-                tooltip:"How strongly Riverwalk straightens drawn paths (Strong, Medium, Low, or Off)",
+                tooltip:"How strongly "+(draft.name||riverGetStyleDisplayNameByBaseKeyV09163("riverwalk"))+" straightens drawn paths (Strong, Medium, Low, or Off)",
                 onChange:function(i){if(i>=0&&i<RIVERWALK_STRAIGHTEN_MODES.length)setRiverwalkStraightenMode(RIVERWALK_STRAIGHTEN_MODES[i]);}},
             {type:"label",name:"canalWallStyleLabel",x:16,y:222+rwShift,width:32,height:14,
                 text:"Wall:",isVisible:true,isDisabled:wallState.disabled||generationInProgress},
@@ -14304,9 +14222,7 @@ function riverBeginBuildUndoSessionV09146() {
     var copyPts = [];
     for (i = 0; i < riverPoints.length; i++) copyPts.push({ x: riverPoints[i].x, y: riverPoints[i].y });
     var activeStyleObj = typeof riverGetActiveStyleV09163 === 'function' ? riverGetActiveStyleV09163() : null;
-    var styleNames = ["Grassy", "Forest", "Rocky Shore", "Riverwalk", "Tropical Beach"];
-    var styleIdx = typeof getLandscapingDropdownIndex === 'function' ? getLandscapingDropdownIndex() : 0;
-    var styleLabel = activeStyleObj ? activeStyleObj.name : (styleNames[styleIdx] || 'River');
+    var styleLabel = (activeStyleObj && activeStyleObj.name) ? activeStyleObj.name : 'River';
     var rec = {
         committed: false,
         buildNumber: ++riverUndoSeqV09147,
@@ -15039,7 +14955,7 @@ function setRiverwalkStraightenMode(mode) {
     riverHighlightWidthSignature = "";
     invalidateRiverAnalysis();
     if (riverPoints.length > 0 && !riverPreviewDismissedAfterBuild) refreshPathPreview();
-    log("Riverwalk auto-straighten set to " + mode + ".");
+    log(riverGetStyleDisplayNameByBaseKeyV09163("riverwalk") + " auto-straighten set to " + mode + ".");
     maybeAutoSaveUserSettings();
     refreshWindow();
 }
@@ -16826,16 +16742,19 @@ function getBankRaiseActionFromOriginalPath(tile) {
 function buildRiverTerrainPlan(tiles, paintedBedExclusions, options) {
     var isRiverwalk = typeof selectedBankType !== "undefined" && selectedBankType === "riverwalk";
     if (isRiverwalk) {
+        var canalName = typeof riverGetStyleDisplayNameByBaseKeyV09163 === "function"
+            ? riverGetStyleDisplayNameByBaseKeyV09163("riverwalk")
+            : "Canal";
         var rwRefHeight = null;
         for (var rwi = 0; rwi < tiles.length; rwi++) {
             var rwSurf = getSurface(tiles[rwi].x, tiles[rwi].y);
             if (!rwSurf) continue;
             if (rwSurf.slope !== 0) {
-                return { error: "Riverwalk canal sections require completely flat, unsloped terrain across each riverbed section." };
+                return { error: canalName + " canal sections require completely flat, unsloped terrain across each riverbed section." };
             }
             if (rwRefHeight === null) rwRefHeight = rwSurf.baseHeight;
             if (rwSurf.baseHeight !== rwRefHeight) {
-                return { error: "Riverwalk canal sections require each flat riverbed section to share one elevation." };
+                return { error: canalName + " canal sections require each flat riverbed section to share one elevation." };
             }
         }
         if (rwRefHeight === null) return { error: "Could not determine the starting terrain height." };
@@ -18718,32 +18637,19 @@ function riverFlushUnifiedSceneryV09152(styleKey, pendingMap, structural, label)
     var styleMeta = {
         grassy: {
             enabled: typeof getActiveDualSceneryStyleV09150 === 'function' && getActiveDualSceneryStyleV09150() === 'grassy',
-            treeMode: 'grassy_trees', shrubMode: 'grassy_shrubs', diagPrefix: 'GRASSY SCENERY',
-            silentWhenEmpty: true,
-            noTitle: 'No Grassy Scenery Selected',
-            noStatus: '',
-            noBody: ''
+            treeMode: 'grassy_trees', shrubMode: 'grassy_shrubs', diagPrefix: 'GRASSY SCENERY', silentWhenEmpty: true
         },
         forest: {
             enabled: !!landscapingOptions.lushVegetation,
-            treeMode: 'forest', shrubMode: 'forest_shrubs', diagPrefix: 'FOREST TREES',
-            noTitle: 'No Forest Scenery Selected',
-            noStatus: 'No forest trees or shrubs selected; forest shore built without scenery.',
-            noBody: 'Forest shore was built without trees or shrubs. Click a Tree or Shrub slot under River Style to choose objects.'
+            treeMode: 'forest', shrubMode: 'forest_shrubs', diagPrefix: 'FOREST TREES'
         },
         rocky: {
             enabled: !!landscapingOptions.rockyShore,
-            treeMode: 'rocky_trees', shrubMode: 'rocky_shrubs', diagPrefix: 'ROCKY SHORE SCENERY',
-            noTitle: 'No Rocky Shore Scenery Selected',
-            noStatus: 'No trees or shrubs selected; rocky shore built without scenery.',
-            noBody: 'Rocky shore was built without trees or shrubs. Click a Tree or Shrub slot under River Style to choose objects.'
+            treeMode: 'rocky_trees', shrubMode: 'rocky_shrubs', diagPrefix: 'ROCKY SHORE SCENERY'
         },
         tropical: {
             enabled: !!landscapingOptions.sandyShore,
-            treeMode: 'tropical', shrubMode: 'tropical_shrubs', diagPrefix: 'TROPICAL BEACH PALMS',
-            noTitle: 'No Beach Scenery Selected',
-            noStatus: 'No beach trees or shrubs selected; sandy shore built without scenery.',
-            noBody: 'Sandy shore was built without trees or shrubs. Click a Tree or Shrub slot under River Style to choose objects.'
+            treeMode: 'tropical', shrubMode: 'tropical_shrubs', diagPrefix: 'TROPICAL BEACH PALMS'
         }
     }[styleKey];
     if (!styleMeta || !styleMeta.enabled || landscapingWidth <= 0 || !pendingKeys.length) return;
@@ -18752,14 +18658,15 @@ function riverFlushUnifiedSceneryV09152(styleKey, pendingMap, structural, label)
     var resolvedShrubs = riverResolveSelectedTreesV09141(styleMeta.shrubMode);
     if (!resolvedTrees.length && !resolvedShrubs.length) {
         if (styleMeta.silentWhenEmpty) {
-            addDiagnostic(styleMeta.diagPrefix + ' ' + label + ' skipped: no trees or shrubs selected (plain grassy banks).', false);
+            addDiagnostic(styleMeta.diagPrefix + ' ' + label + ' skipped: no trees or shrubs selected (plain banks).', false);
             return 'empty_silent';
         }
+        var tMeta = getTreeStyleMetaV09141(styleMeta.treeMode);
         addDiagnostic(styleMeta.diagPrefix + ' ' + label + ' skipped: no trees or shrubs selected (0/' + TROPICAL_TREE_MAX_SLOTS + ').', false);
-        statusText = styleMeta.noStatus;
+        statusText = tMeta.noTreesStatus;
         if (typeof refreshWindow === 'function') refreshWindow();
         if (typeof ui !== 'undefined' && ui && typeof ui.showError === 'function') {
-            ui.showError(styleMeta.noTitle, styleMeta.noBody);
+            ui.showError(tMeta.noTreesTitle, tMeta.noTreesBody);
         }
         return 'no_scenery';
     }
@@ -21647,11 +21554,11 @@ function generateRiver(overrideTiles, completedCallback, constructionOptions) {
                 riverClearCompletedSelectionV09134();
             }
             statusText = (palmFlushRes === 'no_scenery' || palmFlushRes === 'no_trees')
-                ? 'No beach trees or shrubs selected; sandy shore built without scenery.'
+                ? getTreeStyleMetaV09141('tropical').noTreesStatus
                 : ((forestFlushRes === 'no_scenery' || forestFlushRes === 'no_trees')
-                    ? 'No forest trees or shrubs selected; forest shore built without scenery.'
+                    ? getTreeStyleMetaV09141('forest').noTreesStatus
                     : (rockyFlushRes === 'no_scenery'
-                        ? 'No trees or shrubs selected; rocky shore built without scenery.'
+                        ? getTreeStyleMetaV09141('rocky_trees').noTreesStatus
                         : (generateWater
                             ? "River, banks, and water generated successfully. Water Level: " + waterLevel + ". Total River Width: " + totalWidth + " tiles."
                             : "Riverbed and all bank rings generated successfully. Total River Width: " + totalWidth + " tiles.")));
