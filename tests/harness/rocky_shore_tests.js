@@ -313,6 +313,8 @@ function createHarness(opts) {
     const h = createHarness();
     h.menuItems['Water Wizard']();
     h.ctx.setLandscapingOption('rockyShore', true);
+    h.ctx.selectedRockyTrees = [];
+    h.ctx.selectedRockyShrubs = [];
     h.ctx.landscapingWidth = 2;
     const res = h.ctx.riverPaintRockyShoreV09149(
         [{ x: 10, y: 10 }, { x: 11, y: 10 }],
@@ -407,6 +409,8 @@ function createHarness(opts) {
     const h = createHarness();
     h.menuItems['Water Wizard']();
     h.ctx.setLandscapingOption('rockyShore', true);
+    h.ctx.selectedRockyTrees = [];
+    h.ctx.selectedRockyShrubs = [];
     h.ctx.riverWidth = 2;
     h.ctx.riverDepth = 2;
     h.ctx.waterLevel = 1;
@@ -510,6 +514,8 @@ function createHarness(opts) {
     const h1 = createHarness({ sharedStore });
     h1.menuItems['Water Wizard']();
     h1.ctx.setLandscapingOption('rockyShore', true);
+    h1.ctx.selectedRockyTrees = [];
+    h1.ctx.selectedRockyShrubs = [];
     h1.ctx.setSceneryGroupDensityV09152('rocky', 'trees', 'high');
     h1.ctx.setSceneryGroupDensityV09152('rocky', 'shrubs', 'low');
     h1.ctx.toggleTropicalTreeSelectionV09140('rct2.scenery_small.tcf', 'rocky_trees');
