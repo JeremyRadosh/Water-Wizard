@@ -392,8 +392,8 @@ function maxCollinearCount(group) {
     assert.equal(h.placedScenery.length, 0, 'Must place 0 scenery when no beach trees or shrubs are selected');
     assert.equal(h.tiles[15][20].elements[0].surfaceStyle, 6, 'Sandy shore terrain must still be painted');
     assert.equal(h.uiErrors.length, 1, 'Must show in-game message when 0 beach trees and shrubs are selected');
-    assert.equal(h.uiErrors[0].title, 'No Beach Scenery Selected');
-    assert(h.ctx.statusText.includes('No beach trees or shrubs selected'));
+    assert.equal(h.uiErrors[0].title, 'No Tropical Beach Scenery Selected');
+    assert(h.ctx.statusText.toLowerCase().includes('no tropical beach trees or shrubs selected'));
 
     const hShrub = buildSandbox(palms, 50, 40);
     hShrub.ctx.toggleTropicalTreeSelectionV09140('rct2.scenery_small.tsh0', 'tropical_shrubs');
