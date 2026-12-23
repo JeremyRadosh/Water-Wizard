@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9163 (Modal Edit Style popup, pre-populated built-in styles, Save/Save As custom styles).
+// Water Wizard — experimental v0.9164 (Fix unbuildable 1-tile ridge single-drop waterfalls in topological planner).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9163";
+var PLUGIN_VERSION = "0.9164";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // OpenRCT2 colour index for recolorable waterfall walls (7 = Light blue).
 var WATERFALL_WALL_DEFAULT_COLOUR = 7;
@@ -5079,10 +5079,10 @@ function waterfallPlanTopologicalCandidate(candidate){
             routeInfo:{pathLength:shortest,turns:'lower-lake-anchored',directions:4,
                 layers:shortest,first:upper[0],last:lower[0]}};
     }
-    function topologyBankExposureV09042(zone,wetByZone,useFacingLowCorner){
-        var risk=0,edgesFound=0,max=0;
-        for(var ei=0;ei<channelCells.length;ei++){
-            var pt=channelCells[ei],id=key(pt.x,pt.y),z=wetByZone[zone[id]];
+    function topologyBankExposureV09042(zone,wetByZone,useFacingLowCorner,customCells){
+        var risk=0,edgesFound=0,max=0,list=customCells||channelCells;
+        for(var ei=0;ei<list.length;ei++){
+            var pt=list[ei],id=key(pt.x,pt.y),z=wetByZone[zone[id]];
             for(var dir=0;dir<4;dir++){
                 var nx=pt.x+dirs[dir][0],ny=pt.y+dirs[dir][1],nid=key(nx,ny);
                 if(zone[nid]!==undefined)continue;
@@ -5106,16 +5106,17 @@ function waterfallPlanTopologicalCandidate(candidate){
         }
         return {risk:risk,count:edgesFound,max:max};
     }
-    function buildBalancedSingleV09042(allowZeroApproach){
+    function buildBalancedSingleV09042(allowZeroApproach,customCells,customChannel){
         var allCandidates=[],fromBase=worldZToBaseHeight(upperWet-waterLevel*WATER_SURFACE_STEP_Z);
         var toBase=worldZToBaseHeight(lowerWet-waterLevel*WATER_SURFACE_STEP_Z);
+        var cellList=customCells||channelCells,cellMap=customChannel||channel;
         var farthest=0;
-        channelCells.forEach(function(pt){farthest=Math.max(farthest,dU[key(pt.x,pt.y)]);});
+        cellList.forEach(function(pt){farthest=Math.max(farthest,dU[key(pt.x,pt.y)]);});
         var minCutoff=allowZeroApproach?0:1;
         for(var cutoff=minCutoff;cutoff<=farthest;cutoff++){
             var zone={},approach=[],lowerCells=[],face=[],runout=[],lowTouch=false,valid=true;
-            for(var i=0;i<channelCells.length;i++){
-                var pt=channelCells[i],id=key(pt.x,pt.y),upperSide=cutoff>0&&dU[id]<=cutoff&&!lowerTouch[id];
+            for(var i=0;i<cellList.length;i++){
+                var pt=cellList[i],id=key(pt.x,pt.y),upperSide=cutoff>0&&dU[id]<=cutoff&&!lowerTouch[id];
                 var sf=getSurface(pt.x,pt.y),target=upperSide?fromBase:toBase;
                 if((cutoff>0&&upperTouch[id]&&!upperSide)||lowerTouch[id]&&upperSide||!sf||Math.abs(sf.baseHeight-target)>40||
                    (upperSide&&target>sf.baseHeight+2)){valid=false;break;}
@@ -5129,7 +5130,7 @@ function waterfallPlanTopologicalCandidate(candidate){
             }});
             while(head<q.length){var p=q[head++];for(var di=0;di<4;di++){
                 var nx=p.x+dirs[di][0],ny=p.y+dirs[di][1],nid=key(nx,ny);
-                if(zone[nid]===1&&!lowFed[nid]){lowFed[nid]=true;q.push(channel[nid]);}
+                if(zone[nid]===1&&!lowFed[nid]){lowFed[nid]=true;q.push(cellMap[nid]);}
             }}
             if(q.length!==lowerCells.length)continue;
             var walls=0;
@@ -5150,7 +5151,7 @@ function waterfallPlanTopologicalCandidate(candidate){
                 if(sf&&sf.waterHeight===lowerWet){valid=false;break;}
             }
             if(!valid)continue;
-            var score=topologyBankExposureV09042(zone,[upperWet,lowerWet],!!allowZeroApproach);
+            var score=topologyBankExposureV09042(zone,[upperWet,lowerWet],!!allowZeroApproach,cellList);
             allCandidates.push({zone:zone,approach:approach,face:face,runout:runout,
                 exposure:score,walls:walls,cutoff:cutoff});
         }
@@ -5175,6 +5176,50 @@ function waterfallPlanTopologicalCandidate(candidate){
             topologyEdges:best.walls,routeInfo:{pathLength:shortest,turns:'balanced-single',directions:4,
                 layers:shortest,first:upper[0],last:lower[0]}};
     }
+    function collectGuideAnchoredDirectDropV09164(){
+        var directById={},directList=[];
+        for(var ci=0;ci<channelCells.length;ci++){
+            var cpt=channelCells[ci],cid=key(cpt.x,cpt.y);
+            if(dU[cid]===1&&dL[cid]===1){directById[cid]=cpt;directList.push(cpt);}
+        }
+        if(!directList.length)return null;
+        var seenComp={},comps=[];
+        for(var si=0;si<directList.length;si++){
+            var seed=directList[si],sid=key(seed.x,seed.y);
+            if(seenComp[sid])continue;
+            seenComp[sid]=true;
+            var cq=[seed],ch=0,group=[],guideHits=0,minGD=Infinity;
+            while(ch<cq.length){
+                var cur=cq[ch++],curId=key(cur.x,cur.y);
+                group.push(cur);
+                if(guideSet[curId])guideHits++;
+                var gd=guideDistance(cur.x,cur.y);
+                if(gd<minGD)minGD=gd;
+                for(var di=0;di<4;di++){
+                    var nid=key(cur.x+dirs[di][0],cur.y+dirs[di][1]);
+                    if(directById[nid]&&!seenComp[nid]){seenComp[nid]=true;cq.push(directById[nid]);}
+                }
+            }
+            comps.push({group:group,guideHits:guideHits,minGD:minGD});
+        }
+        comps.sort(function(a,b){return b.guideHits-a.guideHits || a.minGD-b.minGD || b.group.length-a.group.length;});
+        var chosen=comps[0];
+        if(!chosen||(!chosen.guideHits&&chosen.minGD>1))return null;
+        var outCells=chosen.group.slice(),outMap={};
+        outCells.forEach(function(pt){outMap[key(pt.x,pt.y)]=pt;});
+        // Include pure-runout outer corner tiles wedged between 2+ drop faces of this component
+        // so 1-tile dry corner pillars are drained cleanly without adding extra drop wall edges.
+        for(var ri=0;ri<channelCells.length;ri++){
+            var rpt=channelCells[ri],rid=key(rpt.x,rpt.y);
+            if(outMap[rid]||upperTouch[rid]||!lowerTouch[rid])continue;
+            var adj=0;
+            for(var rdi=0;rdi<4;rdi++){
+                if(outMap[key(rpt.x+dirs[rdi][0],rpt.y+dirs[rdi][1])])adj++;
+            }
+            if(adj>=2){outMap[rid]=rpt;outCells.push(rpt);}
+        }
+        return {cells:outCells,map:outMap};
+    }
     var largeHybridTopoV09042=rwbTC05PartialSessionV09036&&channelCells.length>100&&height>=192;
     if(steps===1){
         if(typeof selectedBankType!=='undefined'&&selectedBankType==='riverwalk'&&!c.waterJoinShoreline){
@@ -5193,6 +5238,23 @@ function waterfallPlanTopologicalCandidate(candidate){
                 log('WATERFALL SINGLE-DROP SAFE FALLBACK: '+nearLake.error+
                     ' Using bank-supported, lower-lake-connected split.');
                 return alternative;
+            }
+            var zeroApproachAlt=buildBalancedSingleV09042(true);
+            if(zeroApproachAlt){
+                log('WATERFALL SINGLE-DROP ZERO-APPROACH FALLBACK: '+nearLake.error+
+                    ' Using direct shore-anchored lower drop.');
+                return zeroApproachAlt;
+            }
+            if(shortest===1){
+                var directCorridor=collectGuideAnchoredDirectDropV09164();
+                if(directCorridor){
+                    var directAlt=buildBalancedSingleV09042(true,directCorridor.cells,directCorridor.map);
+                    if(directAlt){
+                        log('WATERFALL SINGLE-DROP 1-TILE CORRIDOR FALLBACK: '+nearLake.error+
+                            ' Isolated guide-anchored 1-tile drop ('+directAlt.dropTiles.length+' cells).');
+                        return directAlt;
+                    }
+                }
             }
             return invalid('Single-drop corridor cannot be built without '+
                 'excavating disconnected terrain: '+nearLake.error+

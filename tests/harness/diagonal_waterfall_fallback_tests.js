@@ -255,4 +255,55 @@ function auditExposedWetEdges(W, H, cells, walls, x0, x1, y0, y1) {
     assert.equal(JSON.parse(JSON.stringify(hStraight.ctx.waterfallWizardSelections))[0].state, 'built');
 }
 
+// 3. 1-tile sloped ridge between irregular upper basin & wide lower pool (TC17 unbuildable single-drop regression):
+//    Must fall back cleanly to zero-approach / guide-anchored 1-tile drop when slack=1 pulls disconnected side spurs,
+//    building cleanly with 0 exposed wet edges instead of failing with "fragmented, bent or has multiple falling edges".
+{
+    const W = 50, H = 50;
+    const h1Tile = buildSandbox(W, H, (x, y) => {
+        if (y <= 17) return { b: 12, s: 0, w: 96 };
+        if (y === 18) return { b: 14, s: 9, w: 0 };
+        if (x >= 26 && y === 19) return { b: 14, s: 12, w: 0 };
+        if (x === 26 && y === 20) return { b: 14, s: 12, w: 0 };
+        if (x === 26 && y === 21) return { b: 14, s: 0, w: 0 };
+        if (x === 26 && y === 22) return { b: 14, s: 12, w: 0 };
+        if (x >= 27 && y >= 18) return { b: 12, s: 0, w: 96 };
+        if (x <= 25 && y >= 19 && y <= 28) return { b: 14, s: 0, w: 112 };
+        return { b: 14, s: 0, w: 0 };
+    });
+
+    // Mark painted footprint covering upper mouth, 1-tile ridge (y=18, x=20..25), and nearby spur across gap (26,20)/(26,22)
+    const painted = [];
+    for (let y = 16; y <= 24; y++) {
+        for (let x = 18; x <= 28; x++) {
+            painted.push({ x, y });
+        }
+    }
+    h1Tile.ctx.getPaintedRiverbedTiles = () => painted;
+    h1Tile.ctx.waterfallGetAuthorizedFootprint = () => {
+        const m = {};
+        painted.forEach(p => { m[p.x + ',' + p.y] = true; });
+        return m;
+    };
+    const cand = {
+        upper: { region: 1, z: 128 },
+        lower: { region: 2, z: 112 },
+        guideTiles: [{ x: 21, y: 18 }, { x: 22, y: 18 }, { x: 23, y: 18 }, { x: 24, y: 18 }],
+        upperContact: [{ x: 20, y: 19 }, { x: 21, y: 19 }, { x: 22, y: 19 }, { x: 23, y: 19 }, { x: 24, y: 19 }, { x: 25, y: 19 }],
+        lowerContact: [{ x: 20, y: 17 }, { x: 21, y: 17 }, { x: 22, y: 17 }, { x: 23, y: 17 }, { x: 24, y: 17 }, { x: 25, y: 17 }],
+        geometry: {
+            axis: 'y',
+            upperMouth: { width: 6 },
+            lowerMouth: { width: 20 },
+            irregular: true
+        }
+    };
+    h1Tile.ctx.riverDepth = 3;
+    h1Tile.ctx.waterLevel = 2;
+    const plan = JSON.parse(JSON.stringify(h1Tile.ctx.waterfallPlanTopologicalCandidate(cand)));
+    assert.equal(plan.valid, true, '1-tile ridge with nearby fragmented spur must produce valid single-drop plan');
+    assert.equal(plan.steps, 1);
+    assert(plan.dropTiles.length >= 5, 'Must recover continuous 1-tile falling face: ' + JSON.stringify(plan.dropTiles));
+}
+
 console.log('PASS: diagonal_waterfall_fallback_tests');
