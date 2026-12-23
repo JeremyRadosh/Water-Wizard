@@ -8,10 +8,10 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)](https://github.com/JeremyRadosh/Water-Wizard/blob/main/LICENSE)
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/JeremyRadosh/Water-Wizard/main/docs/media/hero-waterway.PNG" alt="Water Wizard building a curved Forest river, lake island, and stepped waterfalls in OpenRCT2" width="760">
+  <img src="https://raw.githubusercontent.com/JeremyRadosh/Water-Wizard/main/docs/media/hero-waterway.PNG" alt="Water Wizard compact window and Edit Style popup beside Grassy rivers and stepped waterfalls in OpenRCT2" width="760">
 </p>
 <p align="center">
-  <em>Building a Forest river, two stepped waterfalls, and a wooded lake island directly inside OpenRCT2 (v0.9165).</em>
+  <em>Building Grassy waterways and stepped waterfalls alongside the modal <strong>Edit Style</strong> popup in OpenRCT2 (v0.9165).</em>
 </p>
 
 ---
@@ -49,10 +49,10 @@
 - **LIFO Undo & Clear:** **Undo** steps backward across both draw strokes/segments and erase actions in order; **Clear** resets the current selection after confirmation.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/JeremyRadosh/Water-Wizard/main/docs/media/draw-preview.PNG" alt="Highlight riverbed only mode showing an unselected lake island loop before building" width="720">
+  <img src="https://raw.githubusercontent.com/JeremyRadosh/Water-Wizard/main/docs/media/draw-preview.PNG" alt="Highlight riverbed only mode showing the highlighted water channel grid before building" width="720">
 </p>
 <p align="center">
-  <em>Using <strong>Highlight riverbed only</strong> to preview the exact water channel and leave a clean interior island before building.</em>
+  <em>Using <strong>Highlight riverbed only</strong> to preview the exact water channel footprint before building.</em>
 </p>
 
 ---
