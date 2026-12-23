@@ -269,4 +269,63 @@ for (const mode of ['direct', 'sharedStorage']) {
         mode + ': Second click must delete selected test case');
 }
 
+// Test C: Custom style identity (activeStyleId & activeStyleName) persists across Test Case Save/Load
+// both for pre-build drawn paths AND post-build riverLastBuiltFixtureV09134 snapshots (TC17 regression).
+{
+    const sharedStore = {};
+    const env = makeMockEnv(sharedStore);
+    const wwCtx = bootPlugin(wwSrc, env);
+    const testerCtx = bootPlugin(testerSrc, env, { __waterWizardTestBridge: wwCtx.__waterWizardTestBridge });
+    env.menuItems['Water Wizard']();
+    env.menuItems['Water Wizard Tester']();
+
+    // Select Grassy and create a custom style named "Grassy Spring" via real Save As path
+    vm.runInContext(
+        'riverSelectStyleByIdV09163("grassy"); riverOpenStyleEditorV09163(); riverSaveAsPendingNameV09163 = "Grassy Spring"; riverConfirmStyleSaveAsV09163();',
+        wwCtx
+    );
+    const createdStyleId = vm.runInContext('activeStyleIdV09163', wwCtx);
+    assert.equal(vm.runInContext('riverGetActiveStyleV09163().name', wwCtx), 'Grassy Spring');
+
+    // 1) Pre-build drawn river save/load preserves "Grassy Spring"
+    vm.runInContext('riverPoints = [{ x: 20, y: 20 }, { x: 21, y: 20 }]; riverStrokeStarts = [0]; riverErasedPoints = {}; riverLastBuiltFixtureV09134 = null;', wwCtx);
+    const testerWin = env.ui.getWindow('ww-tester-window');
+    testerWin.findWidget('wwTesterSaveButton').onClick();
+    env.ui._submitText('TC17 Style Pre');
+    const savedStore = sharedStore['OpenAI.RiverWaterfallBuilder.NamedTestData.v1'];
+    assert.equal(savedStore.cases['TC17 Style Pre'].activeStyleId, createdStyleId);
+    assert.equal(savedStore.cases['TC17 Style Pre'].activeStyleName, 'Grassy Spring');
+
+    // Switch away to Forest, then Load "TC17 Style Pre" -> must restore "Grassy Spring" instead of resetting to "Grassy"
+    vm.runInContext('riverSelectStyleByIdV09163("forest");', wwCtx);
+    assert.equal(vm.runInContext('riverGetActiveStyleV09163().name', wwCtx), 'Forest');
+    env.ui.getWindow('ww-tester-window').findWidget('wwTesterLoadButton').onClick();
+    assert.equal(vm.runInContext('riverGetActiveStyleV09163().name', wwCtx), 'Grassy Spring',
+        'Pre-build loaded Test Case must restore custom style Grassy Spring');
+
+    // 2) Post-build snapshot (riverLastBuiltFixtureV09134 after clearing drawn riverPoints) preserves "Grassy Spring"
+    vm.runInContext(
+        'riverPoints = []; riverStrokeStarts = []; riverLastBuiltFixtureV09134 = buildRiverFixtureSnapshotV09164([[30, 30], [31, 30]], [0], [], []);',
+        wwCtx
+    );
+    env.ui.getWindow('ww-tester-window').findWidget('wwTesterSaveButton').onClick();
+    env.ui._submitText('TC17 Style Post');
+    assert.equal(savedStore.cases['TC17 Style Post'].activeStyleId, createdStyleId);
+    assert.equal(savedStore.cases['TC17 Style Post'].activeStyleName, 'Grassy Spring');
+
+    vm.runInContext('riverSelectStyleByIdV09163("rocky");', wwCtx);
+    assert.equal(vm.runInContext('riverGetActiveStyleV09163().name', wwCtx), 'Rocky Shore');
+    env.ui.getWindow('ww-tester-window').findWidget('wwTesterLoadButton').onClick();
+    assert.equal(vm.runInContext('riverGetActiveStyleV09163().name', wwCtx), 'Grassy Spring',
+        'Post-build loaded Test Case must restore custom style Grassy Spring');
+
+    // 3) Fallback match by activeStyleName if activeStyleId differs (e.g. recreated style across parks)
+    savedStore.cases['TC17 Style Post'].activeStyleId = 'custom_other_machine_id';
+    vm.runInContext('riverSelectStyleByIdV09163("forest");', wwCtx);
+    env.ui.getWindow('ww-tester-window').findWidget('wwTesterLoadButton').onClick();
+    assert.equal(vm.runInContext('riverGetActiveStyleV09163().name', wwCtx), 'Grassy Spring',
+        'Name fallback must match Grassy Spring when activeStyleId belongs to another instance');
+    void testerCtx;
+}
+
 console.log('PASS: clean end-user UI, stencil removal, and Water Wizard Tester bridge (direct + sharedStorage) verified');
