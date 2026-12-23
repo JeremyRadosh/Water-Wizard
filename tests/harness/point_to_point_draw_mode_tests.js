@@ -142,11 +142,11 @@ const sharedStore = {};
     assert.deepEqual(Array.from(dd.items), ['Freehand Drag', 'Point-to-Point']);
     assert.equal(dd.selectedIndex, 0, 'Default Draw Mode must be Freehand Drag');
 
-    // Switch to Riverwalk -> Draw Mode remains visible
-    win.findWidget('landscapingTypeDropdown').onChange(3);
+    // Switch to Riverwalk (alphabetical index 2) -> Draw Mode remains visible
+    win.findWidget('landscapingTypeDropdown').onChange(2);
     assert.notEqual(dd.isVisible, false, 'Draw Mode dropdown must stay available in Riverwalk style');
 
-    // Switch to Tropical Beach -> still available; toggle to Point-to-Point and verify persistence
+    // Switch to Tropical Beach (alphabetical index 4) -> still available; toggle to Point-to-Point and verify persistence
     win.findWidget('landscapingTypeDropdown').onChange(4);
     dd.onChange(1);
     assert.equal(h.ctx.riverDrawModeV09160, 'point');
@@ -248,8 +248,7 @@ const sharedStore = {};
     const h = createHarness(80, 80, {});
     h.menuItems['Water Wizard']();
     const win = h.ui.getWindow('river-waterfall-builder');
-    win.findWidget('landscapingTypeDropdown').onChange(3); // Riverwalk
-    win.findWidget('riverwalkStraightenDropdown').onChange(0); // Strong
+    win.findWidget('landscapingTypeDropdown').onChange(2); // Riverwalk (defaults Strong)
     win.findWidget('drawModeDropdown').onChange(1); // Point-to-Point
     win.findWidget('selectPathButton').onClick();
     const tool = h.getActiveTool();
