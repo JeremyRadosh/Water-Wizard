@@ -6,7 +6,7 @@ Only verified development and release milestones are listed. A version being pre
 
 ### v0.9165 — December 23, 2026 (Beta Release on `main`)
 - Third beta promotion to `main` covering `v0.9163` through `v0.9165`, explicitly approved by the project owner after in-game OpenRCT2 testing (`Plugin API v127`).
-- Updated [README.md](README.md) for `v0.9165` to document the compact `340x450` main window, modal **Edit Style** popup, custom **Save As...** styles, and corner/1-tile waterfall reliability fixes.
+- Updated [README.md](README.md) and refreshed all 6 OpenRCT2 screenshots (`docs/media/*.PNG`) for `v0.9165` showing the compact `340x450` main window, modal **Edit Style** popup, custom **Save As...** styles, and updated river/waterfall previews.
 - **Modal Edit Style Popup & Custom Styles (`v0.9163`, Closes #138, PR #141 / PR #143):**
   - Moved style configuration controls (**Edge** width, **Auto-straighten**, **Wall** / **Path** / **Fence** + colors, **Trees** & **Shrubs/Rocks** pickers, densities, and item ratios) into a dedicated modal **Edit Style** popup (`rwb-style-editor`) using isolated temporary drafts (`Save`, **Save As...**, `Cancel`, and `Reset Default` on built-ins).
   - Streamlined the main Water Wizard River tab (`340x450`) with an alphabetically sorted **Style** dropdown, **Edit...** button, and confirmation-guarded **Delete** icon button for user-created custom styles (`copiedFromId` fallback on delete).
