@@ -281,6 +281,13 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     }
 }
 
+function openStyleEditor(h, win) {
+    win.findWidget('editStyleButton').onClick();
+    const ed = h.ui.getWindow('rwb-style-editor');
+    assert(ed, 'Edit Style modal popup must open');
+    return ed;
+}
+
 // 1. Layout, native tabs, zero overlap, flat 1-level groups, and colour picker visibility (Fidwell park)
 {
     const h = createHarness();
@@ -288,19 +295,26 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     const win = h.ui.getWindow('river-waterfall-builder');
     assert(win, 'Main window must open');
     assert.equal(win.width, 340);
-    assert.equal(win.height, 662);
+    assert.equal(win.height, 450);
     assert.equal(win.findWidget('statusLabel'), null, 'Cramped statusLabel line must be removed from main window');
     assert.equal(win.findWidget('riverBankTypeDropdown'), null, 'Redundant Bank dropdown must be removed in unified Style UI');
     assert.deepEqual(Array.from(win.findWidget('landscapingTypeDropdown').items),
-        ['Grassy', 'Forest', 'Rocky Shore', 'Riverwalk', 'Tropical Beach']);
+        ['Forest', 'Grassy', 'Riverwalk', 'Rocky Shore', 'Tropical Beach']);
+    assert.equal(win.findWidget('landscapingTypeDropdown').selectedIndex, 1, 'Default Grassy style sorts alphabetically at index 1');
     assert.equal(win.findWidget('landscapingDensityLabel'), null, 'Obsolete single global Density label must be removed');
     assert.equal(win.findWidget('landscapingDensityDropdown'), null, 'Obsolete single global Density dropdown must be removed');
+    assert.equal(win.findWidget('landscapingWidthSpinner'), null, 'Edge spinner must live inside Edit Style popup');
+    const editBtn = win.findWidget('editStyleButton');
+    const delBtn = win.findWidget('deleteStyleButton');
+    assert(editBtn && editBtn.type === 'button' && editBtn.text === 'Edit...', 'Edit... button expected on River Style');
+    assert(delBtn && delBtn.type === 'button' && delBtn.image === 'demolish' && delBtn.isDisabled === true,
+        'Trash Delete button must be disabled for built-in styles');
     assert.equal(win.tabs.length, 2);
     assert.equal(win.tabs[0].image, 'water');
     assert.deepEqual(JSON.parse(JSON.stringify(win.tabs[1].image)), { frameBase: 5367, frameCount: 8, frameDuration: 4 });
     assert.equal(win.tabIndex, 0);
 
-    // Three flat 1-level groupboxes on River tab (no blank outer wrapper or blank totals box)
+    // Four flat 1-level groupboxes on River tab
     const groups = win.widgets.filter(w => w.type === 'groupbox');
     assert.deepEqual(groups.map(g => g.text), ['River Dimensions', 'River Style', 'Waterfall Settings', 'Build Waterway']);
     assert.equal(win.findWidget('totalWidthLabel').y, win.findWidget('landscapingTotalLabel').y,
@@ -316,11 +330,21 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     }
     assertNoNonGroupOverlap(win.widgets, 'River tab');
 
-    // Four native OpenRCT2 spinner widgets
-    for (const name of ['riverWidthSpinner', 'riverDepthSpinner', 'waterLevelSpinner', 'landscapingWidthSpinner', 'eraserSizeSpinner']) {
+    // Four native OpenRCT2 spinner widgets on main window (Edge moved to Edit Style popup)
+    for (const name of ['riverWidthSpinner', 'riverDepthSpinner', 'waterLevelSpinner', 'eraserSizeSpinner']) {
         const sp = win.findWidget(name);
         assert(sp && sp.type === 'spinner', 'Expected native spinner: ' + name);
     }
+
+    // Open Edit Style modal for Grassy -> verify Edge spinner, zero overlap, and Cancel closes cleanly
+    const ed = openStyleEditor(h, win);
+    assert.equal(ed.height, 338);
+    assert.equal(ed.findWidget('styleEditorNameBox').isDisabled, true, 'Built-in style name must be read-only');
+    assert.equal(ed.findWidget('styleEditorResetButton').isVisible, true);
+    assert.equal(ed.findWidget('landscapingWidthSpinner').type, 'spinner');
+    assertNoNonGroupOverlap(ed.widgets, 'Edit Style modal (Grassy)');
+    ed.findWidget('styleEditorCancelButton').onClick();
+    assert.equal(h.ui.getWindow('rwb-style-editor'), null);
 
     // Fidwell colorable waterfall present -> colour picker is visible and defaults to Light blue (7)
     const colourLabel = win.findWidget('waterfallColourLabel');
@@ -346,8 +370,9 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(poolWidthDropdown.isDisabled, false, 'Pool width must be enabled for user choice');
 
     // Switch to Info tab natively (no close/reopen) and verify layout
+    const openBeforeTab = h.getOpenCount();
     win.tabIndex = 1;
-    assert.equal(h.getOpenCount(), 1, 'Native tab switch must not reopen the window');
+    assert.equal(h.getOpenCount(), openBeforeTab, 'Native tab switch must not reopen the window');
     assert.equal(win.height, 293, 'Info tab must resize height to 293');
     const infoGroups = win.widgets.filter(w => w.type === 'groupbox');
     assert.deepEqual(infoGroups.map(g => g.text), ['About Water Wizard', 'Quick Guide', 'Latest Changes']);
@@ -383,35 +408,35 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(autoBox.isChecked, true, 'Auto-save defaults ON');
     assert.equal(saveBtn.isDisabled, true, 'Save Now is disabled while Auto-save is ON');
 
-    // Style defaults to Grassy -> Edge is enabled, unified scenery rows are visible at 596px, legacy saved Cliffs prefs fall back to Grassy
-    assert.equal(win.findWidget('landscapingTypeDropdown').selectedIndex, 0);
-    assert.equal(win.findWidget('landscapingWidthLabel').isDisabled, false, 'Edge label enabled when Style is Grassy');
-    assert.equal(win.findWidget('landscapingWidthSpinner').isDisabled, false, 'Edge spinner enabled when Style is Grassy');
-    assert.equal(win.findWidget('sceneryTreeDensityDropdown').isVisible, true, 'Tree density visible in Grassy');
-    assert.equal(win.findWidget('sceneryShrubDensityDropdown').isVisible, true, 'Shrub density visible in Grassy');
-    assert.equal(win.findWidget('landscapingTotalLabel').text, 'With edge: 14 tiles');
+    // Style defaults to Grassy (alphabetical index 1, edgeWidth 2) at fixed 450px main height
+    assert.equal(win.findWidget('landscapingTypeDropdown').selectedIndex, 1);
+    assert.equal(win.findWidget('landscapingTotalLabel').text, 'With edge: 12 tiles');
+    assert.equal(win.height, 450);
 
-    // Increment width (4 -> 5), switch Style to Tropical Beach -> Edge & both Density dropdowns stay enabled & footprint includes Edge
+    // Increment width (4 -> 5), switch Style to Tropical Beach (4) -> Edge readout tracks active style & riverWidth
     win.findWidget('riverWidthSpinner').onIncrement();
     assert.equal(win.findWidget('riverWidthSpinner').text, '5');
     assert.equal(win.findWidget('totalWidthLabel').text, 'Footprint: 9 tiles wide');
-    assert.equal(win.findWidget('landscapingTotalLabel').text, 'With edge: 15 tiles');
+    assert.equal(win.findWidget('landscapingTotalLabel').text, 'With edge: 13 tiles');
 
     win.findWidget('landscapingTypeDropdown').onChange(4); // Tropical Beach
-    assert.equal(win.findWidget('landscapingWidthLabel').isDisabled, false, 'Edge label enabled when Style is Tropical Beach');
-    assert.equal(win.findWidget('landscapingWidthSpinner').isDisabled, false, 'Edge spinner enabled when Style is Tropical Beach');
-    assert.equal(win.findWidget('sceneryTreeDensityDropdown').isVisible, true, 'Tree density visible in Tropical Beach');
-    assert.equal(win.findWidget('sceneryShrubDensityDropdown').isVisible, true, 'Shrub density visible in Tropical Beach');
-    assert.equal(win.findWidget('sceneryTreeDensityDropdown').isDisabled, false);
-    assert.equal(win.findWidget('sceneryShrubDensityDropdown').isDisabled, false);
-    assert.equal(win.findWidget('sceneryTreeDensityDropdown').selectedIndex, 1, 'Tree density defaults to Medium');
-    assert.equal(win.findWidget('sceneryShrubDensityDropdown').selectedIndex, 1, 'Shrub density defaults to Medium');
-    assert.equal(win.findWidget('landscapingTotalLabel').text, 'With edge: 15 tiles');
+    assert.equal(win.height, 450);
+    assert.equal(win.findWidget('landscapingTotalLabel').text, 'With edge: 13 tiles');
 
-    win.findWidget('sceneryTreeDensityDropdown').onChange(2); // High
-    win.findWidget('sceneryShrubDensityDropdown').onChange(0); // Low
-    assert.equal(win.findWidget('sceneryTreeDensityDropdown').selectedIndex, 2);
-    assert.equal(win.findWidget('sceneryShrubDensityDropdown').selectedIndex, 0);
+    // Edit Tropical Beach densities inside modal Edit Style popup and Save
+    const edTb = openStyleEditor(h, win);
+    assert.equal(edTb.findWidget('landscapingWidthLabel').isDisabled, false, 'Edge label enabled when Style is Tropical Beach');
+    assert.equal(edTb.findWidget('landscapingWidthSpinner').isDisabled, false, 'Edge spinner enabled when Style is Tropical Beach');
+    assert.equal(edTb.findWidget('sceneryTreeDensityDropdown').isVisible, true);
+    assert.equal(edTb.findWidget('sceneryShrubDensityDropdown').isVisible, true);
+    assert.equal(edTb.findWidget('sceneryTreeDensityDropdown').selectedIndex, 1, 'Tropical tree density defaults to Medium');
+    assert.equal(edTb.findWidget('sceneryShrubDensityDropdown').selectedIndex, 1, 'Tropical shrub density defaults to Medium');
+    edTb.findWidget('sceneryTreeDensityDropdown').onChange(2); // High
+    edTb.findWidget('sceneryShrubDensityDropdown').onChange(0); // Low
+    assert.equal(edTb.findWidget('sceneryTreeDensityDropdown').selectedIndex, 2);
+    assert.equal(edTb.findWidget('sceneryShrubDensityDropdown').selectedIndex, 0);
+    edTb.findWidget('styleEditorSaveButton').onClick();
+    assert.equal(h.ui.getWindow('rwb-style-editor'), null);
 
     win.findWidget('waterfallColourPicker').onChange(9);
     assert.equal(h.ctx.WATERFALL_WALL_PRIMARY_COLOUR, 9);
@@ -425,39 +450,43 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(savedAuto.landscapingOptions.sandyShore, true);
     assert.equal(savedAuto.sceneryStyleDensities.tropical.trees, 'high');
     assert.equal(savedAuto.sceneryStyleDensities.tropical.shrubs, 'low');
-    assert.equal(savedAuto.sceneryStyleDensities.forest.trees, 'medium');
+    assert.equal(savedAuto.sceneryStyleDensities.forest.trees, 'high');
 
-    // Switching Style back to Grassy preserves 596px unified layout & Edge without altering stored Tropical values
-    win.findWidget('landscapingTypeDropdown').onChange(0); // Grassy
-    assert.equal(win.height, 662);
-    assert.equal(win.findWidget('landscapingWidthSpinner').isDisabled, false);
-    assert.equal(win.findWidget('sceneryTreeDensityDropdown').isVisible, true);
-    assert.equal(win.findWidget('sceneryTreeDensityDropdown').selectedIndex, 1, 'Grassy tree density stays independent at Medium');
-    assert.equal(win.findWidget('landscapingTotalLabel').text, 'With edge: 15 tiles');
-    win.findWidget('landscapingTypeDropdown').onChange(4); // Back to Tropical Beach for Edge=0 test below
-    assert.equal(win.findWidget('landscapingWidthSpinner').isDisabled, false);
-    assert.equal(win.findWidget('sceneryTreeDensityDropdown').isDisabled, false);
+    // Switching Style back to Grassy keeps 450px main window & independent Grassy density without altering Tropical
+    win.findWidget('landscapingTypeDropdown').onChange(1); // Grassy
+    assert.equal(win.height, 450);
+    assert.equal(win.findWidget('landscapingTotalLabel').text, 'With edge: 13 tiles');
+    const edGr = openStyleEditor(h, win);
+    assert.equal(edGr.findWidget('sceneryTreeDensityDropdown').selectedIndex, 0, 'Pre-populated Grassy tree density stays independent at Low');
+    edGr.findWidget('styleEditorCancelButton').onClick();
 
-    // Turn Auto-save OFF -> Save Now becomes enabled, subsequent tweaks do NOT overwrite stored defaults
+    win.findWidget('landscapingTypeDropdown').onChange(4); // Back to Tropical Beach
+
+    // Turn Auto-save OFF -> Save Now becomes enabled, subsequent main-window tweaks do NOT overwrite stored defaults
     autoBox.onChange(false);
     assert.equal(win.findWidget('autoSaveSettingsCheckbox').isChecked, false);
     assert.equal(win.findWidget('saveUserSettingsButton').isDisabled, false);
     assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].autoSaveSettings, false);
     assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].riverWidth, 5);
 
-    // Experiment with width (5 -> 6) and edge (3 -> 0) while auto-save is OFF
+    // Experiment with width (5 -> 6) while Auto-save is OFF (must NOT overwrite riverWidth: 5)
     win.findWidget('riverWidthSpinner').onIncrement();
-    win.findWidget('landscapingWidthSpinner').onDecrement();
-    win.findWidget('landscapingWidthSpinner').onDecrement();
-    win.findWidget('landscapingWidthSpinner').onDecrement();
-    assert.equal(win.findWidget('landscapingWidthSpinner').text, '0');
-    assert.equal(win.findWidget('sceneryTreeDensityDropdown').isDisabled, true, 'Tree density disables when Edge drops to 0');
-    assert.equal(win.findWidget('sceneryShrubDensityDropdown').isDisabled, true, 'Shrub density disables when Edge drops to 0');
+    assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].riverWidth, 5,
+        'Manual main-window changes must NOT overwrite stored defaults when Auto-save is OFF');
+
+    // Set Edge=0 inside Edit Style and Save Style -> saves style catalog (edgeWidth: 0) while preserving riverWidth: 5
+    const edZero = openStyleEditor(h, win);
+    edZero.findWidget('landscapingWidthSpinner').onDecrement();
+    edZero.findWidget('landscapingWidthSpinner').onDecrement();
+    assert.equal(edZero.findWidget('landscapingWidthSpinner').text, '0');
+    assert.equal(edZero.findWidget('sceneryTreeDensityDropdown').isDisabled, true, 'Tree density disables when Edge drops to 0');
+    assert.equal(edZero.findWidget('sceneryShrubDensityDropdown').isDisabled, true, 'Shrub density disables when Edge drops to 0');
+    edZero.findWidget('styleEditorSaveButton').onClick();
     assert.equal(win.findWidget('landscapingTotalLabel').text, 'No edge halo');
     assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].riverWidth, 5,
-        'Manual changes must NOT overwrite stored defaults when Auto-save is OFF');
+        'Saving Style while Auto-save is OFF must NOT leak unsaved riverWidth tweak');
 
-    // Click Save Now -> explicitly saves new defaults while keeping autoSaveSettings: false
+    // Click Save Now -> explicitly saves new main-window defaults while keeping autoSaveSettings: false
     win.findWidget('saveUserSettingsButton').onClick();
     assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].riverWidth, 6);
     assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].landscapingWidth, 0);
@@ -468,10 +497,13 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     h2.menuItems['Water Wizard']();
     const win2 = h2.ui.getWindow('river-waterfall-builder');
     assert.equal(win2.findWidget('riverWidthSpinner').text, '6');
-    assert.equal(win2.findWidget('landscapingWidthSpinner').text, '0');
+    assert.equal(win2.findWidget('landscapingTotalLabel').text, 'No edge halo');
     assert.equal(win2.findWidget('waterfallColourPicker').colour, 9);
     assert.equal(win2.findWidget('autoSaveSettingsCheckbox').isChecked, false);
     assert.equal(win2.findWidget('saveUserSettingsButton').isDisabled, false);
+    const ed2 = openStyleEditor(h2, win2);
+    assert.equal(ed2.findWidget('landscapingWidthSpinner').text, '0');
+    ed2.findWidget('styleEditorCancelButton').onClick();
 
     // Toggle Select River Path button -> enters drawing mode (isPressed=true), second click cancels
     const selectBtn = win2.findWidget('selectPathButton');
@@ -482,27 +514,19 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(win2.findWidget('selectPathButton').isPressed, false);
 }
 
-// 4. Pathways & Walls replaces Density with clickable Visual Swatch Buttons (Wall + Path) & Swatch Grid Popup
+// 4. Pathways & Walls inside Edit Style modal: clickable Visual Swatch Buttons (Wall + Path + Fence) & Swatch Grid Popup
 {
     const sharedStore = {};
     const h = createHarness({ sharedStore });
     h.menuItems['Water Wizard']();
     const win = h.ui.getWindow('river-waterfall-builder');
 
-    // Initially Style=Grassy -> Riverwalk & hint are hidden, dual scenery controls are visible at 596px
-    assert.equal(win.findWidget('riverStyleHintLabel').isVisible, false);
-    assert.equal(win.findWidget('sceneryTreeDensityDropdown').isVisible, true);
-    assert.equal(win.findWidget('sceneryShrubDensityDropdown').isVisible, true);
-    assert.equal(win.findWidget('canalWallStyleLabel').isVisible, false);
-    assert.equal(win.findWidget('canalWallStyleButton').isVisible, false);
-    assert.equal(win.findWidget('riverwalkPathStyleLabel').isVisible, false);
-    assert.equal(win.findWidget('riverwalkPathStyleButton').isVisible, false);
-    assert.equal(win.findWidget('riverwalkFenceStyleLabel').isVisible, false);
-    assert.equal(win.findWidget('riverwalkFenceStyleButton').isVisible, false);
-    assert.equal(win.findWidget('riverwalkStraightenLabel').isVisible, false, 'Auto-straighten must hide when Style != Riverwalk');
-    assert.equal(win.findWidget('riverwalkStraightenDropdown').isVisible, false, 'Auto-straighten dropdown must hide when Style != Riverwalk');
+    // Initially Style=Grassy -> Riverwalk swatches are inside Edit Style only when Style is Riverwalk
+    assert.equal(win.height, 450);
+    assert.equal(win.findWidget('sceneryTreeDensityDropdown'), null, 'Density dropdowns must live inside Edit Style popup');
+    assert.equal(win.findWidget('canalWallStyleButton'), null, 'Wall swatch must live inside Edit Style popup');
 
-    // Legacy Cliffs preference falls back cleanly to Grassy
+    // Legacy Cliffs preference falls back cleanly to Grassy (alphabetical index 1)
     const cliffsPrefStore = {
         'OpenAI.RiverWaterfallBuilder.UserPreferences.v1': {
             format: 1, selectedBankType: 'cliffs',
@@ -512,31 +536,31 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     const hLegacyCliffs = createHarness({ sharedStore: cliffsPrefStore });
     hLegacyCliffs.menuItems['Water Wizard']();
     const winCliffs = hLegacyCliffs.ui.getWindow('river-waterfall-builder');
-    assert.equal(winCliffs.findWidget('landscapingTypeDropdown').selectedIndex, 0, 'Saved Cliffs prefs must fall back to Grassy');
-    assert.equal(winCliffs.height, 662);
+    assert.equal(winCliffs.findWidget('landscapingTypeDropdown').selectedIndex, 1, 'Saved Cliffs prefs must fall back to Grassy');
+    assert.equal(winCliffs.height, 450);
     assert.equal(hLegacyCliffs.ctx.selectedBankType, 'gentle_slope');
     assert.equal(hLegacyCliffs.ctx.landscapingOptions.cliffs, false);
 
-    // Switch unified Style to Riverwalk (index 3) -> Auto-straighten & Wall/Path/Fence show, Density & hint hide
-    win.findWidget('landscapingTypeDropdown').onChange(3); // Riverwalk
-    assert.equal(win.findWidget('riverwalkStraightenLabel').isVisible, true, 'Auto-straighten label must appear for Riverwalk');
-    const straightenDd = win.findWidget('riverwalkStraightenDropdown');
+    // Switch unified Style to Riverwalk (alphabetical index 2) and open Edit Style modal (316px tall)
+    win.findWidget('landscapingTypeDropdown').onChange(2); // Riverwalk
+    assert.equal(win.height, 450);
+    const edRw = openStyleEditor(h, win);
+    assert.equal(edRw.height, 316, 'Edit Style modal for Riverwalk must measure 316px cleanly');
+    assert.equal(edRw.findWidget('riverwalkStraightenLabel').isVisible, true, 'Auto-straighten label must appear for Riverwalk');
+    const straightenDd = edRw.findWidget('riverwalkStraightenDropdown');
     assert.equal(straightenDd.isVisible, true, 'Auto-straighten dropdown must appear for Riverwalk');
     assert.deepEqual(Array.from(straightenDd.items), ['Strong', 'Medium', 'Low', 'Off']);
-    assert.equal(straightenDd.selectedIndex, 1, 'Default Auto-straighten must be Medium (index 1)');
+    assert.equal(straightenDd.selectedIndex, 0, 'Pre-populated Riverwalk Auto-straighten defaults to Strong (index 0)');
     straightenDd.onChange(2); // Low
-    assert.equal(win.findWidget('riverwalkStraightenDropdown').selectedIndex, 2);
-    assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].riverwalkStraightenMode, 'low');
-    assert.equal(win.findWidget('landscapingTypeDropdown').selectedIndex, 3, 'Unified Style dropdown must show Riverwalk');
-    assert.equal(win.findWidget('riverStyleHintLabel').isVisible, false, 'Style hint must hide when Riverwalk swatches are visible');
-    assert.equal(win.findWidget('sceneryTreeDensityDropdown').isVisible, false, 'Tree density dropdown must hide for Riverwalk');
-    assert.equal(win.findWidget('sceneryShrubDensityDropdown').isVisible, false, 'Shrub density dropdown must hide for Riverwalk');
-    assert.equal(win.findWidget('canalWallStyleLabel').isVisible, true);
-    assert.equal(win.findWidget('riverwalkPathStyleLabel').isVisible, true);
-    assert.equal(win.findWidget('riverwalkFenceStyleLabel').isVisible, true);
-    const wallBtn = win.findWidget('canalWallStyleButton');
-    const pathBtn = win.findWidget('riverwalkPathStyleButton');
-    const fenceBtn = win.findWidget('riverwalkFenceStyleButton');
+    assert.equal(edRw.findWidget('riverwalkStraightenDropdown').selectedIndex, 2);
+    assert.equal(edRw.findWidget('sceneryTreeDensityDropdown'), null, 'Tree density dropdown must not render for Riverwalk');
+    assert.equal(edRw.findWidget('sceneryShrubDensityDropdown'), null, 'Shrub density dropdown must not render for Riverwalk');
+    assert.equal(edRw.findWidget('canalWallStyleLabel').isVisible, true);
+    assert.equal(edRw.findWidget('riverwalkPathStyleLabel').isVisible, true);
+    assert.equal(edRw.findWidget('riverwalkFenceStyleLabel').isVisible, true);
+    const wallBtn = edRw.findWidget('canalWallStyleButton');
+    const pathBtn = edRw.findWidget('riverwalkPathStyleButton');
+    const fenceBtn = edRw.findWidget('riverwalkFenceStyleButton');
     assert.equal(wallBtn.isVisible, true);
     assert.equal(wallBtn.isDisabled, false);
     assert.equal(wallBtn.width, 47);
@@ -544,7 +568,7 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(typeof wallBtn.image, 'number');
     assert(h.drawnImages.get(wallBtn.image).size.width === 43 && h.drawnImages.get(wallBtn.image).size.height === 64);
     assert(h.drawnImages.get(wallBtn.image).ops.some(o => o.op === 'image' && o.srcId === 40003 && o.colour === undefined && o.secondaryColour === 30 && o.tertiaryColour === 18),
-        'Default Wall swatch must draw centered Brick sprite (40003) with identity secondary/tertiary colours');
+        'Wall swatch must fall back to preferred Brick sprite (40003) when rct1.terrain_edge.iron is absent');
     assert.equal(pathBtn.isVisible, true);
     assert.equal(pathBtn.isDisabled, false);
     assert.equal(pathBtn.width, 47);
@@ -552,17 +576,17 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(typeof pathBtn.image, 'number');
     assert(h.drawnImages.get(pathBtn.image).size.width === 43 && h.drawnImages.get(pathBtn.image).size.height === 64);
     assert(h.drawnImages.get(pathBtn.image).ops.some(o => o.op === 'image' && o.srcId === 50002 && o.colour === undefined && o.secondaryColour === 30 && o.tertiaryColour === 18),
-        'Default Path swatch must draw centered Crazy Paving sprite (50002) with identity secondary/tertiary colours');
+        'Path swatch must fall back to preferred Crazy Paving sprite (50002)');
     assert.equal(fenceBtn.isVisible, true);
     assert.equal(fenceBtn.isDisabled, false);
     assert.equal(fenceBtn.width, 47);
     assert.equal(fenceBtn.height, 68);
-    assert.equal(typeof fenceBtn.image, 'number', 'Default Fence swatch ("None") must render as an image button via imageManager');
+    assert.equal(typeof fenceBtn.image, 'number', 'Fence swatch ("None") must render as an image button via imageManager');
     const noneDraw = h.drawnImages.get(fenceBtn.image);
     assert(noneDraw && noneDraw.ops.some(o => o.op === 'text' && o.text === '{BLACK}None'),
-        'Default Fence preview sprite must draw crisp black "{BLACK}None" text');
+        'Fence preview sprite must draw crisp black "{BLACK}None" text when missing fence resolves to None');
     assert.equal(fenceBtn.tooltip, 'Fence style: None (click to choose canal fence)');
-    assertNoNonGroupOverlap(win.widgets, 'River tab (Pathways & Walls Wall+Path+Fence swatch mode)');
+    assertNoNonGroupOverlap(edRw.widgets, 'Edit Style modal (Riverwalk)');
 
     // Clicking Wall swatch opens Canal Wall Style popup (excluding Void)
     wallBtn.onClick();
@@ -577,20 +601,17 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
         [40001, 40002, 40003, 40004]
     );
     assert.deepEqual(Array.from(wallItems, b => b.tooltip), ['Rock', 'Wood (Red)', 'Brick', 'Stone (Grey)']);
-    assert.equal(wallItems[2].isPressed, true);
     assertNoNonGroupOverlap(wallPicker.widgets, 'Canal Wall Style popup');
 
-    // Selecting Stone (Grey) MUST keep button in image mode (not cleared by .text assignment!)
+    // Selecting Stone (Grey) MUST keep button in image mode without closing Edit Style modal
     wallItems[3].onClick();
     assert.equal(h.ui.getWindow('rwb-visual-object-picker'), null);
-    assert(h.drawnImages.get(win.findWidget('canalWallStyleButton').image).ops.some(o => o.op === 'image' && o.srcId === 40004),
+    assert(h.drawnImages.get(edRw.findWidget('canalWallStyleButton').image).ops.some(o => o.op === 'image' && o.srcId === 40004),
         'Wall swatch image must update to Stone (Grey) 40004 and remain intact');
-    assert.equal(win.findWidget('canalWallStyleButton').tooltip, 'Canal wall: Stone (Grey) (click to change)');
-    assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].canalWallEdgeId,
-        'rct1ll.terrain_edge.stone_grey');
+    assert.equal(edRw.findWidget('canalWallStyleButton').tooltip, 'Canal wall: Stone (Grey) (click to change)');
 
     // Clicking Path swatch opens Path Style popup (excluding Queue & Invisible paths)
-    pathBtn.onClick();
+    edRw.findWidget('riverwalkPathStyleButton').onClick();
     const pathPicker = h.ui.getWindow('rwb-visual-object-picker');
     assert(pathPicker && pathPicker.title === 'Path Style');
     const pathItems = pathPicker.widgets.filter(w => w.type === 'button');
@@ -602,182 +623,168 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
         [50001, 50002, 50003]
     );
     assert.deepEqual(Array.from(pathItems, b => b.tooltip), ['Tarmac', 'Crazy Paving', 'Dirt']);
-    assert.equal(pathItems[1].isPressed, true, 'Default Crazy Paving must be pressed');
     assertNoNonGroupOverlap(pathPicker.widgets, 'Path Style popup');
 
-    // Selecting Dirt (index 2) updates Path swatch live without clearing image and persists
+    // Selecting Dirt (index 2) updates Path swatch live
     pathItems[2].onClick();
     assert.equal(h.ui.getWindow('rwb-visual-object-picker'), null);
-    assert(h.drawnImages.get(win.findWidget('riverwalkPathStyleButton').image).ops.some(o => o.op === 'image' && o.srcId === 50003),
+    assert(h.drawnImages.get(edRw.findWidget('riverwalkPathStyleButton').image).ops.some(o => o.op === 'image' && o.srcId === 50003),
         'Path swatch image must update to Dirt 50003 and remain intact');
-    assert.equal(win.findWidget('riverwalkPathStyleButton').tooltip, 'Path style: Dirt (click to change)');
-    assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].riverwalkPathSurfaceId,
-        'rct2.footpath_surface.dirt');
+    assert.equal(edRw.findWidget('riverwalkPathStyleButton').tooltip, 'Path style: Dirt (click to change)');
 
-    // Clicking Fence swatch opens Fence Style popup: None first, then fences/railings/hedges, then general walls,
-    // excluding waterfall, door, and invisible wall objects.
-    fenceBtn.onClick();
+    // Clicking Fence swatch opens Fence Style popup: None first, then fences/railings/hedges, then general walls
+    edRw.findWidget('riverwalkFenceStyleButton').onClick();
     const fencePicker = h.ui.getWindow('rwb-visual-object-picker');
     assert(fencePicker && fencePicker.title === 'Fence Style');
     const fenceItems = fencePicker.widgets.filter(w => w.type === 'button');
     assert.deepEqual(Array.from(fenceItems, b => b.tooltip),
         ['None', 'Wooden Post Fence', 'Railings', 'Hedge', 'Brick Wall'],
         'Fence popup must put None first, then fences/railings/hedges, then other walls, excluding waterfalls/doors/invisible');
-    assert.equal(fenceItems[0].isPressed, true, 'Default "None" must be pressed');
     assertNoNonGroupOverlap(fencePicker.widgets, 'Fence Style popup');
 
-    // Selecting Wooden Post Fence (index 1 -> 1-color RLE) updates Fence swatch live, shows Primary picker ONLY, and persists
-    assert.equal(win.findWidget('riverwalkFenceColourLabel'), null, 'Fence color pickers must sit directly beside Fence button with no "Color:" label');
-    assert.equal(win.findWidget('riverwalkFencePrimaryColourPicker').isVisible, false);
-    const noneImgId = fenceBtn.image;
+    // Selecting Wooden Post Fence (index 1 -> 1-color RLE) updates Fence swatch live and shows Primary picker ONLY
+    assert.equal(edRw.findWidget('riverwalkFenceColourLabel'), null, 'Fence color pickers must sit directly beside Fence button with no "Color:" label');
+    assert.equal(edRw.findWidget('riverwalkFencePrimaryColourPicker').isVisible, false);
+    const noneImgId = edRw.findWidget('riverwalkFenceStyleButton').image;
     fenceItems[1].onClick();
     assert.equal(h.ui.getWindow('rwb-visual-object-picker'), null);
-    const woodImgId = win.findWidget('riverwalkFenceStyleButton').image;
+    const woodImgId = edRw.findWidget('riverwalkFenceStyleButton').image;
     assert.equal(typeof woodImgId, 'number');
     assert.notEqual(woodImgId, noneImgId);
     const woodDraw = h.drawnImages.get(woodImgId);
-    assert(woodDraw && woodDraw.ops.some(o => o.op === 'image' && o.srcId === 60011 && o.x === 21 && o.y === 40 && o.colour === 24 && o.secondaryColour === 30 && o.tertiaryColour === 18),
+    assert(woodDraw && woodDraw.ops.some(o => o.op === 'image' && o.srcId === 60011 && o.x === 21 && o.y === 40 && o.colour === 7 && o.secondaryColour === 30 && o.tertiaryColour === 18),
         '1-color Fence preview must center sprite 60011 inside 43x64 and preserve native pink/yellow secondary/tertiary channels');
-    assert.equal(win.findWidget('riverwalkFencePrimaryColourPicker').isVisible, true, '1-color fence must show Primary picker');
-    assert.equal(win.findWidget('riverwalkFenceSecondaryColourPicker').isVisible, false, '1-color fence must hide Secondary picker');
-    assert.equal(win.findWidget('riverwalkFenceTertiaryColourPicker').isVisible, false, '1-color fence must hide Tertiary picker');
-    assertNoNonGroupOverlap(win.widgets, 'River tab (Riverwalk 1-color fence)');
+    assert.equal(edRw.findWidget('riverwalkFencePrimaryColourPicker').isVisible, true, '1-color fence must show Primary picker');
+    assert.equal(edRw.findWidget('riverwalkFenceSecondaryColourPicker').isVisible, false, '1-color fence must hide Secondary picker');
+    assert.equal(edRw.findWidget('riverwalkFenceTertiaryColourPicker').isVisible, false, '1-color fence must hide Tertiary picker');
+    assertNoNonGroupOverlap(edRw.widgets, 'Edit Style modal (Riverwalk 1-color fence)');
 
-    // Changing Primary colour redraws preview in-place (zero new allocations) and persists
+    // Changing Primary colour redraws preview in-place (zero new allocations)
     const allocBeforeColour = h.allocatedImages.size;
-    win.findWidget('riverwalkFencePrimaryColourPicker').onChange(14);
+    edRw.findWidget('riverwalkFencePrimaryColourPicker').onChange(14);
     assert.equal(h.allocatedImages.size, allocBeforeColour, 'Changing fence colour must redraw in-place without leaking image slots');
-    assert.equal(win.findWidget('riverwalkFenceStyleButton').image, woodImgId);
+    assert.equal(edRw.findWidget('riverwalkFenceStyleButton').image, woodImgId);
     assert(h.drawnImages.get(woodImgId).ops.some(o => o.op === 'image' && o.colour === 14));
-    assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].riverwalkFencePrimaryColour, 14);
 
     // Selecting Railings (index 2 -> 3-color RLE) shows ALL 3 pickers stacked vertically beside Fence button (12x12 each)
-    win.findWidget('riverwalkFenceStyleButton').onClick();
+    edRw.findWidget('riverwalkFenceStyleButton').onClick();
     h.ui.getWindow('rwb-visual-object-picker').findWidget('visualPickerItem_2').onClick();
-    const fp1 = win.findWidget('riverwalkFencePrimaryColourPicker');
-    const fp2 = win.findWidget('riverwalkFenceSecondaryColourPicker');
-    const fp3 = win.findWidget('riverwalkFenceTertiaryColourPicker');
+    const fp1 = edRw.findWidget('riverwalkFencePrimaryColourPicker');
+    const fp2 = edRw.findWidget('riverwalkFenceSecondaryColourPicker');
+    const fp3 = edRw.findWidget('riverwalkFenceTertiaryColourPicker');
+    const fBtnNow = edRw.findWidget('riverwalkFenceStyleButton');
     assert.equal(fp1.isVisible, true);
     assert.equal(fp2.isVisible, true, '3-color fence must show Secondary picker');
     assert.equal(fp3.isVisible, true, '3-color fence must show Tertiary picker');
     assert.equal(fp1.x, fp2.x);
     assert.equal(fp2.x, fp3.x);
-    assert(fp1.x > fenceBtn.x + fenceBtn.width, 'Stacked colour pickers must sit to the right of the Fence button');
-    assert.equal(fp1.y, fenceBtn.y);
-    assert.equal(fp2.y, fenceBtn.y + 12);
-    assert.equal(fp3.y, fenceBtn.y + 24);
-    assertNoNonGroupOverlap(win.widgets, 'River tab (Riverwalk 3-color fence)');
+    assert(fp1.x > fBtnNow.x + fBtnNow.width, 'Stacked colour pickers must sit to the right of the Fence button');
+    assert.equal(fp1.y, fBtnNow.y);
+    assert.equal(fp2.y, fBtnNow.y + 12);
+    assert.equal(fp3.y, fBtnNow.y + 24);
+    assertNoNonGroupOverlap(edRw.widgets, 'Edit Style modal (Riverwalk 3-color fence)');
     fp2.onChange(19);
     fp3.onChange(7);
-    assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].riverwalkFenceSecondaryColour, 19);
-    assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].riverwalkFenceTertiaryColour, 7);
 
     // Selecting Hedge (index 3 -> non-colorable) hides ALL 3 pickers and draws native un-remapped sprite
-    win.findWidget('riverwalkFenceStyleButton').onClick();
+    edRw.findWidget('riverwalkFenceStyleButton').onClick();
     h.ui.getWindow('rwb-visual-object-picker').findWidget('visualPickerItem_3').onClick();
-    assert.equal(win.findWidget('riverwalkFencePrimaryColourPicker').isVisible, false, 'Non-colorable fence must hide Primary picker');
-    assert.equal(win.findWidget('riverwalkFenceSecondaryColourPicker').isVisible, false);
-    assert.equal(win.findWidget('riverwalkFenceTertiaryColourPicker').isVisible, false);
-    const hedgeImgId = win.findWidget('riverwalkFenceStyleButton').image;
+    assert.equal(edRw.findWidget('riverwalkFencePrimaryColourPicker').isVisible, false, 'Non-colorable fence must hide Primary picker');
+    assert.equal(edRw.findWidget('riverwalkFenceSecondaryColourPicker').isVisible, false);
+    assert.equal(edRw.findWidget('riverwalkFenceTertiaryColourPicker').isVisible, false);
+    const hedgeImgId = edRw.findWidget('riverwalkFenceStyleButton').image;
     assert(h.drawnImages.get(hedgeImgId).ops.some(o => o.op === 'image' && o.srcId === 60013 && o.colour === undefined && o.secondaryColour === 30 && o.tertiaryColour === 18),
         'Non-colorable fence preview must preserve native artwork (g.colour undefined, identity secondary=30, tertiary=18)');
 
-    // Switch back to Wooden Post Fence for Edge=0 and reload persistence checks
-    win.findWidget('riverwalkFenceStyleButton').onClick();
+    // Switch back to Wooden Post Fence for Edge=0 and Save persistence checks
+    edRw.findWidget('riverwalkFenceStyleButton').onClick();
     h.ui.getWindow('rwb-visual-object-picker').findWidget('visualPickerItem_1').onClick();
-    assert.equal(win.findWidget('riverwalkFenceStyleButton').tooltip, 'Fence style: Wooden Post Fence (click to change)');
-    assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].riverwalkFenceId,
-        'rct2.scenery_wall.wallwdps');
+    assert.equal(edRw.findWidget('riverwalkFenceStyleButton').tooltip, 'Fence style: Wooden Post Fence (click to change)');
 
-    // Edge=0 disables both Path and Fence swatches (fences only appear along pathways) while keeping Wall enabled
-    win.findWidget('landscapingWidthSpinner').onDecrement();
-    win.findWidget('landscapingWidthSpinner').onDecrement();
-    win.findWidget('landscapingWidthSpinner').onDecrement();
-    assert.equal(win.findWidget('landscapingWidthSpinner').text, '0');
-    assert.equal(win.findWidget('canalWallStyleButton').isDisabled, false, 'Wall swatch stays enabled when Edge=0');
-    assert.equal(win.findWidget('riverwalkPathStyleButton').isDisabled, true, 'Path swatch disables when Edge=0');
-    assert.equal(win.findWidget('riverwalkFenceStyleButton').isDisabled, true, 'Fence swatch disables when Edge=0');
-    assert.equal(win.findWidget('riverwalkFencePrimaryColourPicker').isDisabled, true, 'Fence colour picker disables when Edge=0');
+    // Edge=0 disables both Path and Fence swatches while keeping Wall enabled
+    edRw.findWidget('landscapingWidthSpinner').onDecrement();
+    edRw.findWidget('landscapingWidthSpinner').onDecrement();
+    assert.equal(edRw.findWidget('landscapingWidthSpinner').text, '0');
+    assert.equal(edRw.findWidget('canalWallStyleButton').isDisabled, false, 'Wall swatch stays enabled when Edge=0');
+    assert.equal(edRw.findWidget('riverwalkPathStyleButton').isDisabled, true, 'Path swatch disables when Edge=0');
+    assert.equal(edRw.findWidget('riverwalkFenceStyleButton').isDisabled, true, 'Fence swatch disables when Edge=0');
+    assert.equal(edRw.findWidget('riverwalkFencePrimaryColourPicker').isDisabled, true, 'Fence colour picker disables when Edge=0');
 
-    // Restore Edge=1 so Fence swatch is clickable after reload
-    win.findWidget('landscapingWidthSpinner').onIncrement();
-    assert.equal(win.findWidget('riverwalkFenceStyleButton').isDisabled, false, 'Fence swatch re-enables when Edge > 0');
+    // Restore Edge=1 so Fence swatch is clickable, then Save
+    edRw.findWidget('landscapingWidthSpinner').onIncrement();
+    assert.equal(edRw.findWidget('riverwalkFenceStyleButton').isDisabled, false, 'Fence swatch re-enables when Edge > 0');
 
     // Toggle check on Wall swatch button
-    win.findWidget('canalWallStyleButton').onClick();
+    edRw.findWidget('canalWallStyleButton').onClick();
     assert(h.ui.getWindow('rwb-visual-object-picker'));
-    win.findWidget('canalWallStyleButton').onClick();
+    edRw.findWidget('canalWallStyleButton').onClick();
     assert.equal(h.ui.getWindow('rwb-visual-object-picker'), null);
 
-    // Reload persistence check for Wall, Path, and Fence styles
+    edRw.findWidget('styleEditorSaveButton').onClick();
+    assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].riverwalkStraightenMode, 'low');
+    assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].canalWallEdgeId, 'rct1ll.terrain_edge.stone_grey');
+    assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].riverwalkPathSurfaceId, 'rct2.footpath_surface.dirt');
+    assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].riverwalkFencePrimaryColour, 14);
+    assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].riverwalkFenceId, 'rct2.scenery_wall.wallwdps');
+
+    // Reload persistence check for Wall, Path, and Fence styles inside Edit Style
     const hReload = createHarness({ sharedStore });
     hReload.menuItems['Water Wizard']();
     const winReload = hReload.ui.getWindow('river-waterfall-builder');
-    assert(hReload.drawnImages.get(winReload.findWidget('canalWallStyleButton').image).ops.some(o => o.op === 'image' && o.srcId === 40004),
+    const edReload = openStyleEditor(hReload, winReload);
+    assert(hReload.drawnImages.get(edReload.findWidget('canalWallStyleButton').image).ops.some(o => o.op === 'image' && o.srcId === 40004),
         'Persisted Stone (Grey) wall sprite must reload');
-    assert(hReload.drawnImages.get(winReload.findWidget('riverwalkPathStyleButton').image).ops.some(o => o.op === 'image' && o.srcId === 50003),
+    assert(hReload.drawnImages.get(edReload.findWidget('riverwalkPathStyleButton').image).ops.some(o => o.op === 'image' && o.srcId === 50003),
         'Persisted Dirt path sprite must reload');
-    assert.equal(winReload.findWidget('riverwalkFenceStyleButton').tooltip, 'Fence style: Wooden Post Fence (click to change)');
-    assert.equal(winReload.findWidget('riverwalkFencePrimaryColourPicker').colour, 14, 'Persisted fence primary colour must reload');
+    assert.equal(edReload.findWidget('riverwalkFenceStyleButton').tooltip, 'Fence style: Wooden Post Fence (click to change)');
+    assert.equal(edReload.findWidget('riverwalkFencePrimaryColourPicker').colour, 14, 'Persisted fence primary colour must reload');
     assert.equal(hReload.ctx.riverwalkFenceSecondaryColour, 19, 'Persisted fence secondary colour must reload');
     assert.equal(hReload.ctx.riverwalkFenceTertiaryColour, 7, 'Persisted fence tertiary colour must reload');
-    assert.equal(winReload.findWidget('riverwalkStraightenDropdown').isVisible, true);
-    assert.equal(winReload.findWidget('riverwalkStraightenDropdown').selectedIndex, 2, 'Persisted Auto-straighten Low must reload');
-    assert.equal(winReload.findWidget('sceneryTreeDensityDropdown').isVisible, false);
+    assert.equal(edReload.findWidget('riverwalkStraightenDropdown').selectedIndex, 2, 'Persisted Auto-straighten Low must reload');
 
     // Switching Fence back to "None" cleanly restores the "None" preview image and clears persisted fence ID
-    winReload.findWidget('riverwalkFenceStyleButton').onClick();
+    edReload.findWidget('riverwalkFenceStyleButton').onClick();
     const fencePicker2 = hReload.ui.getWindow('rwb-visual-object-picker');
-    const noneBtn2 = fencePicker2.widgets.find(w => w.name === 'visualPickerItem_0');
-    noneBtn2.onClick();
-    assert.equal(winReload.findWidget('riverwalkFenceStyleButton').tooltip, 'Fence style: None (click to choose canal fence)');
+    fencePicker2.widgets.find(w => w.name === 'visualPickerItem_0').onClick();
+    assert.equal(edReload.findWidget('riverwalkFenceStyleButton').tooltip, 'Fence style: None (click to choose canal fence)');
+    edReload.findWidget('styleEditorSaveButton').onClick();
     assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].riverwalkFenceId, '');
 
-    // Switching unified Style away from Riverwalk closes any open picker, hides swatches + Auto-straighten,
-    // shows Forest / Rocky Shore / Tropical Beach identically at 596px, and collapses to 442px on Natural (Plain)
-    winReload.findWidget('canalWallStyleButton').onClick();
-    assert(hReload.ui.getWindow('rwb-visual-object-picker'));
-    winReload.findWidget('landscapingTypeDropdown').onChange(1); // Forest
-    assert.equal(hReload.ui.getWindow('rwb-visual-object-picker'), null);
-    assert.equal(winReload.findWidget('canalWallStyleButton').isVisible, false);
-    assert.equal(winReload.findWidget('riverwalkPathStyleButton').isVisible, false);
-    assert.equal(winReload.findWidget('riverwalkFenceStyleButton').isVisible, false);
-    assert.equal(winReload.findWidget('riverwalkFencePrimaryColourPicker').isVisible, false);
-    assert.equal(winReload.findWidget('riverwalkStraightenLabel').isVisible, false);
-    assert.equal(winReload.findWidget('riverwalkStraightenDropdown').isVisible, false);
-    assert.equal(winReload.height, 662, 'Forest style mode must expand River tab to 662px for Trees + Shrubs & Rocks');
-    assert.equal(winReload.findWidget('riverStyleHintLabel').isVisible, false);
-    assert.equal(winReload.findWidget('rockyTreesCountLabel').isVisible, true);
-    assert.equal(winReload.findWidget('rockyShrubsCountLabel').isVisible, true);
-    assert.equal(winReload.findWidget('sceneryTreeDensityDropdown').isVisible, true);
-    assert.equal(winReload.findWidget('sceneryShrubDensityDropdown').isVisible, true);
-    assert.equal(winReload.findWidget('rockyTreeSlotButton_0').isVisible, true);
-    assert.equal(winReload.findWidget('rockyTreeSlotDensity_0').isVisible, true);
-    assert.equal(winReload.findWidget('rockyShrubSlotDensity_0').isVisible, true);
-    assertNoNonGroupOverlap(winReload.widgets, 'River tab (Forest style mode)');
-    winReload.findWidget('landscapingTypeDropdown').onChange(2); // Rocky Shore
-    assert.equal(winReload.height, 662, 'Switching to Rocky Shore must keep River tab at 662px');
-    assert.equal(winReload.findWidget('rockyTreesCountLabel').isVisible, true);
-    assert.equal(winReload.findWidget('rockyShrubsCountLabel').isVisible, true);
-    assert.equal(winReload.findWidget('riverStyleHintLabel').isVisible, false);
-    assertNoNonGroupOverlap(winReload.widgets, 'River tab (Rocky Shore style mode)');
-    winReload.findWidget('landscapingTypeDropdown').onChange(0); // Grassy
-    assert.equal(winReload.height, 662, 'Switching to Grassy must keep unified 662px River tab');
-    assert.equal(winReload.findWidget('rockyTreesCountLabel').isVisible, true);
-    assert.equal(winReload.findWidget('rockyShrubsCountLabel').isVisible, true);
-    assert.equal(winReload.findWidget('sceneryTreeDensityDropdown').isVisible, true);
-    assert.equal(winReload.findWidget('rockyTreeSlotDensity_0').isVisible, true);
-    assert.equal(winReload.findWidget('rockyTreeSlotDensity_0').isDisabled, true);
-    assert.equal(winReload.findWidget('riverStyleHintLabel').isVisible, false);
-    assertNoNonGroupOverlap(winReload.widgets, 'River tab (Grassy style mode)');
+    // Switching unified Style keeps fixed 450px main window and updates Edit Style widgets cleanly
+    winReload.findWidget('landscapingTypeDropdown').onChange(0); // Forest
+    assert.equal(winReload.height, 450);
+    const edForest = openStyleEditor(hReload, winReload);
+    assert.equal(edForest.height, 338, 'Forest Edit Style modal must measure 338px for Trees + Shrubs & Rocks');
+    assert.equal(edForest.findWidget('canalWallStyleButton'), null);
+    assert.equal(edForest.findWidget('rockyTreesCountLabel').isVisible, true);
+    assert.equal(edForest.findWidget('rockyShrubsCountLabel').isVisible, true);
+    assert.equal(edForest.findWidget('sceneryTreeDensityDropdown').isVisible, true);
+    assert.equal(edForest.findWidget('sceneryShrubDensityDropdown').isVisible, true);
+    assertNoNonGroupOverlap(edForest.widgets, 'Edit Style modal (Forest)');
+    edForest.findWidget('styleEditorCancelButton').onClick();
+
+    winReload.findWidget('landscapingTypeDropdown').onChange(3); // Rocky Shore
+    assert.equal(winReload.height, 450);
+    const edRocky = openStyleEditor(hReload, winReload);
+    assert.equal(edRocky.height, 338);
+    assertNoNonGroupOverlap(edRocky.widgets, 'Edit Style modal (Rocky Shore)');
+    edRocky.findWidget('styleEditorCancelButton').onClick();
+
+    winReload.findWidget('landscapingTypeDropdown').onChange(1); // Grassy
+    assert.equal(winReload.height, 450);
+    const edGrassy = openStyleEditor(hReload, winReload);
+    assert.equal(edGrassy.height, 338);
+    assert.equal(edGrassy.findWidget('rockyTreeSlotDensity_0').isDisabled, true);
+    assertNoNonGroupOverlap(edGrassy.widgets, 'Edit Style modal (Grassy)');
+    edGrassy.findWidget('styleEditorCancelButton').onClick();
 
     // Map change frees cached imageManager preview allocations
     assert(hReload.allocatedImages.size > 0);
     hReload.triggerMapChange();
-    assert.equal(hReload.allocatedImages.size, 0, 'map.change must free all cached fence preview allocations');
+    assert.equal(hReload.allocatedImages.size, 0, 'map.change must free all cached preview allocations');
 }
 
-// 5. Large park with 35+ wall objects paginates Fence Style picker cleanly (6x4 = 24 per page)
+// 5. Large park with 35+ wall objects paginates Fence Style picker cleanly (6x4 = 24 per page) inside Edit Style
 {
     const manyWalls = [];
     for (let i = 0; i < 35; i++) {
@@ -791,8 +798,9 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     const h = createHarness({ walls: manyWalls });
     h.menuItems['Water Wizard']();
     const win = h.ui.getWindow('river-waterfall-builder');
-    win.findWidget('landscapingTypeDropdown').onChange(3); // Riverwalk
-    win.findWidget('riverwalkFenceStyleButton').onClick();
+    win.findWidget('landscapingTypeDropdown').onChange(2); // Riverwalk
+    const ed = openStyleEditor(h, win);
+    ed.findWidget('riverwalkFenceStyleButton').onClick();
 
     const p1 = h.ui.getWindow('rwb-visual-object-picker');
     assert(p1 && p1.title === 'Fence Style');
@@ -813,69 +821,61 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
 
     // Pick item 33 on Page 2 -> reopening picker opens directly on Page 2 with item 33 pressed
     p2.findWidget('visualPickerItem_33').onClick();
-    assert.equal(win.findWidget('riverwalkFenceStyleButton').tooltip, 'Fence style: Fence 32 (click to change)');
-    win.findWidget('riverwalkFenceStyleButton').onClick();
+    assert.equal(ed.findWidget('riverwalkFenceStyleButton').tooltip, 'Fence style: Fence 32 (click to change)');
+    ed.findWidget('riverwalkFenceStyleButton').onClick();
     const pReopen = h.ui.getWindow('rwb-visual-object-picker');
     assert.equal(pReopen.findWidget('visualPickerPageLabel').text, 'Page 2 / 2');
     assert.equal(pReopen.findWidget('visualPickerItem_33').isPressed, true);
 }
 
-// 6. Riverwalk Bin, Light & Bench visual pickers, 1-10 Frequency spinners, dynamic height expansion & persistence
+// 6. Riverwalk Bin, Light & Bench visual pickers, 1-10 Frequency spinners & persistence inside Edit Style
 {
     const sharedStore = {};
     const h = createHarness({ sharedStore });
     h.menuItems['Water Wizard']();
     const win = h.ui.getWindow('river-waterfall-builder');
+    assert.equal(win.height, 450);
 
-    // Initially Grassy -> window is 596px and Riverwalk furniture controls are hidden
-    assert.equal(win.height, 662);
-    for (const wName of [
-        'riverwalkBinStyleButton', 'riverwalkLightStyleButton', 'riverwalkBenchStyleButton',
-        'riverwalkBinFreqSpinner', 'riverwalkLightFreqSpinner', 'riverwalkBenchFreqSpinner'
-    ]) {
-        assert.equal(win.findWidget(wName).isVisible, false, wName + ' must hide when Style != Riverwalk');
+    // Switch to Riverwalk (index 2) and open Edit Style (316px)
+    win.findWidget('landscapingTypeDropdown').onChange(2);
+    assert.equal(win.height, 450);
+    const ed = openStyleEditor(h, win);
+    assert.equal(ed.height, 316);
+    for (const w of ed.widgets) {
+        assert(w.x >= 0 && w.x + w.width <= ed.width, 'Edit Style widget fits horizontally: ' + (w.name || w.text));
+        assert(w.y >= 15 && w.y + w.height <= ed.height, 'Edit Style widget fits vertically: ' + (w.name || w.text));
     }
+    assertNoNonGroupOverlap(ed.widgets, 'Edit Style modal (Riverwalk furniture pickers)');
 
-    // Switch to Riverwalk -> expands cleanly with zero widget overlap and all widgets inside bounds
-    win.findWidget('landscapingTypeDropdown').onChange(3);
-    assert.equal(win.height, 636, 'Riverwalk mode must expand River tab height cleanly for 47x68 swatches');
-    for (const w of win.widgets) {
-        assert(w.x >= 0 && w.x + w.width <= win.width, 'Expanded widget fits horizontally: ' + (w.name || w.text));
-        assert(w.y >= 43 && w.y + w.height <= win.height, 'Expanded widget fits vertically: ' + (w.name || w.text));
-    }
-    assertNoNonGroupOverlap(win.widgets, 'River tab (Riverwalk with furniture pickers)');
+    // Pre-populated Riverwalk defaults to Litter Bin (5), Lamp (4), Bench (7) when present in park
+    assert.equal(ed.findWidget('riverwalkBinStyleButton').width, 47);
+    assert.equal(ed.findWidget('riverwalkBinStyleButton').height, 68);
+    assert.equal(ed.findWidget('riverwalkBinStyleButton').tooltip, 'Bin style: Litter Bin (click to change)');
+    assert.equal(ed.findWidget('riverwalkBinFreqSpinner').text, '5');
+    assert.equal(ed.findWidget('riverwalkLightFreqSpinner').text, '4');
+    assert.equal(ed.findWidget('riverwalkBenchFreqSpinner').text, '7');
 
-    // Defaults to None -> 47x68 preview buttons & disabled Freq spinners until an object is chosen
-    assert.equal(win.findWidget('riverwalkBinStyleButton').isVisible, true);
-    assert.equal(win.findWidget('riverwalkBinStyleButton').width, 47);
-    assert.equal(win.findWidget('riverwalkBinStyleButton').height, 68);
-    assert.equal(win.findWidget('riverwalkLightStyleButton').width, 47);
-    assert.equal(win.findWidget('riverwalkLightStyleButton').height, 68);
-    assert.equal(win.findWidget('riverwalkBenchStyleButton').width, 47);
-    assert.equal(win.findWidget('riverwalkBenchStyleButton').height, 68);
-    assert.equal(win.findWidget('riverwalkBinStyleButton').tooltip, 'Bin style: None (click to choose)');
-    assert.equal(win.findWidget('riverwalkBinFreqSpinner').isVisible, true);
-    assert.equal(win.findWidget('riverwalkBinFreqSpinner').isDisabled, true);
-    assert.equal(win.findWidget('riverwalkLightFreqSpinner').isDisabled, true);
-    assert.equal(win.findWidget('riverwalkBenchFreqSpinner').isDisabled, true);
-
-    // Bin picker excludes TVs/Fountains/Hydrants/Lamps/Benches; keeps None + Litter Bins
-    win.findWidget('riverwalkBinStyleButton').onClick();
+    // Clear Bin to None -> spinner disables, then re-pick Litter Bin -> spinner enables
+    ed.findWidget('riverwalkBinStyleButton').onClick();
     const binPicker = h.ui.getWindow('rwb-visual-object-picker');
     assert(binPicker && binPicker.title === 'Bin Style');
     assert.deepEqual(
         Array.from(binPicker.widgets.filter(w => w.type === 'button'), b => b.tooltip),
         ['None', 'Litter Bin', 'Mine Bin']
     );
-    binPicker.findWidget('visualPickerItem_1').onClick();
-    assert.equal(win.findWidget('riverwalkBinStyleButton').tooltip, 'Bin style: Litter Bin (click to change)');
-    assert(h.drawnImages.get(win.findWidget('riverwalkBinStyleButton').image).ops.some(
+    binPicker.findWidget('visualPickerItem_0').onClick();
+    assert.equal(ed.findWidget('riverwalkBinStyleButton').tooltip, 'Bin style: None (click to choose)');
+    assert.equal(ed.findWidget('riverwalkBinFreqSpinner').isDisabled, true);
+    ed.findWidget('riverwalkBinStyleButton').onClick();
+    h.ui.getWindow('rwb-visual-object-picker').findWidget('visualPickerItem_1').onClick();
+    assert.equal(ed.findWidget('riverwalkBinStyleButton').tooltip, 'Bin style: Litter Bin (click to change)');
+    assert(h.drawnImages.get(ed.findWidget('riverwalkBinStyleButton').image).ops.some(
         o => o.op === 'image' && o.srcId === 80001 && o.colour === undefined && o.secondaryColour === 30 && o.tertiaryColour === 18),
         'Furniture preview must draw native artwork with identity secondary/tertiary colours');
-    assert.equal(win.findWidget('riverwalkBinFreqSpinner').isDisabled, false, 'Bin Freq must enable once a bin is selected');
+    assert.equal(ed.findWidget('riverwalkBinFreqSpinner').isDisabled, false);
 
-    // Light picker excludes Fire Hydrant, TVs, Fountains
-    win.findWidget('riverwalkLightStyleButton').onClick();
+    // Light picker excludes Fire Hydrant, TVs, Fountains -> pick Daisy Lamp
+    ed.findWidget('riverwalkLightStyleButton').onClick();
     const lightPicker = h.ui.getWindow('rwb-visual-object-picker');
     assert(lightPicker && lightPicker.title === 'Light Style');
     assert.deepEqual(
@@ -883,10 +883,10 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
         ['None', 'Lamp', 'Daisy Lamp']
     );
     lightPicker.findWidget('visualPickerItem_2').onClick();
-    assert.equal(win.findWidget('riverwalkLightFreqSpinner').isDisabled, false);
+    assert.equal(ed.findWidget('riverwalkLightFreqSpinner').isDisabled, false);
 
     // Bench picker shows None + Benches
-    win.findWidget('riverwalkBenchStyleButton').onClick();
+    ed.findWidget('riverwalkBenchStyleButton').onClick();
     const benchPicker = h.ui.getWindow('rwb-visual-object-picker');
     assert(benchPicker && benchPicker.title === 'Bench Style');
     assert.deepEqual(
@@ -894,56 +894,48 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
         ['None', 'Bench', 'Stone Bench']
     );
     benchPicker.findWidget('visualPickerItem_1').onClick();
-    assert.equal(win.findWidget('riverwalkBenchFreqSpinner').isDisabled, false);
+    assert.equal(ed.findWidget('riverwalkBenchFreqSpinner').isDisabled, false);
 
     // Step Bin Freq down to 1 and up to 10 (clamped to 1..10)
-    const binSpin = win.findWidget('riverwalkBinFreqSpinner');
+    const binSpin = ed.findWidget('riverwalkBinFreqSpinner');
     for (let s = 0; s < 6; s++) binSpin.onDecrement();
-    assert.equal(win.findWidget('riverwalkBinFreqSpinner').text, '1');
+    assert.equal(ed.findWidget('riverwalkBinFreqSpinner').text, '1');
     for (let s = 0; s < 12; s++) binSpin.onIncrement();
-    assert.equal(win.findWidget('riverwalkBinFreqSpinner').text, '10');
+    assert.equal(ed.findWidget('riverwalkBinFreqSpinner').text, '10');
     binSpin.onDecrement(); // 9
-    win.findWidget('riverwalkLightFreqSpinner').onDecrement(); // 4 -> 3
-    win.findWidget('riverwalkBenchFreqSpinner').onIncrement(); // 5 -> 6
+    ed.findWidget('riverwalkLightFreqSpinner').onDecrement(); // 4 -> 3
+    ed.findWidget('riverwalkBenchFreqSpinner').onDecrement(); // 7 -> 6
 
     // Edge=0 disables Bin/Light/Bench buttons and Freq spinners
-    for (let e = 0; e < 3; e++) win.findWidget('landscapingWidthSpinner').onDecrement();
-    assert.equal(win.findWidget('landscapingWidthSpinner').text, '0');
-    assert.equal(win.findWidget('riverwalkBinStyleButton').isDisabled, true);
-    assert.equal(win.findWidget('riverwalkBinFreqSpinner').isDisabled, true);
-    win.findWidget('landscapingWidthSpinner').onIncrement(); // 1
-    assert.equal(win.findWidget('riverwalkBinStyleButton').isDisabled, false);
-    assert.equal(win.findWidget('riverwalkBinFreqSpinner').isDisabled, false);
-
-    // Switch to Info tab (height -> 293) and back to River tab (height -> 596), then switch Style to Forest (622) and Natural (442)
-    win.tabIndex = 1;
-    assert.equal(win.height, 293, 'Info tab must stay 293px even when Riverwalk was active');
-    win.tabIndex = 0;
-    assert.equal(win.height, 636, 'Returning to River tab must restore Riverwalk height');
-    win.findWidget('landscapingTypeDropdown').onChange(1); // Forest
-    assert.equal(win.height, 662, 'Switching from Riverwalk to Forest must resize River tab cleanly');
-    win.findWidget('landscapingTypeDropdown').onChange(0); // Grassy
-    assert.equal(win.height, 662, 'Switching from Forest to Grassy must keep unified dual-scenery River tab');
-    win.findWidget('landscapingTypeDropdown').onChange(3); // Back to Riverwalk before reload check
-    assert.equal(win.height, 636);
+    ed.findWidget('landscapingWidthSpinner').onDecrement();
+    ed.findWidget('landscapingWidthSpinner').onDecrement();
+    assert.equal(ed.findWidget('landscapingWidthSpinner').text, '0');
+    assert.equal(ed.findWidget('riverwalkBinStyleButton').isDisabled, true);
+    assert.equal(ed.findWidget('riverwalkBinFreqSpinner').isDisabled, true);
+    ed.findWidget('landscapingWidthSpinner').onIncrement(); // 1
+    assert.equal(ed.findWidget('riverwalkBinStyleButton').isDisabled, false);
+    assert.equal(ed.findWidget('riverwalkBinFreqSpinner').isDisabled, false);
+    ed.findWidget('styleEditorSaveButton').onClick();
 
     // Reload persistence check for Bin, Light, Bench & Frequencies
     const h2 = createHarness({ sharedStore });
     h2.menuItems['Water Wizard']();
     const win2 = h2.ui.getWindow('river-waterfall-builder');
-    assert.equal(win2.height, 636, 'Reloading in Riverwalk mode must open directly at Riverwalk height');
-    assert.equal(win2.findWidget('riverwalkBinStyleButton').tooltip, 'Bin style: Litter Bin (click to change)');
-    assert.equal(win2.findWidget('riverwalkLightStyleButton').tooltip, 'Light style: Daisy Lamp (click to change)');
-    assert.equal(win2.findWidget('riverwalkBenchStyleButton').tooltip, 'Bench style: Bench (click to change)');
-    assert.equal(win2.findWidget('riverwalkBinFreqSpinner').text, '9');
-    assert.equal(win2.findWidget('riverwalkLightFreqSpinner').text, '3');
-    assert.equal(win2.findWidget('riverwalkBenchFreqSpinner').text, '6');
+    assert.equal(win2.height, 450);
+    const ed2 = openStyleEditor(h2, win2);
+    assert.equal(ed2.height, 316);
+    assert.equal(ed2.findWidget('riverwalkBinStyleButton').tooltip, 'Bin style: Litter Bin (click to change)');
+    assert.equal(ed2.findWidget('riverwalkLightStyleButton').tooltip, 'Light style: Daisy Lamp (click to change)');
+    assert.equal(ed2.findWidget('riverwalkBenchStyleButton').tooltip, 'Bench style: Bench (click to change)');
+    assert.equal(ed2.findWidget('riverwalkBinFreqSpinner').text, '9');
+    assert.equal(ed2.findWidget('riverwalkLightFreqSpinner').text, '3');
+    assert.equal(ed2.findWidget('riverwalkBenchFreqSpinner').text, '6');
 
     h2.triggerMapChange();
     assert.equal(h2.allocatedImages.size, 0, 'map.change must free both fence and furniture preview allocations');
 }
 
-// 7. Unified 596px scenery controls across Tropical Beach, Forest & Rocky Shore:
+// 7. Unified 338px Edit Style scenery controls across Tropical Beach, Forest & Rocky Shore:
 //    Trees + Shrubs & Rocks, two overall Density dropdowns (Trees / Shrubs), 1-5 item frequency ratios, & colour pickers
 {
     const sharedStore = {};
@@ -951,40 +943,24 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     h.menuItems['Water Wizard']();
     const win = h.ui.getWindow('river-waterfall-builder');
 
-    // Switch Style to Tropical Beach (index 4) -> expands cleanly to 596px identically to Forest and Rocky Shore
+    // Switch Style to Tropical Beach (alphabetical index 4) & open Edit Style
     win.findWidget('landscapingTypeDropdown').onChange(4);
-    assert.equal(win.height, 662, 'Tropical Beach must use unified layout with Trees + Shrubs & Rocks');
-    for (const w of win.widgets) {
-        assert(w.x >= 0 && w.x + w.width <= win.width, 'Tropical Beach widget fits horizontally: ' + (w.name || w.text));
-        assert(w.y >= 43 && w.y + w.height <= win.height, 'Tropical Beach widget fits vertically: ' + (w.name || w.text));
+    assert.equal(win.height, 450);
+    const edTb = openStyleEditor(h, win);
+    assert.equal(edTb.height, 338, 'Tropical Beach Edit Style modal must use unified 338px height');
+    for (const w of edTb.widgets) {
+        assert(w.x >= 0 && w.x + w.width <= edTb.width, 'Tropical Beach widget fits horizontally: ' + (w.name || w.text));
+        assert(w.y >= 15 && w.y + w.height <= edTb.height, 'Tropical Beach widget fits vertically: ' + (w.name || w.text));
     }
-    assert.equal(win.findWidget('riverStyleHintLabel').isVisible, false);
-    assert.equal(win.findWidget('tropicalTreesCountLabel'), null, 'Obsolete single-row Tropical label must be removed');
-    assert.equal(win.findWidget('rockyTreesCountLabel').isVisible, true);
-    assert.equal(win.findWidget('rockyTreesCountLabel').text, 'Trees: None');
-    assert.equal(win.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: None');
-    assert.equal(win.findWidget('sceneryTreeDensityDropdown').selectedIndex, 1);
-    assert.equal(win.findWidget('sceneryShrubDensityDropdown').selectedIndex, 1);
-    for (let s = 0; s < 5; s++) {
-        const sb = win.findWidget('rockyTreeSlotButton_' + s);
-        assert.equal(sb.isVisible, true);
-        assert.equal(sb.isDisabled, false);
-        assert.equal(sb.width, 47);
-        assert.equal(sb.height, 68);
-        const draw = h.drawnImages.get(sb.image);
-        assert(draw && draw.size.width === 43 && draw.size.height === 64);
-        assert(draw.ops.some(o => o.op === 'text' && o.text === '{BLACK}None'),
-            'Empty tree slot must draw crisp black "{BLACK}None" text');
-        const td = win.findWidget('rockyTreeSlotDensity_' + s);
-        assert.deepEqual(Array.from(td.items), ['1', '2', '3', '4', '5']);
-        assert.equal(td.selectedIndex, 2, 'Empty slot defaults to ratio 3 (index 2)');
-        assert.equal(td.isDisabled, true);
-        assert.equal(win.findWidget('rockyShrubSlotDensity_' + s).isDisabled, true);
-    }
-    assertNoNonGroupOverlap(win.widgets, 'River tab (Tropical Beach empty dual slots)');
+    assert.equal(edTb.findWidget('tropicalTreesCountLabel'), null, 'Obsolete single-row Tropical label must be removed');
+    assert.equal(edTb.findWidget('rockyTreesCountLabel').isVisible, true);
+    assert.equal(edTb.findWidget('rockyTreesCountLabel').text, 'Trees: 1 / 5', 'Pre-populated Tropical resolves Stock Palm (tpm) in mock park');
+    assert.equal(edTb.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: None');
+    assert.equal(edTb.findWidget('sceneryTreeDensityDropdown').selectedIndex, 1);
+    assert.equal(edTb.findWidget('sceneryShrubDensityDropdown').selectedIndex, 1);
 
     // Click Tree slot 0 -> opens multi-select Tropical Beach Trees popup with larger 66x78 swatches (62x74 canvas)
-    win.findWidget('rockyTreeSlotButton_0').onClick();
+    edTb.findWidget('rockyTreeSlotButton_0').onClick();
     const treeWin = h.ui.getWindow('rwb-visual-object-picker');
     assert(treeWin && treeWin.title === 'Tropical Beach Trees');
     const itemBtns = treeWin.widgets.filter(w => w.name && w.name.startsWith('visualPickerItem_'));
@@ -1000,13 +976,28 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
         [
             'Canary Palm (click to select)',
             'Colorable Palm (click to select)',
-            'Stock Palm (click to select)',
+            'Stock Palm (selected - click to remove)',
             'Neon Tree (click to select)',
             'Oak Tree (click to select)',
             'Caucasian Fir (click to select)'
         ]
     );
     assertNoNonGroupOverlap(treeWin.widgets, 'Tropical Beach Trees popup');
+
+    // Deselect pre-populated Stock Palm (2) -> verifies empty state '{BLACK}None' and disabled ratios
+    h.ui.getWindow('rwb-visual-object-picker').findWidget('visualPickerItem_2').onClick();
+    assert.equal(edTb.findWidget('rockyTreesCountLabel').text, 'Trees: None');
+    for (let s = 0; s < 5; s++) {
+        const sb = edTb.findWidget('rockyTreeSlotButton_' + s);
+        const draw = h.drawnImages.get(sb.image);
+        assert(draw && draw.size.width === 43 && draw.size.height === 64);
+        assert(draw.ops.some(o => o.op === 'text' && o.text === '{BLACK}None'),
+            'Empty tree slot must draw crisp black "{BLACK}None" text');
+        const td = edTb.findWidget('rockyTreeSlotDensity_' + s);
+        assert.deepEqual(Array.from(td.items), ['1', '2', '3', '4', '5']);
+        assert.equal(td.selectedIndex, 2, 'Empty slot defaults to ratio 3 (index 2)');
+        assert.equal(td.isDisabled, true);
+    }
 
     // Pick 0-color Canary Palm (0), 2-color Colorable Palm (1), and non-palm Oak Tree (4)
     h.ui.getWindow('rwb-visual-object-picker').findWidget('visualPickerItem_0').onClick();
@@ -1015,84 +1006,80 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     const afterPick = h.ui.getWindow('rwb-visual-object-picker');
     assert(afterPick && afterPick.title === 'Tropical Beach Trees', 'Multi-select tree picker must remain open while toggling trees');
     assert.equal(afterPick.findWidget('visualPickerFooterLabel').text, 'Selected: 3 / 5');
-    assert.equal(win.findWidget('rockyTreesCountLabel').text, 'Trees: 3 / 5');
+    assert.equal(edTb.findWidget('rockyTreesCountLabel').text, 'Trees: 3 / 5');
 
     // Slot 0 (Canary Palm: 0 colors) hides colour pickers; Slot 1 (Colorable Palm: 2 colors) shows Primary & Secondary only
-    assert.equal(win.findWidget('rockyTreeSlotPrimary_0').isVisible, false);
-    assert.equal(win.findWidget('rockyTreeSlotPrimary_1').isVisible, true);
-    assert.equal(win.findWidget('rockyTreeSlotSecondary_1').isVisible, true);
-    assert.equal(win.findWidget('rockyTreeSlotTertiary_1').isVisible, false);
-    assertNoNonGroupOverlap(win.widgets, 'River tab (Tropical Beach 3 trees + colour pickers)');
+    assert.equal(edTb.findWidget('rockyTreeSlotPrimary_0').isVisible, false);
+    assert.equal(edTb.findWidget('rockyTreeSlotPrimary_1').isVisible, true);
+    assert.equal(edTb.findWidget('rockyTreeSlotSecondary_1').isVisible, true);
+    assert.equal(edTb.findWidget('rockyTreeSlotTertiary_1').isVisible, false);
+    assertNoNonGroupOverlap(edTb.widgets, 'Edit Style modal (Tropical Beach 3 trees + colour pickers)');
 
     // Customize Slot 1 colours + Slot 0 ratio weight (5) + overall Tropical Trees/Shrubs Density
     const allocBefore = h.allocatedImages.size;
-    win.findWidget('rockyTreeSlotPrimary_1').onChange(21);
-    win.findWidget('rockyTreeSlotSecondary_1').onChange(29);
+    edTb.findWidget('rockyTreeSlotPrimary_1').onChange(21);
+    edTb.findWidget('rockyTreeSlotSecondary_1').onChange(29);
     assert.equal(h.allocatedImages.size, allocBefore, 'Changing tree slot colour must redraw in-place without leaking image slots');
-    win.findWidget('rockyTreeSlotDensity_0').onChange(4); // weight 5
-    assert.equal(h.ctx.selectedTropicalTrees[0].weight, 5);
-    win.findWidget('sceneryTreeDensityDropdown').onChange(2); // High
-    assert.equal(h.ctx.sceneryStyleDensities.tropical.trees, 'high');
+    edTb.findWidget('rockyTreeSlotDensity_0').onChange(4); // weight 5
+    edTb.findWidget('sceneryTreeDensityDropdown').onChange(2); // High
 
     // Select 2 more (Stock Palm + Neon Tree -> 5/5) then attempt a 6th (Caucasian Fir) -> capped cleanly at 5
     h.ui.getWindow('rwb-visual-object-picker').findWidget('visualPickerItem_2').onClick();
     h.ui.getWindow('rwb-visual-object-picker').findWidget('visualPickerItem_3').onClick();
     h.ui.getWindow('rwb-visual-object-picker').findWidget('visualPickerItem_5').onClick();
-    assert.equal(win.findWidget('rockyTreesCountLabel').text, 'Trees: 5 / 5');
+    assert.equal(edTb.findWidget('rockyTreesCountLabel').text, 'Trees: 5 / 5');
     assert.equal(h.ctx.selectedTropicalTrees.length, 5);
     h.ui.getWindow('rwb-visual-object-picker').findWidget('tropicalTreePickerDone').onClick();
     assert.equal(h.ui.getWindow('rwb-visual-object-picker'), null);
 
     // Tropical Beach Shrubs & Rocks picker -> add Bush (index 0) and set weight 4 & overall Shrub density Low
-    win.findWidget('rockyShrubSlotButton_0').onClick();
+    edTb.findWidget('rockyShrubSlotButton_0').onClick();
     const tbShrubPicker = h.ui.getWindow('rwb-visual-object-picker');
     assert(tbShrubPicker && tbShrubPicker.title === 'Tropical Beach Shrubs & Rocks');
     tbShrubPicker.findWidget('visualPickerItem_0').onClick(); // Bush
-    assert.equal(win.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: 1 / 5');
-    win.findWidget('rockyShrubSlotDensity_0').onChange(3); // weight 4
-    win.findWidget('sceneryShrubDensityDropdown').onChange(0); // Low
-    assert.equal(h.ctx.selectedTropicalShrubs.length, 1);
-    assert.equal(h.ctx.selectedTropicalShrubs[0].weight, 4);
-    assert.equal(h.ctx.sceneryStyleDensities.tropical.shrubs, 'low');
+    assert.equal(edTb.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: 1 / 5');
+    edTb.findWidget('rockyShrubSlotDensity_0').onChange(3); // weight 4
+    edTb.findWidget('sceneryShrubDensityDropdown').onChange(0); // Low
     tbShrubPicker.findWidget('tropicalTreePickerDone').onClick();
 
     // Edge=0 disables slots, density dropdowns, colour pickers, and weight selectors
-    for (let d = 0; d < 3; d++) win.findWidget('landscapingWidthSpinner').onDecrement();
-    assert.equal(win.findWidget('rockyTreeSlotButton_0').isDisabled, true);
-    assert.equal(win.findWidget('rockyTreeSlotPrimary_1').isDisabled, true);
-    assert.equal(win.findWidget('rockyTreeSlotDensity_0').isDisabled, true);
-    assert.equal(win.findWidget('sceneryTreeDensityDropdown').isDisabled, true);
-    win.findWidget('landscapingWidthSpinner').onIncrement();
+    edTb.findWidget('landscapingWidthSpinner').onDecrement();
+    edTb.findWidget('landscapingWidthSpinner').onDecrement();
+    assert.equal(edTb.findWidget('rockyTreeSlotButton_0').isDisabled, true);
+    assert.equal(edTb.findWidget('rockyTreeSlotPrimary_1').isDisabled, true);
+    assert.equal(edTb.findWidget('rockyTreeSlotDensity_0').isDisabled, true);
+    assert.equal(edTb.findWidget('sceneryTreeDensityDropdown').isDisabled, true);
+    edTb.findWidget('landscapingWidthSpinner').onIncrement();
+    edTb.findWidget('styleEditorSaveButton').onClick();
 
-    // Reload persistence check for selectedTropicalTrees, selectedTropicalShrubs, weights, colours & Tropical densities
+    // Reload persistence check for Tropical Beach trees, shrubs, weights, colours & densities
     const h2 = createHarness({ sharedStore });
     h2.menuItems['Water Wizard']();
     const win2 = h2.ui.getWindow('river-waterfall-builder');
-    assert.equal(win2.findWidget('rockyTreesCountLabel').text, 'Trees: 5 / 5');
-    assert.equal(win2.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: 1 / 5');
-    assert.equal(win2.findWidget('rockyTreeSlotPrimary_1').colour, 21);
-    assert.equal(win2.findWidget('rockyTreeSlotSecondary_1').colour, 29);
-    assert.equal(win2.findWidget('rockyTreeSlotDensity_0').selectedIndex, 4, 'Weight 5 must persist across reload');
-    assert.equal(win2.findWidget('rockyShrubSlotDensity_0').selectedIndex, 3, 'Tropical shrub weight 4 must persist across reload');
-    assert.equal(win2.findWidget('sceneryTreeDensityDropdown').selectedIndex, 2);
-    assert.equal(win2.findWidget('sceneryShrubDensityDropdown').selectedIndex, 0);
-    assert.equal(win2.findWidget('rockyTreeSlotButton_2').tooltip, 'Tree 3: Oak Tree (click to change)');
+    const ed2Tb = openStyleEditor(h2, win2);
+    assert.equal(ed2Tb.findWidget('rockyTreesCountLabel').text, 'Trees: 5 / 5');
+    assert.equal(ed2Tb.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: 1 / 5');
+    assert.equal(ed2Tb.findWidget('rockyTreeSlotPrimary_1').colour, 21);
+    assert.equal(ed2Tb.findWidget('rockyTreeSlotSecondary_1').colour, 29);
+    assert.equal(ed2Tb.findWidget('rockyTreeSlotDensity_0').selectedIndex, 4, 'Weight 5 must persist across reload');
+    assert.equal(ed2Tb.findWidget('rockyShrubSlotDensity_0').selectedIndex, 3, 'Tropical shrub weight 4 must persist across reload');
+    assert.equal(ed2Tb.findWidget('sceneryTreeDensityDropdown').selectedIndex, 2);
+    assert.equal(ed2Tb.findWidget('sceneryShrubDensityDropdown').selectedIndex, 0);
+    assert.equal(ed2Tb.findWidget('rockyTreeSlotButton_2').tooltip, 'Tree 3: Oak Tree (click to change)');
+    ed2Tb.findWidget('styleEditorCancelButton').onClick();
 
-    // Switching to Forest keeps 596px, shows Forest's independent Trees, Shrubs & Densities, woodland-first picker, and 1-5 weights
-    win2.findWidget('landscapingTypeDropdown').onChange(1); // Forest
-    assert.equal(win2.height, 662, 'Forest must use unified height for 1-5 Trees & Shrubs/Rocks');
-    assert.equal(win2.findWidget('riverStyleHintLabel').isVisible, false);
-    assert.equal(win2.findWidget('rockyTreesCountLabel').isVisible, true);
-    assert.equal(win2.findWidget('rockyTreesCountLabel').text, 'Trees: None', 'Forest must maintain its own independent saved trees');
-    assert.equal(win2.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: None');
-    assert.equal(win2.findWidget('sceneryTreeDensityDropdown').selectedIndex, 1, 'Forest overall Tree density must start at Medium independently');
-    assert.equal(win2.findWidget('sceneryShrubDensityDropdown').selectedIndex, 1, 'Forest overall Shrub density must start at Medium independently');
-    assert.equal(win2.findWidget('rockyTreeSlotButton_0').tooltip, 'Tree 1: None (click to choose)');
-    assert.equal(win2.findWidget('rockyTreeSlotDensity_0').isDisabled, true);
-    assert.equal(win2.findWidget('rockyShrubSlotDensity_0').isDisabled, true);
+    // Switching to Forest (alphabetical index 0) shows Forest's independent Trees, Shrubs & Densities inside Edit Style
+    win2.findWidget('landscapingTypeDropdown').onChange(0); // Forest
+    const ed2For = openStyleEditor(h2, win2);
+    assert.equal(ed2For.height, 338);
+    assert.equal(ed2For.findWidget('rockyTreesCountLabel').text, 'Trees: None');
+    assert.equal(ed2For.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: 1 / 5', 'Pre-populated Forest resolves Bush (tsh0)');
+    assert.equal(ed2For.findWidget('sceneryTreeDensityDropdown').selectedIndex, 2, 'Pre-populated Forest tree density starts High');
+    assert.equal(ed2For.findWidget('sceneryShrubDensityDropdown').selectedIndex, 1, 'Pre-populated Forest shrub density starts Medium');
+    assert.equal(ed2For.findWidget('rockyTreeSlotDensity_0').isDisabled, true);
 
     // Clicking Tree slot 0 in Forest opens "Forest Trees" with woodland/non-palm trees listed first
-    win2.findWidget('rockyTreeSlotButton_0').onClick();
+    ed2For.findWidget('rockyTreeSlotButton_0').onClick();
     const forestPicker = h2.ui.getWindow('rwb-visual-object-picker');
     assert(forestPicker && forestPicker.title === 'Forest Trees');
     const forestItemBtns = forestPicker.widgets.filter(w => w.name && w.name.startsWith('visualPickerItem_'));
@@ -1107,100 +1094,74 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
             'Stock Palm (click to select)'
         ]
     );
-    // Select Oak Tree (index 1) and Colorable Palm (index 4), customize Slot 1 colour + Slot 0 weight (5), and set Forest densities
-    forestPicker.findWidget('visualPickerItem_1').onClick();
-    h2.ui.getWindow('rwb-visual-object-picker').findWidget('visualPickerItem_4').onClick();
-    assert.equal(win2.findWidget('rockyTreesCountLabel').text, 'Trees: 2 / 5');
-    assert.equal(win2.findWidget('rockyTreeSlotButton_0').tooltip, 'Tree 1: Oak Tree (click to change)');
-    win2.findWidget('rockyTreeSlotPrimary_1').onChange(30);
-    win2.findWidget('rockyTreeSlotDensity_0').onChange(4); // weight 5
-    win2.findWidget('sceneryTreeDensityDropdown').onChange(0); // Low
-    assert.equal(h2.ctx.selectedForestTrees.length, 2);
-    assert.equal(h2.ctx.selectedForestTrees[0].weight, 5);
-    assert.equal(h2.ctx.sceneryStyleDensities.forest.trees, 'low');
-    assert.equal(h2.ctx.selectedTropicalTrees.length, 5, 'Editing Forest trees must not alter saved Tropical Beach trees');
+    forestPicker.findWidget('visualPickerItem_1').onClick(); // Oak Tree
+    h2.ui.getWindow('rwb-visual-object-picker').findWidget('visualPickerItem_4').onClick(); // Colorable Palm
+    assert.equal(ed2For.findWidget('rockyTreesCountLabel').text, 'Trees: 2 / 5');
+    assert.equal(ed2For.findWidget('rockyTreeSlotButton_0').tooltip, 'Tree 1: Oak Tree (click to change)');
+    ed2For.findWidget('rockyTreeSlotPrimary_1').onChange(30);
+    ed2For.findWidget('rockyTreeSlotDensity_0').onChange(4); // weight 5
+    ed2For.findWidget('sceneryTreeDensityDropdown').onChange(0); // Low
 
-    win2.findWidget('rockyShrubSlotButton_0').onClick();
+    // Forest Shrubs & Rocks: already has Bush (0), test non-recolorable pink Gardens (tg15, index 1) colour picker hiding
+    ed2For.findWidget('rockyShrubSlotButton_0').onClick();
     const fsPicker = h2.ui.getWindow('rwb-visual-object-picker');
     assert(fsPicker && fsPicker.title === 'Forest Shrubs & Rocks');
-    fsPicker.findWidget('visualPickerItem_0').onClick(); // Bush
-    assert.equal(win2.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: 1 / 5');
-    win2.findWidget('rockyShrubSlotDensity_0').onChange(0); // weight 1
-    win2.findWidget('sceneryShrubDensityDropdown').onChange(2); // High
-    assert.equal(h2.ctx.selectedForestShrubs[0].weight, 1);
-    assert.equal(h2.ctx.sceneryStyleDensities.forest.shrubs, 'high');
-
-    // Non-recolorable pink Gardens (tg15, palette 208..210, flags 0x20064): hides colour pickers and preserves pink preview
+    ed2For.findWidget('rockyShrubSlotDensity_0').onChange(0); // weight 1 on Bush
+    ed2For.findWidget('sceneryShrubDensityDropdown').onChange(2); // High
     fsPicker.findWidget('visualPickerItem_1').onClick(); // Gardens (tg15)
-    assert.equal(win2.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: 2 / 5');
-    assert.equal(win2.findWidget('rockyShrubSlotButton_1').tooltip, 'Shrub/Rock 2: Gardens (click to change)');
-    assert.equal(win2.findWidget('rockyShrubSlotPrimary_1').isVisible, false, 'tg15 (no primary flag) must hide Primary picker');
-    assert.equal(win2.findWidget('rockyShrubSlotSecondary_1').isVisible, false, 'tg15 must hide Secondary picker even though sprite has 208..210 pixels');
-    assert.equal(win2.findWidget('rockyShrubSlotTertiary_1').isVisible, false, 'tg15 must hide Tertiary picker');
-    const gardensImgId = win2.findWidget('rockyShrubSlotButton_1').image;
+    assert.equal(ed2For.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: 2 / 5');
+    assert.equal(ed2For.findWidget('rockyShrubSlotButton_1').tooltip, 'Shrub/Rock 2: Gardens (click to change)');
+    assert.equal(ed2For.findWidget('rockyShrubSlotPrimary_1').isVisible, false, 'tg15 (no primary flag) must hide Primary picker');
+    assert.equal(ed2For.findWidget('rockyShrubSlotSecondary_1').isVisible, false, 'tg15 must hide Secondary picker even though sprite has 208..210 pixels');
+    assert.equal(ed2For.findWidget('rockyShrubSlotTertiary_1').isVisible, false, 'tg15 must hide Tertiary picker');
+    const gardensImgId = ed2For.findWidget('rockyShrubSlotButton_1').image;
     assert(h2.drawnImages.get(gardensImgId).ops.some(
         o => o.op === 'image' && o.srcId === 85008 && o.colour === undefined && o.secondaryColour === 30 && o.tertiaryColour === 18),
         'Non-recolorable Gardens (tg15) preview must pass BrightPink (30) + Yellow (18) identity maps instead of Colour::black (0)');
-    fsPicker.findWidget('visualPickerItem_1').onClick(); // Unselect Gardens before next checks
-    assert.equal(win2.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: 1 / 5');
+    fsPicker.findWidget('visualPickerItem_1').onClick(); // Unselect Gardens
+    assert.equal(ed2For.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: 1 / 5');
+    ed2For.findWidget('styleEditorSaveButton').onClick();
 
-    // Switching to Tropical Beach closes the "Forest Shrubs & Rocks" picker and restores Beach trees + shrubs; Natural collapses to 442px
-    assert(h2.ui.getWindow('rwb-visual-object-picker'));
-    win2.findWidget('landscapingTypeDropdown').onChange(4); // Tropical Beach
-    assert.equal(h2.ui.getWindow('rwb-visual-object-picker'), null, 'Switching to Tropical Beach must close open Forest popup');
-    assert.equal(win2.height, 662);
-    assert.equal(win2.findWidget('rockyTreesCountLabel').text, 'Trees: 5 / 5');
-    assert.equal(win2.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: 1 / 5');
-    assertNoNonGroupOverlap(win2.widgets, 'River tab (Tropical Beach populated slots)');
-    win2.findWidget('landscapingTypeDropdown').onChange(0); // Grassy
-    assert.equal(win2.height, 662, 'Switching from Tropical Beach to Grassy must keep unified River tab');
-    assert.equal(win2.findWidget('rockyTreeSlotButton_0').isVisible, true);
-    assert.equal(win2.findWidget('rockyTreeSlotPrimary_1').isVisible, false);
-
-    // Rocky Shore UI: 5 Trees + 5 Shrubs/Rocks + overall density + 1-5 weights + color + persistence (independent!)
-    win2.findWidget('landscapingTypeDropdown').onChange(2); // Rocky Shore
-    assert.equal(win2.height, 662, 'Rocky Shore must keep unified River tab height');
-    assert.equal(win2.findWidget('rockyTreesCountLabel').text, 'Trees: None');
-    assert.equal(win2.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: None');
-    assert.equal(win2.findWidget('rockyTreeSlotDensity_0').isDisabled, true, 'Empty Rocky tree slot ratio must be disabled');
-    assert.equal(win2.findWidget('rockyShrubSlotDensity_0').isDisabled, true, 'Empty Rocky shrub slot ratio must be disabled');
-    win2.findWidget('rockyTreeSlotButton_0').onClick();
+    // Rocky Shore (alphabetical index 3) UI: 5 Trees + 5 Shrubs/Rocks + independent persistence
+    win2.findWidget('landscapingTypeDropdown').onChange(3); // Rocky Shore
+    const ed2Rock = openStyleEditor(h2, win2);
+    assert.equal(ed2Rock.findWidget('rockyTreesCountLabel').text, 'Trees: 1 / 5', 'Pre-populated Rocky resolves Caucasian Fir (tcf)');
+    assert.equal(ed2Rock.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: 1 / 5', 'Pre-populated Rocky resolves Bush (tsh0)');
+    ed2Rock.findWidget('rockyTreeSlotButton_0').onClick();
     const rtPicker = h2.ui.getWindow('rwb-visual-object-picker');
     assert(rtPicker && rtPicker.title === 'Rocky Shore Trees');
-    rtPicker.findWidget('visualPickerItem_1').onClick(); // Oak Tree
-    assert.equal(win2.findWidget('rockyTreesCountLabel').text, 'Trees: 1 / 5');
-    assert.equal(win2.findWidget('rockyTreeSlotDensity_0').isDisabled, false);
-    win2.findWidget('rockyTreeSlotDensity_0').onChange(4); // weight 5
-    win2.findWidget('sceneryTreeDensityDropdown').onChange(2); // High
-    assert.equal(h2.ctx.selectedRockyTrees[0].weight, 5);
-    assert.equal(h2.ctx.sceneryStyleDensities.rocky.trees, 'high');
-    win2.findWidget('rockyShrubSlotButton_0').onClick();
+    rtPicker.findWidget('visualPickerItem_2').onClick(); // Toggle off Caucasian Fir -> 0/5
+    rtPicker.findWidget('visualPickerItem_1').onClick(); // Oak Tree -> 1/5
+    assert.equal(ed2Rock.findWidget('rockyTreesCountLabel').text, 'Trees: 1 / 5');
+    ed2Rock.findWidget('rockyTreeSlotDensity_0').onChange(4); // weight 5
+    ed2Rock.findWidget('sceneryTreeDensityDropdown').onChange(2); // High
+    ed2Rock.findWidget('rockyShrubSlotButton_0').onClick();
     const rsPicker = h2.ui.getWindow('rwb-visual-object-picker');
     assert(rsPicker && rsPicker.title === 'Rocky Shore Shrubs & Rocks', 'Clicking shrub slot switches picker to Shrubs & Rocks');
-    rsPicker.findWidget('visualPickerItem_0').onClick(); // Bush
-    h2.ui.getWindow('rwb-visual-object-picker').findWidget('visualPickerItem_2').onClick(); // Boulder (after Bush, Gardens)
-    assert.equal(win2.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: 2 / 5');
-    assert.equal(win2.findWidget('rockyShrubSlotPrimary_0').isVisible, true);
-    win2.findWidget('rockyShrubSlotPrimary_0').onChange(18);
-    win2.findWidget('rockyShrubSlotDensity_1').onChange(0); // weight 1
-    win2.findWidget('sceneryShrubDensityDropdown').onChange(0); // Low
-    assertNoNonGroupOverlap(win2.widgets, 'River tab (Rocky Shore populated slots)');
-    win2.findWidget('landscapingTypeDropdown').onChange(1); // Switch back to Forest before h3 check
-    assert.equal(h2.ui.getWindow('rwb-visual-object-picker'), null, 'Switching away from Rocky Shore must close Shrubs & Rocks popup');
+    rsPicker.findWidget('visualPickerItem_2').onClick(); // Boulder alongside Bush
+    assert.equal(ed2Rock.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: 2 / 5');
+    assert.equal(ed2Rock.findWidget('rockyShrubSlotPrimary_0').isVisible, true);
+    ed2Rock.findWidget('rockyShrubSlotPrimary_0').onChange(18);
+    ed2Rock.findWidget('rockyShrubSlotDensity_1').onChange(0); // weight 1
+    ed2Rock.findWidget('sceneryShrubDensityDropdown').onChange(0); // Low
+    assertNoNonGroupOverlap(ed2Rock.widgets, 'Edit Style modal (Rocky Shore populated slots)');
+    ed2Rock.findWidget('styleEditorSaveButton').onClick();
 
-    // Reload persistence check in Forest mode: Forest, Tropical Beach, AND Rocky Shore all survive reload independently + Pool width default
+    // Switch back to Forest before h3 reload check + Pool width default
+    win2.findWidget('landscapingTypeDropdown').onChange(0); // Forest
     win2.findWidget('waterfallPoolWidthDropdown').onChange(2); // Wider (+2 tiles/side)
     const h3 = createHarness({ sharedStore });
     h3.menuItems['Water Wizard']();
     const win3 = h3.ui.getWindow('river-waterfall-builder');
-    assert.equal(win3.height, 662);
+    assert.equal(win3.height, 450);
     assert.equal(win3.findWidget('waterfallPoolWidthDropdown').selectedIndex, 2, 'Default Pool width must persist across reloads');
-    assert.equal(win3.findWidget('rockyTreesCountLabel').text, 'Trees: 2 / 5');
-    assert.equal(win3.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: 1 / 5');
-    assert.equal(win3.findWidget('sceneryTreeDensityDropdown').selectedIndex, 0, 'Forest Low tree density must persist');
-    assert.equal(win3.findWidget('sceneryShrubDensityDropdown').selectedIndex, 2, 'Forest High shrub density must persist');
-    assert.equal(win3.findWidget('rockyTreeSlotButton_0').tooltip, 'Tree 1: Oak Tree (click to change)');
-    assert.equal(win3.findWidget('rockyTreeSlotPrimary_1').colour, 30);
+    const ed3For = openStyleEditor(h3, win3);
+    assert.equal(ed3For.findWidget('rockyTreesCountLabel').text, 'Trees: 2 / 5');
+    assert.equal(ed3For.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: 1 / 5');
+    assert.equal(ed3For.findWidget('sceneryTreeDensityDropdown').selectedIndex, 0, 'Forest Low tree density must persist');
+    assert.equal(ed3For.findWidget('sceneryShrubDensityDropdown').selectedIndex, 2, 'Forest High shrub density must persist');
+    assert.equal(ed3For.findWidget('rockyTreeSlotButton_0').tooltip, 'Tree 1: Oak Tree (click to change)');
+    assert.equal(ed3For.findWidget('rockyTreeSlotPrimary_1').colour, 30);
     assert.equal(h3.ctx.selectedForestTrees[0].weight, 5);
     assert.equal(h3.ctx.selectedForestShrubs[0].weight, 1);
     assert.equal(h3.ctx.selectedTropicalTrees.length, 5);
@@ -1225,42 +1186,42 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     const h = createHarness({ sharedStore });
     h.menuItems['Water Wizard']();
     const win = h.ui.getWindow('river-waterfall-builder');
-    assert.equal(win.findWidget('landscapingTypeDropdown').selectedIndex, 0);
-    assert.equal(win.findWidget('rockyTreesCountLabel').text, 'Trees: None');
-    assert.equal(win.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: None');
+    assert.equal(win.findWidget('landscapingTypeDropdown').selectedIndex, 1, 'Grassy starts at alphabetical index 1');
+    const ed = openStyleEditor(h, win);
+    assert.equal(ed.findWidget('rockyTreesCountLabel').text, 'Trees: None');
+    assert.equal(ed.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: 1 / 5', 'Pre-populated Grassy resolves Bush (tsh0)');
 
-    // Open Grassy Trees picker (woodland-first) & select Oak Tree + Shrubs & Rocks (Bush)
-    win.findWidget('rockyTreeSlotButton_0').onClick();
+    // Open Grassy Trees picker (woodland-first) & select Oak Tree + adjust Bush + Edge=3
+    ed.findWidget('rockyTreeSlotButton_0').onClick();
     const gTreePicker = h.ui.getWindow('rwb-visual-object-picker');
     assert(gTreePicker && gTreePicker.title === 'Grassy Trees');
     assert.equal(gTreePicker.findWidget('visualPickerItem_1').tooltip, 'Oak Tree (click to select)');
     gTreePicker.findWidget('visualPickerItem_1').onClick();
-    assert.equal(win.findWidget('rockyTreesCountLabel').text, 'Trees: 1 / 5');
-    win.findWidget('rockyTreeSlotDensity_0').onChange(4); // weight 5
-    win.findWidget('sceneryTreeDensityDropdown').onChange(2); // High
-
-    win.findWidget('rockyShrubSlotButton_0').onClick();
-    const gShrubPicker = h.ui.getWindow('rwb-visual-object-picker');
-    assert(gShrubPicker && gShrubPicker.title === 'Grassy Shrubs & Rocks');
-    gShrubPicker.findWidget('visualPickerItem_0').onClick(); // Bush
-    assert.equal(win.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: 1 / 5');
-    win.findWidget('rockyShrubSlotPrimary_0').onChange(14);
-    win.findWidget('rockyShrubSlotDensity_0').onChange(0); // weight 1
-    win.findWidget('sceneryShrubDensityDropdown').onChange(0); // Low
-    gShrubPicker.findWidget('tropicalTreePickerDone').onClick();
+    assert.equal(ed.findWidget('rockyTreesCountLabel').text, 'Trees: 1 / 5');
+    ed.findWidget('rockyTreeSlotDensity_0').onChange(4); // weight 5
+    ed.findWidget('sceneryTreeDensityDropdown').onChange(2); // High
+    ed.findWidget('rockyShrubSlotPrimary_0').onChange(14);
+    ed.findWidget('rockyShrubSlotDensity_0').onChange(0); // weight 1
+    ed.findWidget('sceneryShrubDensityDropdown').onChange(0); // Low
+    ed.findWidget('landscapingWidthSpinner').onIncrement(); // 2 -> 3
+    ed.findWidget('styleEditorSaveButton').onClick();
 
     // Reload persistence check for Grassy
     const hReload = createHarness({ sharedStore });
     hReload.menuItems['Water Wizard']();
     const winR = hReload.ui.getWindow('river-waterfall-builder');
-    assert.equal(winR.findWidget('landscapingTypeDropdown').selectedIndex, 0);
-    assert.equal(winR.findWidget('rockyTreesCountLabel').text, 'Trees: 1 / 5');
-    assert.equal(winR.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: 1 / 5');
-    assert.equal(winR.findWidget('rockyTreeSlotDensity_0').selectedIndex, 4);
-    assert.equal(winR.findWidget('sceneryTreeDensityDropdown').selectedIndex, 2);
-    assert.equal(winR.findWidget('sceneryShrubDensityDropdown').selectedIndex, 0);
-    assert.equal(hReload.ctx.selectedGrassyShrubs[0].primaryColour, 14);
-    assert.equal(hReload.ctx.selectedForestTrees.length, 0, 'Grassy selections stay independent from Forest');
+    assert.equal(winR.findWidget('landscapingTypeDropdown').selectedIndex, 1);
+    const edR = openStyleEditor(hReload, winR);
+    assert.equal(edR.findWidget('rockyTreesCountLabel').text, 'Trees: 1 / 5');
+    assert.equal(edR.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: 1 / 5');
+    assert.equal(edR.findWidget('rockyTreeSlotDensity_0').selectedIndex, 4);
+    assert.equal(edR.findWidget('sceneryTreeDensityDropdown').selectedIndex, 2);
+    assert.equal(edR.findWidget('sceneryShrubDensityDropdown').selectedIndex, 0);
+    assert.equal(hReload.ctx.selectedGrassyShrubs[0].id, 'rct2.scenery_small.tg17', 'Missing shrub entry is preserved cleanly');
+    assert.equal(hReload.ctx.riverResolveSelectedTreesV09141('grassy_shrubs')[0].config.primaryColour, 14);
+    assert.equal(hReload.ctx.selectedForestTrees.some(t => t.id === 'rct2.scenery_small.tco'), false, 'Grassy Oak Tree must not leak into Forest');
+    assert.equal(hReload.ctx.riverResolveSelectedTreesV09141('forest').length, 0, 'Grassy selections stay independent from Forest');
+    edR.findWidget('styleEditorCancelButton').onClick();
 
     // Edge collection leaves terrain surfaceStyle untouched and places scenery on Edge halo; 0 trees + 0 shrubs skips silently with NO popup error
     const grid = {};
@@ -1306,4 +1267,4 @@ function assertNoNonGroupOverlap(widgets, tabLabel) {
     assert.equal(errorPopups.length, 0, 'Plain Grassy (0 trees + 0 shrubs) must NOT show an error popup');
 }
 
-console.log('PASS: OpenRCT2-native tabbed UI, colour picker auto-hide, spinners, visual Wall/Path/Fence/Furniture/Tree pickers, Grassy dual scenery, pagination, and auto-save persistence verified');
+console.log('PASS: OpenRCT2-native tabbed UI, colour picker auto-hide, spinners, modal Edit Style, visual Wall/Path/Fence/Furniture/Tree pickers, Grassy dual scenery, pagination, and auto-save persistence verified');

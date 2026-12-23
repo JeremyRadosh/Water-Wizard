@@ -131,11 +131,12 @@ function buildSandbox(smallSceneryObjects, W = 50, H = 40) {
         { index: 14, identifier: 'custom.scenery_small.pine', name: 'Alpine Pine', flags: FLAG_TREE | FLAG_FULL }
     ];
     const h = buildSandbox(trees, 50, 40);
+    const beforeTropical = JSON.stringify(h.ctx.selectedTropicalTrees);
     h.ctx.toggleTropicalTreeSelectionV09140('rct2.scenery_small.tco', 'forest');
     h.ctx.toggleTropicalTreeSelectionV09140('custom.scenery_small.pine', 'forest');
     h.ctx.setTropicalTreeSlotColourV09140(0, 1, 18, 'forest');
     h.ctx.setTropicalTreeSlotColourV09140(1, 1, 22, 'forest');
-    assert.equal(h.ctx.selectedTropicalTrees.length, 0, 'Selecting Forest trees must leave Tropical Beach list empty');
+    assert.equal(JSON.stringify(h.ctx.selectedTropicalTrees), beforeTropical, 'Selecting Forest trees must leave Tropical Beach list unchanged');
 
     // Protect one unowned tile and one occupied tile inside Edge
     h.tiles[14][20].elements[0].hasOwnership = false;
@@ -247,6 +248,8 @@ function buildSandbox(smallSceneryObjects, W = 50, H = 40) {
         { index: 20, identifier: 'rct2.scenery_small.tsh0', name: 'Bush', flags: 0 }
     ];
     const h = buildSandbox(trees, 50, 40);
+    h.ctx.selectedForestTrees = [];
+    h.ctx.selectedForestShrubs = [];
     const pts = [];
     for (let x = 10; x <= 32; x++) pts.push([x, 20]);
     h.ctx.setSceneryGroupDensityV09152('forest', 'trees', 'high');
@@ -269,6 +272,8 @@ function buildSandbox(smallSceneryObjects, W = 50, H = 40) {
 
     // Shrubs-only (0 trees, 1 shrub) on a fresh row succeeds cleanly with 0 alerts
     const hShrub = buildSandbox(trees, 50, 40);
+    hShrub.ctx.selectedForestTrees = [];
+    hShrub.ctx.selectedForestShrubs = [];
     hShrub.ctx.toggleTropicalTreeSelectionV09140('rct2.scenery_small.tsh0', 'forest_shrubs');
     hShrub.ctx.setSceneryGroupDensityV09152('forest', 'shrubs', 'high');
     hShrub.ctx.loadRiverTestSelection({
