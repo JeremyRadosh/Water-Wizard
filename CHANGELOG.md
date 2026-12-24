@@ -4,6 +4,16 @@ Only verified development and release milestones are listed. A version being pre
 
 ## main branch
 
+### v0.9174 — December 24, 2026 (Beta Hotfix Release on `main`)
+- Hotfix promotion to `main` for `v0.9174` (`PR #163` / `PR #164`), explicitly approved by the project owner after in-game OpenRCT2 testing (`Plugin API v127`, Test Case 20 in `Fun_Park.park`).
+- Updated [README.md](README.md) for `v0.9174`.
+- **Waterfall Runout / Approach Island Pruning (`v0.9174`):**
+  - Extended detached connected-component pruning in `waterfallClipStraightPlan` and contiguous-span filtering in `waterfallValidateSourceFedFaces` to cover `approach` and `runout` rows alongside middle `pool` rows, preventing disconnected single-tile islands across dry peninsulas from being highlighted or excavated during waterfall builds.
+- **Shoreline Ramp Excavation in Combined River Joins (`v0.9174`):**
+  - Updated `riverPlanCombinedJunctionV09008` and `riverBuildCombinedJunctionV09008` to include dry painted riverbed shoreline ramp tiles bridging flat river sections to same-level existing water, eliminating dry land dams across river mouths.
+- **Verification:**
+  - Owner-verified in-game in OpenRCT2 (`Plugin API v127`, Test Case 20 in `Fun_Park.park`); all `53` offline regression harnesses (including `tests/harness/tc20_runout_and_mouth_join_tests.js`), ESLint static analysis (`0` new errors), historical park lab replays, `TC04` baseline verification, `main-release-docs` guard, and dynamic `v0.9174` version check pass cleanly.
+
 ### v0.9173 — December 24, 2026 (Beta Release on `main`)
 - Sixth beta promotion to `main` covering `v0.9172` through `v0.9173`, explicitly approved by the project owner after in-game OpenRCT2 testing (`Plugin API v127`).
 - Updated [README.md](README.md) for `v0.9173`.
@@ -102,7 +112,7 @@ Only verified development and release milestones are listed. A version being pre
 
 ## [Unreleased] — develop
 
-- *(No unreleased changes yet beyond `v0.9173`.)*
+- *(No unreleased changes yet beyond `v0.9174`.)*
 
 ## Earlier development milestones (promoted into `main`)
 
