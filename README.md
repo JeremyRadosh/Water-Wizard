@@ -2,7 +2,7 @@
 
 > Build realistic rivers, stepped waterfalls, canal-style Riverwalks, and themed shorelines directly inside OpenRCT2—complete with automated terrain sculpting, water placement, scenery scattering, and full build undo.
 
-[![Latest Release](https://img.shields.io/badge/release-v0.9171%20(Beta)-0ea5e9)](https://github.com/JeremyRadosh/Water-Wizard/releases/latest)
+[![Latest Release](https://img.shields.io/badge/release-v0.9173%20(Beta)-0ea5e9)](https://github.com/JeremyRadosh/Water-Wizard/releases/latest)
 [![Download Plugin](https://img.shields.io/badge/download-water--wizard.js-22c55e)](https://github.com/JeremyRadosh/Water-Wizard/releases/latest)
 [![OpenRCT2 Plugin API](https://img.shields.io/badge/OpenRCT2%20API-v127-blue)](https://openrct2.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)](https://github.com/JeremyRadosh/Water-Wizard/blob/main/LICENSE)
@@ -20,14 +20,14 @@
 
 - **Draw natural waterways on owned land:** Sketch across flat terrain, hills, cliffs, or existing water using **Freehand Drag** or **Point-to-Point** mode; **Water Wizard** carves the riverbed, slopes the banks, fills water, and blends existing river/lake joins automatically.
 - **Turn terrain drops into stepped waterfalls:** The interactive **Waterfall Construction** wizard lets you tune drop counts, **Naturalize** jaggedness, intermediate **Pool width**, waterfall wall color, and **Waterfall churn**, even along steep or diagonal hillsides.
-- **Theme shorelines or save custom styles:** Choose built-in **Grassy**, **Forest**, **Rocky Shore**, **Tropical Beach**, or **Riverwalk** (vertical canal walls, boardwalk paths, fences, bins, lights, and benches), or customize any style in the modal **Edit Style** popup and save your own variants with **Save As...**.
+- **Theme shorelines or save custom styles:** Choose built-in **Grassy**, **Forest**, **Rocky Shore**, **Tropical Beach**, **Riverwalk** (vertical canal walls, boardwalk paths, fences, bins, lights, and benches), or **`-none-`** (bare waterway with `Edge = 0` and no bank styling/scenery), or customize any editable style in the modal **Edit Style** popup and save your own variants with **Save As...**.
 - **Edit safely without guesswork:** Toggle **Highlight riverbed only** to spot gaps inside wide rivers/lakes, trim paths with the configurable **Erase** (`1x1`–`8x8`) brush, review highlighted scenery conflicts and spillover warnings before terrain changes, or revert up to **3** entire rivers (including cleared pre-existing scenery) with **Undo River**.
 
 ---
 
 ## Installation
 
-1. Download **`water-wizard.js`** from the [**Latest GitHub Release (`v0.9171`)**](https://github.com/JeremyRadosh/Water-Wizard/releases/latest).
+1. Download **`water-wizard.js`** from the [**Latest GitHub Release (`v0.9173`)**](https://github.com/JeremyRadosh/Water-Wizard/releases/latest).
 2. Copy **`water-wizard.js`** into your OpenRCT2 `plugin/` directory:
    - **Windows:** `%USERPROFILE%\Documents\OpenRCT2\plugin\water-wizard.js`
    - **macOS:** `~/Library/Application Support/OpenRCT2/plugin/water-wizard.js`
@@ -44,7 +44,7 @@
 ### 1. Flexible Path Drawing, Highlight Toggle & Precision Erase
 
 - **Draw Mode (`Freehand Drag` vs. `Point-to-Point`):** Drag freehand curves across the map, or switch to **Point-to-Point** to click corners with a live straight-line preview (double-click the last tile to finish a chain).
-- **Highlight riverbed only:** Toggle between previewing the full waterway footprint (riverbed + banks + edge, default) and highlighting only the riverbed water channel so missed interior gaps stand out clearly before you build.
+- **Highlight riverbed only:** Toggle between previewing the full waterway footprint (riverbed + banks + edge, including any targeted diagonal bend relief corners, default) and highlighting only the riverbed water channel so missed interior gaps stand out clearly before you build.
 - **Continue Drawing & Precision Erase (`1x1`–`8x8`):** Clicking **Select River Path** preserves your current strokes so you can extend branches or patch sections. Switch to **Erase** (`1x1`–`8x8`) to carve openings or trim sections cleanly—banks, boardwalks, and edges automatically re-wrap around the surviving bed.
 - **Safe Scenery Overwrite Prompt & Highlight:** When your drawn footprint (riverbed, banks, and **Edge**) overlaps existing ground trees, shrubs, flowers, rocks, or ground fences, Water Wizard highlights only the conflicting tiles and prompts **Continue / Cancel** with exact counts—while leaving coasters, paths, large buildings, existing waterfalls, and elevated roofs intact.
 - **LIFO Undo & Clear:** **Undo** steps backward across both draw strokes/segments and erase actions in order; **Clear** resets the current selection after confirmation.
@@ -62,6 +62,7 @@
 
 | Built-In Style | Terrain & Bank | Scenery & Extras |
 | :--- | :--- | :--- |
+| **-none-** | Bare sloped grass banks (`Edge = 0`, no bank painting) | Waterway only (no shore scenery; **Edit...** and **Delete** disabled) |
 | **Grassy** | Sloped grass banks matching surrounding ground | Up to 5 Trees + 5 Shrubs/Rocks with density & weights |
 | **Forest** | Dirt & grass clumps with convex rocky bank outcrops | Up to 5 Trees + 5 Shrubs/Rocks + clustered woodland scatter |
 | **Rocky Shore** | Textured Rock banks & shoreline halo | Up to 5 Trees + 5 Shrubs/Rocks + rocky cluster scatter |
@@ -128,7 +129,7 @@ Water Wizard is in active **public beta**. If you run into a layout edge case or
 
 ## Repository, Development & Testing
 
-- **Branch versions:** `v0.9171` across `main`, `develop`, and `experimental`.
+- **Branch versions:** `v0.9173` across `main`, `develop`, and `experimental`.
 - **Historical rollback:** `backups/river-waterfall-builder-v0.867.js` is preserved unchanged.
 - **Standalone companion tools:**
   - [tools/poip/poip.js](https://github.com/JeremyRadosh/Water-Wizard/blob/main/tools/poip/poip.js) — `POIP` park object & map inspector.
@@ -141,7 +142,7 @@ Water Wizard is in active **public beta**. If you run into a layout edge case or
   - [Test harness and fixtures](https://github.com/JeremyRadosh/Water-Wizard/blob/main/tests/README.md)
   - [Release history](https://github.com/JeremyRadosh/Water-Wizard/blob/main/CHANGELOG.md)
 
-`src/` contains plugin code; `tools/` contains developer utilities; `tests/` contains 51 offline regression harnesses, ESLint static analysis, `.park` fixtures, and accepted `TC04` baselines. Offline CI checks do not replace in-game OpenRCT2 acceptance.
+`src/` contains plugin code; `tools/` contains developer utilities; `tests/` contains 52 offline regression harnesses, ESLint static analysis, `.park` fixtures, and accepted `TC04` baselines. Offline CI checks do not replace in-game OpenRCT2 acceptance.
 
 ### Release Promotion Policy
 
