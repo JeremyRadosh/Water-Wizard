@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9173 (Add targeted diagonal corner relief for narrow pinched riverbeds and highlight preview).
+// Water Wizard — experimental v0.9174 (Prune detached waterfall approach/runout island tiles and excavate painted shoreline ramp tiles in joint terrain).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9173";
+var PLUGIN_VERSION = "0.9174";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // OpenRCT2 palette colours for secondary popups (distinct from Light Blue [7, 7, 7] main window):
 // All secondary popups use Teal = [9, 9, 9] / [9, 9] (palette index 9: Dark Water / Teal).
@@ -2135,10 +2135,38 @@ function riverPlanCombinedJunctionV09008(lakeSections,constructedSections){
     function corners(x,y){return [[x,y],[x,y+1],[x+1,y+1],[x+1,y]];}
     for(var li=0;li<lakeSections.length;li++){
         var lake=lakeSections[li],z=lake.waterZ,waterBase=z/8,matching=[],i,j,p,sec;
+        var otherSectionBed={};
+        var maxFlatSectionZ=waterBase+(riverDepth-waterLevel)*2;
         for(i=0;i<constructedSections.length;i++){
             sec=constructedSections[i];
-            if(sec.z*8+(waterLevel-riverDepth)*16!==z)continue;
+            if(sec.z*8+(waterLevel-riverDepth)*16!==z){
+                for(j=0;j<sec.tiles.length;j++)otherSectionBed[key(sec.tiles[j].x,sec.tiles[j].y)]=true;
+                continue;
+            }
             for(j=0;j<sec.tiles.length;j++)matching.push({x:sec.tiles[j].x,y:sec.tiles[j].y,b:sec.z-riverDepth*2});
+        }
+        if(matching.length&&lake.tiles.length){
+            var targetBedBase=waterBase-waterLevel*2;
+            var matchSet={},matchQueue=matching.slice(),mqh=0;
+            var matchDirs=[[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+            for(i=0;i<matching.length;i++)matchSet[key(matching[i].x,matching[i].y)]=true;
+            while(mqh<matchQueue.length){
+                var mCur=matchQueue[mqh++];
+                for(var md=0;md<matchDirs.length;md++){
+                    var mx=mCur.x+matchDirs[md][0],my=mCur.y+matchDirs[md][1],mk=key(mx,my);
+                    if(matchSet[mk]||otherSectionBed[mk]||!tr.painted[mk])continue;
+                    var mst=tr.start[mk];
+                    if(!mst||mst.w!==0||(mst.m&16)!==0)continue;
+                    if(!(mst.b<=waterBase||(mst.b<maxFlatSectionZ&&mst.m!==0)))continue;
+                    if(!near({x:mx,y:my},lake.tiles,4))continue;
+                    var msf=getSurface(mx,my);
+                    if(!msf||!riverIsOwnedSurface(msf))continue;
+                    matchSet[mk]=true;
+                    var bridgeBed={x:mx,y:my,b:targetBedBase};
+                    matching.push(bridgeBed);
+                    matchQueue.push(bridgeBed);
+                }
+            }
         }
         if(!matching.length||!lake.tiles.length){
             log('JOINT TERRAIN v0.9008 BLUEPRINT: mouth '+(li+1)+' Z='+z+' no same-level planned bed; leaving waterfall transition intact.');continue;
@@ -2366,13 +2394,14 @@ function riverBuildCombinedJunctionV09008(){
                     if(bns&&bns.w===z){bedConnected=true;break;}
                 }
             }
-            if(bedConnected){
+            if(bedConnected&&!changes.length){
                 say('Mouth '+bp.number+': shoreline already seamless (edge mismatch=0, severe=0) and connected; keeping unchanged.');
                 connected++;
                 continue;
             }
         }
-        if(failed||!changes.length||changes.length>450||afterSum>=beforeSum||badAfter>badBefore||worsened>0){
+        var seamlessBridgeOnly=beforeSum===0&&badBefore===0&&afterSum===0&&badAfter===0&&worsened===0&&changes.length>0;
+        if(failed||!changes.length||changes.length>450||(afterSum>=beforeSum&&!seamlessBridgeOnly)||badAfter>badBefore||worsened>0){
             say('Mouth '+bp.number+': mesh rejected; leaving original construction unchanged.');continue;
         }
         var writable=true;
@@ -4245,12 +4274,16 @@ function waterfallClipStraightPlan(candidate,plan,preserveWidePools){
             }
         }
     }
-    var detached=[],poolIndices={};
-    plan.rows.forEach(function(row){if(row.type==='pool')poolIndices[row.stageIndex]=true;});
-    Object.keys(poolIndices).forEach(function(k){
-        var index=Number(k),poolRows=plan.rows.filter(function(r){return r.type==='pool'&&r.stageIndex===index;});
+    var detached=[],poolIndices={},hasApproach=false,hasRunout=false;
+    plan.rows.forEach(function(row){
+        if(row.type==='pool')poolIndices[row.stageIndex]=true;
+        else if(row.type==='approach')hasApproach=true;
+        else if(row.type==='runout')hasRunout=true;
+    });
+    function pruneBasinGroup(basinRows,before,after){
+        if(!basinRows.length)return;
         var tiles={},rowsByKey={};
-        poolRows.forEach(function(row){row.tiles.forEach(function(t){var id=t.x+','+t.y;tiles[id]=t;rowsByKey[id]=row;});});
+        basinRows.forEach(function(row){row.tiles.forEach(function(t){var id=t.x+','+t.y;tiles[id]=t;rowsByKey[id]=row;});});
         var ids=Object.keys(tiles),visited={},components=[];
         ids.forEach(function(id){
             if(visited[id])return;
@@ -4263,12 +4296,6 @@ function waterfallClipStraightPlan(candidate,plan,preserveWidePools){
             components.push(component);
         });
         if(components.length<=1)return;
-        var before={},after={};
-        plan.rows.forEach(function(r){
-            if(r.type!=='drop')return;
-            if(r.stageIndex===index)r.tiles.forEach(function(t){before[t.x+','+t.y]=true;});
-            if(r.stageIndex===index+1)r.tiles.forEach(function(t){after[t.x+','+t.y]=true;});
-        });
         function touches(component,other){
             for(var ci=0;ci<component.length;ci++){
                 var t=tiles[component[ci]],n=[(t.x-1)+','+t.y,(t.x+1)+','+t.y,t.x+','+(t.y-1),t.x+','+(t.y+1)];
@@ -4284,7 +4311,7 @@ function waterfallClipStraightPlan(candidate,plan,preserveWidePools){
         }
         if(best<0)return;
         var keep={};components[best].forEach(function(id){keep[id]=true;});
-        poolRows.forEach(function(row){
+        basinRows.forEach(function(row){
             row.tiles=row.tiles.filter(function(t){
                 var id=t.x+','+t.y;
                 if(keep[id])return true;
@@ -4295,7 +4322,43 @@ function waterfallClipStraightPlan(candidate,plan,preserveWidePools){
                 row.left=Math.min.apply(null,cross);row.right=Math.max.apply(null,cross);
             }
         });
+    }
+    function mouthWetMask(mouth,waterZ){
+        var mask={};
+        if(!candidate||!candidate.geometry||!mouth)return mask;
+        var mAxis=candidate.geometry.axis;
+        for(var ma=mouth.left-3;ma<=mouth.right+3;ma++){
+            var mx=mAxis==='x'?mouth.long:ma,my=mAxis==='x'?ma:mouth.long;
+            var msf=getSurface(mx,my);
+            if(msf&&msf.waterHeight>0&&(waterZ===undefined||msf.waterHeight===waterZ)){
+                mask[mx+','+my]=true;
+            }
+        }
+        return mask;
+    }
+    if(hasApproach&&candidate&&candidate.geometry){
+        var appBefore=mouthWetMask(candidate.geometry.upperMouth,plan.rows[0]&&plan.rows[0].waterZ);
+        var appAfter={};
+        plan.rows.forEach(function(r){if(r.type==='drop'&&r.stageIndex===0)r.tiles.forEach(function(t){appAfter[t.x+','+t.y]=true;});});
+        pruneBasinGroup(plan.rows.filter(function(r){return r.type==='approach';}),appBefore,appAfter);
+    }
+    Object.keys(poolIndices).forEach(function(k){
+        var index=Number(k),poolRows=plan.rows.filter(function(r){return r.type==='pool'&&r.stageIndex===index;});
+        var before={},after={};
+        plan.rows.forEach(function(r){
+            if(r.type!=='drop')return;
+            if(r.stageIndex===index)r.tiles.forEach(function(t){before[t.x+','+t.y]=true;});
+            if(r.stageIndex===index+1)r.tiles.forEach(function(t){after[t.x+','+t.y]=true;});
+        });
+        pruneBasinGroup(poolRows,before,after);
     });
+    if(hasRunout&&candidate&&candidate.geometry){
+        var lastDropStage=Math.max(0,(plan.steps||1)-1);
+        var runBefore={},runRows=plan.rows.filter(function(r){return r.type==='runout';});
+        plan.rows.forEach(function(r){if(r.type==='drop'&&r.stageIndex===lastDropStage)r.tiles.forEach(function(t){runBefore[t.x+','+t.y]=true;});});
+        var runAfter=mouthWetMask(candidate.geometry.lowerMouth,runRows[0]&&runRows[0].waterZ);
+        pruneBasinGroup(runRows,runBefore,runAfter);
+    }
     if(detached.length){
         for(var dr=0;dr<plan.rows.length;dr++)if(!plan.rows[dr].tiles.length){
             plan.valid=false;plan.warnings.push('Pool connectivity would leave an empty row; no construction.');return;
@@ -7108,9 +7171,28 @@ function waterfallValidateSourceFedFaces(candidate,plan){
             row.tiles=supported;face.tiles=supported;face.width=supported.length;
             for(j=0;j<supported.length;j++)next[cross(supported[j])]=true;
         }else{
-            var touches=false;
-            for(var k=0;k<row.tiles.length;k++)if(source[cross(row.tiles[k])]){touches=true;break;}
-            if(!touches){plan.valid=false;plan.warnings.push('Disconnected '+row.type+' row '+row.index+'.');return;}
+            var sortedRow=row.tiles.slice().sort(function(a,b){return cross(a)-cross(b);});
+            var rowRuns=[],curRun=[];
+            for(var k=0;k<sortedRow.length;k++){
+                if(curRun.length&&cross(sortedRow[k])>cross(curRun[curRun.length-1])+1){
+                    rowRuns.push(curRun);curRun=[];
+                }
+                curRun.push(sortedRow[k]);
+            }
+            if(curRun.length)rowRuns.push(curRun);
+            var fedTiles=[];
+            for(var rr=0;rr<rowRuns.length;rr++){
+                var span=rowRuns[rr],spanTouches=false;
+                for(var rs=0;rs<span.length;rs++)if(source[cross(span[rs])]){spanTouches=true;break;}
+                if(spanTouches)fedTiles=fedTiles.concat(span);
+            }
+            if(!fedTiles.length){plan.valid=false;plan.warnings.push('Disconnected '+row.type+' row '+row.index+'.');return;}
+            if(fedTiles.length<row.tiles.length){
+                row.tiles=fedTiles;
+                var fedAcross=row.tiles.map(cross);
+                row.left=Math.min.apply(null,fedAcross);
+                row.right=Math.max.apply(null,fedAcross);
+            }
             for(k=0;k<row.tiles.length;k++)next[cross(row.tiles[k])]=true;
         }
         source=next;
