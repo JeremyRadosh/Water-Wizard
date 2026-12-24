@@ -291,8 +291,13 @@ function createHarness(opts) {
     let ow = h.ui.getWindow('rwb-scenery-overwrite');
     assert(ow, 'Conflict prompt opens for removable scenery');
     assert.equal(ow.widgets.filter(w => w.type === 'button').length, 2, 'Only Continue and Cancel buttons shown');
-    assert(ow.widgets[0].text.includes('4 existing scenery items across 3 highlighted tiles'),
-        'Exact item/tile count must appear: ' + ow.widgets[0].text);
+    const labels = ow.widgets.filter(w => w.type === 'label');
+    for (const lbl of labels) {
+        assert(lbl.text.length <= 60, 'Label must stay short enough to avoid OpenRCT2 truncation: ' + lbl.text);
+    }
+    const labelText = labels.map(w => w.text).join(' ');
+    assert(labelText.includes('4 existing scenery items across 3 highlighted tiles'),
+        'Exact item/tile count must appear: ' + labelText);
     const hlKeys = Array.from(h.ui.tileSelection.tiles, t => `${t.x / 32},${t.y / 32}`).sort();
     assert.deepEqual(hlKeys, ['15,16', '15,18', '15,20'], 'Must highlight only exact conflicting tiles');
 

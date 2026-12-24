@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9166 (Prompt & overwrite existing ground scenery with highlight and Undo restore).
+// Water Wizard — experimental v0.9167 (Split scenery conflict prompt across clean non-truncating lines).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9166";
+var PLUGIN_VERSION = "0.9167";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // OpenRCT2 colour index for recolorable waterfall walls (7 = Light blue).
 var WATERFALL_WALL_DEFAULT_COLOUR = 7;
@@ -14586,21 +14586,22 @@ function riverPromptSceneryOverwriteV09166(scan, undoSession, onProceed) {
             return { x: t.x * TILE_SIZE, y: t.y * TILE_SIZE };
         });
     } catch (_ignored) {}
-    var countText = 'This action will cause the deletion of ' + scan.totalCount +
-        ' existing scenery item' + (scan.totalCount === 1 ? '' : 's') +
-        ' across ' + scan.conflictTiles.length +
+    var itemText = 'This action will delete ' + scan.totalCount +
+        ' existing scenery item' + (scan.totalCount === 1 ? '' : 's');
+    var tileText = 'across ' + scan.conflictTiles.length +
         ' highlighted tile' + (scan.conflictTiles.length === 1 ? '' : 's') + '.';
     var cfg = {
         classification: SCENERY_OVERWRITE_WINDOW_CLASS_V09166,
         title: 'Existing Scenery Conflict',
         width: 420,
-        height: 126,
+        height: 142,
         colours: [7, 7, 7],
         widgets: [
-            { type: 'label', x: 14, y: 24, width: 392, height: 18, text: countText },
-            { type: 'label', x: 14, y: 44, width: 392, height: 18, text: 'Protected paths, rides & buildings stay intact. Continue?' },
+            { type: 'label', x: 14, y: 24, width: 392, height: 18, text: itemText },
+            { type: 'label', x: 14, y: 42, width: 392, height: 18, text: tileText },
+            { type: 'label', x: 14, y: 62, width: 392, height: 18, text: 'Protected paths, rides & buildings stay intact. Continue?' },
             {
-                type: 'button', name: 'sceneryOverwriteContinueButton', x: 96, y: 80, width: 108, height: 24,
+                type: 'button', name: 'sceneryOverwriteContinueButton', x: 96, y: 96, width: 108, height: 24,
                 text: 'Continue',
                 onClick: function () {
                     riverSceneryConfirmBusyV09166 = false;
@@ -14614,7 +14615,7 @@ function riverPromptSceneryOverwriteV09166(scan, undoSession, onProceed) {
                 }
             },
             {
-                type: 'button', name: 'sceneryOverwriteCancelButton', x: 216, y: 80, width: 108, height: 24,
+                type: 'button', name: 'sceneryOverwriteCancelButton', x: 216, y: 96, width: 108, height: 24,
                 text: 'Cancel',
                 onClick: function () { riverCancelSceneryOverwriteV09166(false); }
             }
