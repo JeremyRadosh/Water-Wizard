@@ -31,7 +31,7 @@ function buildSandbox(W, H, initCell, edgeObjects) {
                 ownership: c.unowned ? 0 : 32,
                 hasOwnership: !c.unowned
             };
-            tileExtras[y * W + x] = c.occupied ? [{ type: 'small_scenery', baseHeight: c.b }] : [];
+            tileExtras[y * W + x] = c.occupied ? [{ type: 'large_scenery', baseHeight: c.b }] : [];
         }
     }
     const logs = [];
