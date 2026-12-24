@@ -186,14 +186,14 @@ function createHarness(opts) {
     const win = h.ui.getWindow('river-waterfall-builder');
     assert.equal(win.height, 450);
     assert.deepEqual(Array.from(win.findWidget('landscapingTypeDropdown').items),
-        ['Forest', 'Grassy', 'Riverwalk', 'Rocky Shore', 'Tropical Beach']);
-    assert.equal(win.findWidget('landscapingTypeDropdown').selectedIndex, 3, 'Legacy rocky_shore must migrate activeStyleId to rocky');
+        ['-none-', 'Forest', 'Grassy', 'Riverwalk', 'Rocky Shore', 'Tropical Beach']);
+    assert.equal(win.findWidget('landscapingTypeDropdown').selectedIndex, 4, 'Legacy rocky_shore must migrate activeStyleId to rocky');
     assert.equal(win.findWidget('deleteStyleButton').isDisabled, true, 'Built-in Rocky Shore cannot be deleted');
     assert.equal(h.ctx.landscapingWidth, 4, 'Legacy edge width must migrate onto active rocky style');
     assert.equal(h.ctx.selectedRockyTrees[0].id, 'rct2.scenery_small.tco');
 
     // Switch to Riverwalk -> verifies migrated legacy brick wall & straighten mode
-    win.findWidget('landscapingTypeDropdown').onChange(2);
+    win.findWidget('landscapingTypeDropdown').onChange(3);
     assert.equal(h.ctx.riverGetActiveStyleV09163().canalWallEdgeId, 'rct1.terrain_edge.brick');
     assert.equal(h.ctx.riverwalkStraightenMode, 'low');
 }
@@ -271,8 +271,8 @@ function createHarness(opts) {
     h.menuItems['Water Wizard']();
     const win = h.ui.getWindow('river-waterfall-builder');
 
-    // Select Riverwalk (index 2), tweak Edge=3 inside Edit Style, click Save As...
-    win.findWidget('landscapingTypeDropdown').onChange(2);
+    // Select Riverwalk (index 3), tweak Edge=3 inside Edit Style, click Save As...
+    win.findWidget('landscapingTypeDropdown').onChange(3);
     win.findWidget('editStyleButton').onClick();
     const edRw = h.ui.getWindow('rwb-style-editor');
     edRw.findWidget('landscapingWidthSpinner').onIncrement(); // 2 -> 3
@@ -293,22 +293,22 @@ function createHarness(opts) {
     assert(h.ui.getWindow('rwb-style-save-as'), 'Duplicate case-insensitive name must be rejected inline');
     assert(saveAsWin.findWidget('saveAsErrorLabel').text.toLowerCase().includes('already in use'));
 
-    // Valid name trims whitespace, inserts alphabetically FIRST, closes Save As + Edit Style immediately, leaves built-in Riverwalk untouched
+    // Valid name trims whitespace, inserts alphabetically right after -none-, closes Save As + Edit Style immediately, leaves built-in Riverwalk untouched
     saveAsWin.findWidget('saveAsNameBox').setText('  Alpha Canal  ');
     saveAsWin.findWidget('saveAsConfirmButton').onClick();
     assert.equal(h.ui.getWindow('rwb-style-save-as'), null, 'Save As popup closes immediately');
     assert.equal(h.ui.getWindow('rwb-style-editor'), null, 'Edit Style popup closes immediately on Save As');
     assert.deepEqual(Array.from(win.findWidget('landscapingTypeDropdown').items),
-        ['Alpha Canal', 'Forest', 'Grassy', 'Riverwalk', 'Rocky Shore', 'Tropical Beach']);
-    assert.equal(win.findWidget('landscapingTypeDropdown').selectedIndex, 0, 'New custom style becomes active at index 0');
+        ['-none-', 'Alpha Canal', 'Forest', 'Grassy', 'Riverwalk', 'Rocky Shore', 'Tropical Beach']);
+    assert.equal(win.findWidget('landscapingTypeDropdown').selectedIndex, 1, 'New custom style becomes active at index 1');
     assert.equal(win.findWidget('deleteStyleButton').isDisabled, false, 'Custom style enables trash Delete button');
     assert.equal(win.findWidget('landscapingTotalLabel').text, 'With edge: 10 tiles');
 
     // Verify original built-in Riverwalk was NOT overwritten
-    win.findWidget('landscapingTypeDropdown').onChange(3); // Riverwalk
+    win.findWidget('landscapingTypeDropdown').onChange(4); // Riverwalk
     assert.equal(h.ctx.landscapingWidth, 2, 'Built-in Riverwalk Edge stays untouched at 2');
     assert.equal(h.ctx.riverwalkStraightenMode, 'strong');
-    win.findWidget('landscapingTypeDropdown').onChange(0); // Back to Alpha Canal
+    win.findWidget('landscapingTypeDropdown').onChange(1); // Back to Alpha Canal
 
     // Turn Auto-save OFF, tweak riverWidth (4 -> 5), and create "Zeta Canal" via Save As -> riverWidth 4 stays intact!
     win.findWidget('autoSaveSettingsCheckbox').onChange(false);
@@ -337,28 +337,47 @@ function createHarness(opts) {
     edCustom.findWidget('styleEditorSaveButton').onClick();
     assert.equal(h.ui.getWindow('rwb-style-editor'), null);
     assert.deepEqual(Array.from(win.findWidget('landscapingTypeDropdown').items),
-        ['Alpha Canal', 'Forest', 'Grassy', 'Riverwalk', 'Rocky Shore', 'Tropical Beach', 'Zeta Canal']);
+        ['-none-', 'Alpha Canal', 'Forest', 'Grassy', 'Riverwalk', 'Rocky Shore', 'Tropical Beach', 'Zeta Canal']);
 
     // Delete "Alpha Canal" -> Cancel keeps it, Confirm deletes & switches back to Riverwalk
-    win.findWidget('landscapingTypeDropdown').onChange(0); // Alpha Canal
+    win.findWidget('landscapingTypeDropdown').onChange(1); // Alpha Canal
     win.findWidget('deleteStyleButton').onClick();
     const confirm1 = h.ui.getWindow('rwb-confirm-dialog');
     assert(confirm1 && confirm1.title === 'Delete Style');
     confirm1.findWidget('confirmCancelButton').onClick();
-    assert.equal(win.findWidget('landscapingTypeDropdown').items[0], 'Alpha Canal', 'Canceling Delete preserves style');
+    assert.equal(win.findWidget('landscapingTypeDropdown').items[1], 'Alpha Canal', 'Canceling Delete preserves style');
 
     win.findWidget('deleteStyleButton').onClick();
     h.ui.getWindow('rwb-confirm-dialog').findWidget('confirmYesButton').onClick();
     assert.deepEqual(Array.from(win.findWidget('landscapingTypeDropdown').items),
-        ['Forest', 'Grassy', 'Riverwalk', 'Rocky Shore', 'Tropical Beach', 'Zeta Canal']);
-    assert.equal(win.findWidget('landscapingTypeDropdown').selectedIndex, 2,
+        ['-none-', 'Forest', 'Grassy', 'Riverwalk', 'Rocky Shore', 'Tropical Beach', 'Zeta Canal']);
+    assert.equal(win.findWidget('landscapingTypeDropdown').selectedIndex, 3,
         'Deleting Alpha Canal (copied from Riverwalk) must fall back to Riverwalk');
 
     // Now delete "Zeta Canal" (reparented to Riverwalk) & also check fallback to Grassy when copiedFromId is missing
-    win.findWidget('landscapingTypeDropdown').onChange(5); // Zeta Canal
+    win.findWidget('landscapingTypeDropdown').onChange(6); // Zeta Canal
     win.findWidget('deleteStyleButton').onClick();
     h.ui.getWindow('rwb-confirm-dialog').findWidget('confirmYesButton').onClick();
-    assert.equal(win.findWidget('landscapingTypeDropdown').selectedIndex, 2, 'Zeta Canal fallback follows reparented Riverwalk');
+    assert.equal(win.findWidget('landscapingTypeDropdown').selectedIndex, 3, 'Zeta Canal fallback follows reparented Riverwalk');
+
+    // Re-enable Auto-save, then select -none-: forces Edge=0, blocks Edit Style/Delete, preserves Grassy trees, and persists across reload
+    win.findWidget('autoSaveSettingsCheckbox').onChange(true);
+    win.findWidget('landscapingTypeDropdown').onChange(0); // -none-
+    assert.equal(win.findWidget('landscapingTypeDropdown').items[0], '-none-');
+    assert.equal(h.ctx.landscapingWidth, 0, '-none- forces Edge=0');
+    assert.equal(win.findWidget('editStyleButton').isDisabled, true, '-none- disables Edit Style');
+    assert.equal(win.findWidget('deleteStyleButton').isDisabled, true, '-none- cannot be deleted');
+    h.ctx.riverOpenStyleEditorV09163();
+    assert.equal(h.ui.getWindow('rwb-style-editor'), null, '-none- refuses Edit Style programmatically too');
+    assert.equal(h.ctx.riverCollectGrassyEdgeV09153([{ x: 10, y: 10 }], []).skipped, 'option disabled', '-none- skips Grassy edge collection');
+    assert(h.ctx.riverFindStyleByIdV09163('grassy').trees.length > 0, '-none- keeps Grassy saved trees intact');
+
+    const hNoneReload = createHarness({ sharedStore });
+    hNoneReload.menuItems['Water Wizard']();
+    const winNoneReload = hNoneReload.ui.getWindow('river-waterfall-builder');
+    assert.equal(winNoneReload.findWidget('landscapingTypeDropdown').selectedIndex, 0, '-none- selection persists across reload');
+    assert.equal(winNoneReload.findWidget('editStyleButton').isDisabled, true);
+    assert.equal(hNoneReload.ctx.landscapingWidth, 0);
 }
 
 // 4. Cross-park missing object preservation, single non-error info notice per session, and zero-object skip
@@ -441,11 +460,10 @@ function createHarness(opts) {
     h.ctx.riverFindStyleByIdV09163('riverwalk').name = 'Grand Canal';
 
     // Select Cedar Woods -> open Edit Style -> tree & shrub picker titles + base/empty metadata use Cedar Woods dynamically
-    const cedarIdx = Array.from(win.findWidget('landscapingTypeDropdown').items).indexOf('Cedar Woods');
-    win.findWidget('landscapingTypeDropdown').onChange(cedarIdx >= 0 ? cedarIdx : 0);
     h.ctx.refreshWindow();
-    const liveCedarIdx = Array.from(win.findWidget('landscapingTypeDropdown').items).indexOf('Cedar Woods');
-    assert(liveCedarIdx >= 0, 'Renamed built-in style must appear dynamically in Style dropdown');
+    const cedarIdx = Array.from(win.findWidget('landscapingTypeDropdown').items).indexOf('Cedar Woods');
+    assert(cedarIdx >= 0, 'Renamed built-in style must appear dynamically in Style dropdown');
+    win.findWidget('landscapingTypeDropdown').onChange(cedarIdx);
     win.findWidget('editStyleButton').onClick();
     const edCedar = h.ui.getWindow('rwb-style-editor');
     assert(edCedar.findWidget('styleEditorBaseLabel').text.includes('Cedar Woods'), 'Base label must reflect renamed style');
