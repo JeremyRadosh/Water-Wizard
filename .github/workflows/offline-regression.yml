@@ -81,6 +81,8 @@ jobs:
         run: node tests/harness/painted_path_phantom_waterfall_tests.js src/water-wizard.js
       - name: Full River Build Undo (RWR-07) regression
         run: node tests/harness/river_undo_tests.js src/water-wizard.js
+      - name: Pre-build scenery overwrite prompt, highlight, and Undo restore regression (Issue #146)
+        run: node tests/harness/scenery_overwrite_prompt_tests.js src/water-wizard.js
       - name: Per-waterfall Undo (RWR-11d) regression
         run: node tests/harness/waterfall_undo_tests.js src/water-wizard.js
       - name: Waterfall Settings Naturalize (Off/Low/High) regression

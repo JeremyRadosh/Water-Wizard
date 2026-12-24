@@ -390,6 +390,12 @@ function confirmDialog(h, accept = true) {
     h.ctx.riverBuildWithFeedback();
     h.flush();
 
+    const owWin = h.ui.getWindow('rwb-scenery-overwrite');
+    assert(owWin, 'Pre-existing ground tree/wall in river footprint must prompt Continue/Cancel');
+    assert.equal(h.ui.tileSelection.tiles.length, 2, 'Scenery conflict must highlight only the 2 conflicting tiles');
+    owWin.findWidget('sceneryOverwriteContinueButton').onClick();
+    h.flush();
+
     assert.equal(h.uiErrors.length, 0, 'Flat Forest build must produce 0 popup errors');
     assert(h.actionLog.includes('smallsceneryplace'), 'Forest build must plant trees');
     assert.equal(mainWin.findWidget('undoRiverButton').isDisabled, false, 'Undo River enabled after river build');

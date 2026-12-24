@@ -4,6 +4,17 @@ Only verified development and release milestones are listed. A version being pre
 
 ## main branch
 
+### v0.9167 — December 24, 2026 (Beta Release on `main`)
+- Fourth beta promotion to `main` covering `v0.9166` through `v0.9167`, explicitly approved by the project owner after in-game OpenRCT2 testing (`Plugin API v127`).
+- Updated [README.md](README.md) for `v0.9167`.
+- **Pre-Build Scenery Overwrite Prompt, Highlight & Undo Restore (`v0.9166`–`v0.9167`, Closes #146, PR #147 / PR #148):**
+  - Added pre-build scanning across the full waterway footprint (riverbed, sloped banks, and **Edge**) for removable ground-level scenery (`small_scenery` and non-waterfall/non-banner ground `wall`s).
+  - Highlighted conflicting tiles on the map and presented a three-line non-truncating **Existing Scenery Conflict** confirmation (`Continue` / `Cancel`, skipped automatically when `0` conflicts exist).
+  - Protected rides/tracks, footpaths, entrances, banners, large multi-tile structures, existing waterfall walls, elevated overhead scenery (`baseZ > maxGroundZ`), and any ground item sharing a protected tile so those tiles hold safely without blocking the rest of the river.
+  - Added **Undo River** restoration (`removedPreExistingV09166`) with exact object, height, quadrant/edge, direction, and color fidelity plus automatic pre-commit rollback on build error or spillover cancel.
+- **Verification:**
+  - Owner-verified in-game in OpenRCT2 (`Plugin API v127`); all `49` offline regression harnesses (including new `tests/harness/scenery_overwrite_prompt_tests.js` and updated `riverwalk_bank_tests.js` & `river_undo_tests.js`), ESLint static analysis (`0` new errors), historical park lab replays, `TC04` baseline verification, `main-release-docs` guard, and dynamic `v0.9167` version check pass cleanly.
+
 ### v0.9165 — December 23, 2026 (Beta Release on `main`)
 - Third beta promotion to `main` covering `v0.9163` through `v0.9165`, explicitly approved by the project owner after in-game OpenRCT2 testing (`Plugin API v127`).
 - Updated [README.md](README.md) and refreshed all 6 OpenRCT2 screenshots (`docs/media/*.PNG`) for `v0.9165` showing the compact `340x450` main window, modal **Edit Style** popup, custom **Save As...** styles, and updated river/waterfall previews.
@@ -60,7 +71,7 @@ Only verified development and release milestones are listed. A version being pre
 
 ## [Unreleased] — develop
 
-- *(No unreleased changes yet beyond `v0.9165`.)*
+- *(No unreleased changes yet beyond `v0.9167`.)*
 
 ## Earlier development milestones (promoted into `main`)
 
