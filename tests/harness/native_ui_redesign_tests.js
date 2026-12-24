@@ -299,8 +299,8 @@ function openStyleEditor(h, win) {
     assert.equal(win.findWidget('statusLabel'), null, 'Cramped statusLabel line must be removed from main window');
     assert.equal(win.findWidget('riverBankTypeDropdown'), null, 'Redundant Bank dropdown must be removed in unified Style UI');
     assert.deepEqual(Array.from(win.findWidget('landscapingTypeDropdown').items),
-        ['Forest', 'Grassy', 'Riverwalk', 'Rocky Shore', 'Tropical Beach']);
-    assert.equal(win.findWidget('landscapingTypeDropdown').selectedIndex, 1, 'Default Grassy style sorts alphabetically at index 1');
+        ['-none-', 'Forest', 'Grassy', 'Riverwalk', 'Rocky Shore', 'Tropical Beach']);
+    assert.equal(win.findWidget('landscapingTypeDropdown').selectedIndex, 2, 'Default Grassy style sorts alphabetically at index 2 after -none- and Forest');
     assert.equal(win.findWidget('landscapingDensityLabel'), null, 'Obsolete single global Density label must be removed');
     assert.equal(win.findWidget('landscapingDensityDropdown'), null, 'Obsolete single global Density dropdown must be removed');
     assert.equal(win.findWidget('landscapingWidthSpinner'), null, 'Edge spinner must live inside Edit Style popup');
@@ -408,18 +408,30 @@ function openStyleEditor(h, win) {
     assert.equal(autoBox.isChecked, true, 'Auto-save defaults ON');
     assert.equal(saveBtn.isDisabled, true, 'Save Now is disabled while Auto-save is ON');
 
-    // Style defaults to Grassy (alphabetical index 1, edgeWidth 2) at fixed 450px main height
-    assert.equal(win.findWidget('landscapingTypeDropdown').selectedIndex, 1);
+    // Style defaults to Grassy (alphabetical index 2, edgeWidth 2) at fixed 450px main height
+    assert.equal(win.findWidget('landscapingTypeDropdown').selectedIndex, 2);
     assert.equal(win.findWidget('landscapingTotalLabel').text, 'With edge: 12 tiles');
     assert.equal(win.height, 450);
 
-    // Increment width (4 -> 5), switch Style to Tropical Beach (4) -> Edge readout tracks active style & riverWidth
+    // Selecting -none- (index 0) forces Edge=0 ("No edge halo") and disables Edit... + Delete, then switching back restores Grassy Edge=2
+    win.findWidget('landscapingTypeDropdown').onChange(0); // -none-
+    assert.equal(win.findWidget('landscapingTotalLabel').text, 'No edge halo');
+    assert.equal(win.findWidget('editStyleButton').isDisabled, true, '-none- must disable Edit... button');
+    assert.equal(win.findWidget('deleteStyleButton').isDisabled, true, '-none- must disable Delete button');
+    assert.equal(h.ctx.getActiveDualSceneryStyleV09150(), null, '-none- must have no dual scenery style');
+    win.findWidget('landscapingTypeDropdown').onChange(2); // Back to Grassy
+    const grassyInfo = h.ui.getWindow('rwb-style-info-dialog');
+    if (grassyInfo) grassyInfo.findWidget('infoOkButton').onClick();
+    assert.equal(win.findWidget('editStyleButton').isDisabled, false);
+    assert.equal(win.findWidget('landscapingTotalLabel').text, 'With edge: 12 tiles');
+
+    // Increment width (4 -> 5), switch Style to Tropical Beach (5) -> Edge readout tracks active style & riverWidth
     win.findWidget('riverWidthSpinner').onIncrement();
     assert.equal(win.findWidget('riverWidthSpinner').text, '5');
     assert.equal(win.findWidget('totalWidthLabel').text, 'Footprint: 9 tiles wide');
     assert.equal(win.findWidget('landscapingTotalLabel').text, 'With edge: 13 tiles');
 
-    win.findWidget('landscapingTypeDropdown').onChange(4); // Tropical Beach
+    win.findWidget('landscapingTypeDropdown').onChange(5); // Tropical Beach
     assert.equal(win.height, 450);
     assert.equal(win.findWidget('landscapingTotalLabel').text, 'With edge: 13 tiles');
 
@@ -453,14 +465,14 @@ function openStyleEditor(h, win) {
     assert.equal(savedAuto.sceneryStyleDensities.forest.trees, 'high');
 
     // Switching Style back to Grassy keeps 450px main window & independent Grassy density without altering Tropical
-    win.findWidget('landscapingTypeDropdown').onChange(1); // Grassy
+    win.findWidget('landscapingTypeDropdown').onChange(2); // Grassy
     assert.equal(win.height, 450);
     assert.equal(win.findWidget('landscapingTotalLabel').text, 'With edge: 13 tiles');
     const edGr = openStyleEditor(h, win);
     assert.equal(edGr.findWidget('sceneryTreeDensityDropdown').selectedIndex, 0, 'Pre-populated Grassy tree density stays independent at Low');
     edGr.findWidget('styleEditorCancelButton').onClick();
 
-    win.findWidget('landscapingTypeDropdown').onChange(4); // Back to Tropical Beach
+    win.findWidget('landscapingTypeDropdown').onChange(5); // Back to Tropical Beach
 
     // Turn Auto-save OFF -> Save Now becomes enabled, subsequent main-window tweaks do NOT overwrite stored defaults
     autoBox.onChange(false);
@@ -536,13 +548,13 @@ function openStyleEditor(h, win) {
     const hLegacyCliffs = createHarness({ sharedStore: cliffsPrefStore });
     hLegacyCliffs.menuItems['Water Wizard']();
     const winCliffs = hLegacyCliffs.ui.getWindow('river-waterfall-builder');
-    assert.equal(winCliffs.findWidget('landscapingTypeDropdown').selectedIndex, 1, 'Saved Cliffs prefs must fall back to Grassy');
+    assert.equal(winCliffs.findWidget('landscapingTypeDropdown').selectedIndex, 2, 'Saved Cliffs prefs must fall back to Grassy');
     assert.equal(winCliffs.height, 450);
     assert.equal(hLegacyCliffs.ctx.selectedBankType, 'gentle_slope');
     assert.equal(hLegacyCliffs.ctx.landscapingOptions.cliffs, false);
 
-    // Switch unified Style to Riverwalk (alphabetical index 2) and open Edit Style modal (316px tall)
-    win.findWidget('landscapingTypeDropdown').onChange(2); // Riverwalk
+    // Switch unified Style to Riverwalk (alphabetical index 3) and open Edit Style modal (316px tall)
+    win.findWidget('landscapingTypeDropdown').onChange(3); // Riverwalk
     assert.equal(win.height, 450);
     const edRw = openStyleEditor(h, win);
     assert.equal(edRw.height, 316, 'Edit Style modal for Riverwalk must measure 316px cleanly');
@@ -751,7 +763,7 @@ function openStyleEditor(h, win) {
     assert.equal(sharedStore['OpenAI.RiverWaterfallBuilder.UserPreferences.v1'].riverwalkFenceId, '');
 
     // Switching unified Style keeps fixed 450px main window and updates Edit Style widgets cleanly
-    winReload.findWidget('landscapingTypeDropdown').onChange(0); // Forest
+    winReload.findWidget('landscapingTypeDropdown').onChange(1); // Forest
     assert.equal(winReload.height, 450);
     const edForest = openStyleEditor(hReload, winReload);
     assert.equal(edForest.height, 338, 'Forest Edit Style modal must measure 338px for Trees + Shrubs & Rocks');
@@ -763,14 +775,14 @@ function openStyleEditor(h, win) {
     assertNoNonGroupOverlap(edForest.widgets, 'Edit Style modal (Forest)');
     edForest.findWidget('styleEditorCancelButton').onClick();
 
-    winReload.findWidget('landscapingTypeDropdown').onChange(3); // Rocky Shore
+    winReload.findWidget('landscapingTypeDropdown').onChange(4); // Rocky Shore
     assert.equal(winReload.height, 450);
     const edRocky = openStyleEditor(hReload, winReload);
     assert.equal(edRocky.height, 338);
     assertNoNonGroupOverlap(edRocky.widgets, 'Edit Style modal (Rocky Shore)');
     edRocky.findWidget('styleEditorCancelButton').onClick();
 
-    winReload.findWidget('landscapingTypeDropdown').onChange(1); // Grassy
+    winReload.findWidget('landscapingTypeDropdown').onChange(2); // Grassy
     assert.equal(winReload.height, 450);
     const edGrassy = openStyleEditor(hReload, winReload);
     assert.equal(edGrassy.height, 338);
@@ -798,7 +810,7 @@ function openStyleEditor(h, win) {
     const h = createHarness({ walls: manyWalls });
     h.menuItems['Water Wizard']();
     const win = h.ui.getWindow('river-waterfall-builder');
-    win.findWidget('landscapingTypeDropdown').onChange(2); // Riverwalk
+    win.findWidget('landscapingTypeDropdown').onChange(3); // Riverwalk
     const ed = openStyleEditor(h, win);
     ed.findWidget('riverwalkFenceStyleButton').onClick();
 
@@ -836,8 +848,8 @@ function openStyleEditor(h, win) {
     const win = h.ui.getWindow('river-waterfall-builder');
     assert.equal(win.height, 450);
 
-    // Switch to Riverwalk (index 2) and open Edit Style (316px)
-    win.findWidget('landscapingTypeDropdown').onChange(2);
+    // Switch to Riverwalk (index 3) and open Edit Style (316px)
+    win.findWidget('landscapingTypeDropdown').onChange(3);
     assert.equal(win.height, 450);
     const ed = openStyleEditor(h, win);
     assert.equal(ed.height, 316);
@@ -943,8 +955,8 @@ function openStyleEditor(h, win) {
     h.menuItems['Water Wizard']();
     const win = h.ui.getWindow('river-waterfall-builder');
 
-    // Switch Style to Tropical Beach (alphabetical index 4) & open Edit Style
-    win.findWidget('landscapingTypeDropdown').onChange(4);
+    // Switch Style to Tropical Beach (alphabetical index 5) & open Edit Style
+    win.findWidget('landscapingTypeDropdown').onChange(5);
     assert.equal(win.height, 450);
     const edTb = openStyleEditor(h, win);
     assert.equal(edTb.height, 338, 'Tropical Beach Edit Style modal must use unified 338px height');
@@ -1068,8 +1080,8 @@ function openStyleEditor(h, win) {
     assert.equal(ed2Tb.findWidget('rockyTreeSlotButton_2').tooltip, 'Tree 3: Oak Tree (click to change)');
     ed2Tb.findWidget('styleEditorCancelButton').onClick();
 
-    // Switching to Forest (alphabetical index 0) shows Forest's independent Trees, Shrubs & Densities inside Edit Style
-    win2.findWidget('landscapingTypeDropdown').onChange(0); // Forest
+    // Switching to Forest (alphabetical index 1) shows Forest's independent Trees, Shrubs & Densities inside Edit Style
+    win2.findWidget('landscapingTypeDropdown').onChange(1); // Forest
     const ed2For = openStyleEditor(h2, win2);
     assert.equal(ed2For.height, 338);
     assert.equal(ed2For.findWidget('rockyTreesCountLabel').text, 'Trees: None');
@@ -1122,8 +1134,8 @@ function openStyleEditor(h, win) {
     assert.equal(ed2For.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: 1 / 5');
     ed2For.findWidget('styleEditorSaveButton').onClick();
 
-    // Rocky Shore (alphabetical index 3) UI: 5 Trees + 5 Shrubs/Rocks + independent persistence
-    win2.findWidget('landscapingTypeDropdown').onChange(3); // Rocky Shore
+    // Rocky Shore (alphabetical index 4) UI: 5 Trees + 5 Shrubs/Rocks + independent persistence
+    win2.findWidget('landscapingTypeDropdown').onChange(4); // Rocky Shore
     const ed2Rock = openStyleEditor(h2, win2);
     assert.equal(ed2Rock.findWidget('rockyTreesCountLabel').text, 'Trees: 1 / 5', 'Pre-populated Rocky resolves Caucasian Fir (tcf)');
     assert.equal(ed2Rock.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: 1 / 5', 'Pre-populated Rocky resolves Bush (tsh0)');
@@ -1148,7 +1160,7 @@ function openStyleEditor(h, win) {
     ed2Rock.findWidget('styleEditorSaveButton').onClick();
 
     // Switch back to Forest before h3 reload check + Pool width default
-    win2.findWidget('landscapingTypeDropdown').onChange(0); // Forest
+    win2.findWidget('landscapingTypeDropdown').onChange(1); // Forest
     win2.findWidget('waterfallPoolWidthDropdown').onChange(2); // Wider (+2 tiles/side)
     const h3 = createHarness({ sharedStore });
     h3.menuItems['Water Wizard']();
@@ -1186,7 +1198,7 @@ function openStyleEditor(h, win) {
     const h = createHarness({ sharedStore });
     h.menuItems['Water Wizard']();
     const win = h.ui.getWindow('river-waterfall-builder');
-    assert.equal(win.findWidget('landscapingTypeDropdown').selectedIndex, 1, 'Grassy starts at alphabetical index 1');
+    assert.equal(win.findWidget('landscapingTypeDropdown').selectedIndex, 2, 'Grassy starts at alphabetical index 2');
     const ed = openStyleEditor(h, win);
     assert.equal(ed.findWidget('rockyTreesCountLabel').text, 'Trees: None');
     assert.equal(ed.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: 1 / 5', 'Pre-populated Grassy resolves Bush (tsh0)');
@@ -1210,7 +1222,7 @@ function openStyleEditor(h, win) {
     const hReload = createHarness({ sharedStore });
     hReload.menuItems['Water Wizard']();
     const winR = hReload.ui.getWindow('river-waterfall-builder');
-    assert.equal(winR.findWidget('landscapingTypeDropdown').selectedIndex, 1);
+    assert.equal(winR.findWidget('landscapingTypeDropdown').selectedIndex, 2);
     const edR = openStyleEditor(hReload, winR);
     assert.equal(edR.findWidget('rockyTreesCountLabel').text, 'Trees: 1 / 5');
     assert.equal(edR.findWidget('rockyShrubsCountLabel').text, 'Shrubs & Rocks: 1 / 5');
