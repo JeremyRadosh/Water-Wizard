@@ -49,6 +49,8 @@ jobs:
         run: node tests/harness/preview_bed_only_toggle_tests.js src/water-wizard.js
       - name: Enclosed sunken divot normalization regression
         run: node tests/harness/enclosed_divot_tests.js src/water-wizard.js
+      - name: Targeted diagonal corner relief and highlight preview regression (v0.9173)
+        run: node tests/harness/diagonal_corner_relief_tests.js src/water-wizard.js
       - name: OpenRCT2-native tabbed UI, waterfall colour picker, and auto-save regression
         run: node tests/harness/native_ui_redesign_tests.js src/water-wizard.js
       - name: Modal Edit Style popup, Save As custom styles, legacy migration, and cross-park notice regression
