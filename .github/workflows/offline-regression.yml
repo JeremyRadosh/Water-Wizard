@@ -53,7 +53,7 @@ jobs:
         run: node tests/harness/native_ui_redesign_tests.js src/water-wizard.js
       - name: Modal Edit Style popup, Save As custom styles, legacy migration, and cross-park notice regression
         run: node tests/harness/style_editor_modal_tests.js src/water-wizard.js
-      - name: Modal popup locking and Teal colour palette regression (v0.9170)
+      - name: Modal popup locking, deferred-close unlock, and Teal colour palette regression (v0.9171)
         run: node tests/harness/popup_modal_colour_tests.js src/water-wizard.js
       - name: Hybrid deep-river lake-entry join regression
         run: node tests/harness/hybrid_mouth_join_regression_tests.js src/water-wizard.js

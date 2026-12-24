@@ -9,7 +9,9 @@ const vm = require('node:vm');
 const pluginPath = process.argv[2] || path.join(__dirname, '../../src/water-wizard.js');
 const source = fs.readFileSync(pluginPath, 'utf8');
 
-function createHarness() {
+function createHarness(opts) {
+    const deferredClose = !!(opts && opts.deferredClose);
+    const pendingDestroy = [];
     const windows = new Map();
     const menuItems = {};
     let activeTool = null;
@@ -75,6 +77,11 @@ function createHarness() {
             findWidget(name) { return activeWidgets.find(w => w.name === name) || null; },
             bringToFront() {},
             close() {
+                if (deferredClose) {
+                    if (!pendingDestroy.includes(desc.classification)) pendingDestroy.push(desc.classification);
+                    if (typeof desc.onClose === 'function') desc.onClose();
+                    return;
+                }
                 if (windows.get(desc.classification) === win) windows.delete(desc.classification);
                 if (typeof desc.onClose === 'function') desc.onClose();
             }
@@ -84,6 +91,8 @@ function createHarness() {
         } else {
             win.widgets = desc.widgets;
         }
+        const idx = pendingDestroy.indexOf(desc.classification);
+        if (idx >= 0) pendingDestroy.splice(idx, 1);
         if (desc.classification) windows.set(desc.classification, win);
         return win;
     }
@@ -159,7 +168,11 @@ function createHarness() {
         ctx,
         ui,
         menuItems,
-        hasActiveTool: () => activeTool !== null
+        hasActiveTool: () => activeTool !== null,
+        flushDeferredCloses() {
+            while (pendingDestroy.length) windows.delete(pendingDestroy.shift());
+            ctx.monitorWindowClose();
+        }
     };
 }
 
@@ -357,6 +370,69 @@ function createHarness() {
     assert.equal(undoWin.findWidget('riverUndoPickerCloseAction').isDisabled, false, 'Undo Picker Close restored after Confirm Cancel');
     undoWin.findWidget('riverUndoPickerCloseAction').onClick();
     assert.equal(mainWin.findWidget('riverWidthSpinner').isDisabled, false, 'Main window unlocked after Undo Picker Close');
+}
+
+// 5. OpenRCT2 deferred window.close() regression: Save / Cancel / Save As / Visual Picker / Dialogs must unlock immediately even if ui.getWindow still returns closing window on that frame
+{
+    const h = createHarness({ deferredClose: true });
+    h.menuItems['Water Wizard']();
+    const mainWin = h.ui.getWindow('river-waterfall-builder');
+
+    // 5a. Edit Style -> Save under deferred close
+    mainWin.findWidget('editStyleButton').onClick();
+    const edWin = h.ui.getWindow('rwb-style-editor');
+    assert(edWin);
+    assert.equal(mainWin.findWidget('editStyleButton').isDisabled, true);
+    edWin.findWidget('landscapingWidthSpinner').onIncrement();
+    edWin.findWidget('styleEditorSaveButton').onClick();
+    assert.equal(mainWin.findWidget('editStyleButton').isDisabled, false, 'Edit Style Save must re-enable main window immediately under deferred close');
+    assert.equal(mainWin.findWidget('selectPathButton').isDisabled, false, 'Select River Path must re-enable immediately after Edit Style Save');
+    h.flushDeferredCloses();
+    assert.equal(mainWin.findWidget('editStyleButton').isDisabled, false);
+
+    // 5b. Edit Style -> Cancel and [X] under deferred close
+    mainWin.findWidget('editStyleButton').onClick();
+    const edWin2 = h.ui.getWindow('rwb-style-editor');
+    assert.equal(mainWin.findWidget('editStyleButton').isDisabled, true);
+    edWin2.findWidget('styleEditorCancelButton').onClick();
+    assert.equal(mainWin.findWidget('editStyleButton').isDisabled, false, 'Edit Style Cancel must re-enable main window under deferred close');
+    h.flushDeferredCloses();
+
+    // 5c. Edit Style -> Save As -> Save (closes two windows at once!) under deferred close
+    mainWin.findWidget('editStyleButton').onClick();
+    const edWin3 = h.ui.getWindow('rwb-style-editor');
+    edWin3.findWidget('styleEditorSaveAsButton').onClick();
+    const saveAsWin = h.ui.getWindow('rwb-style-save-as');
+    saveAsWin.findWidget('saveAsNameBox').onChange('Custom Deferred Test');
+    saveAsWin.findWidget('saveAsConfirmButton').onClick();
+    assert.equal(mainWin.findWidget('editStyleButton').isDisabled, false, 'Save As confirm must re-enable main window under deferred close');
+    h.flushDeferredCloses();
+
+    // 5d. Edit Style -> Visual Picker -> Done, then Save under deferred close
+    mainWin.findWidget('editStyleButton').onClick();
+    const edWin4 = h.ui.getWindow('rwb-style-editor');
+    edWin4.findWidget('rockyTreeSlotButton_0').onClick();
+    const pickerWin = h.ui.getWindow('rwb-visual-object-picker');
+    assert.equal(edWin4.findWidget('styleEditorSaveButton').isDisabled, true);
+    pickerWin.findWidget('tropicalTreePickerDone').onClick();
+    assert.equal(edWin4.findWidget('styleEditorSaveButton').isDisabled, false, 'Visual Picker Done must re-enable Edit Style Save under deferred close');
+    h.flushDeferredCloses();
+    edWin4.findWidget('styleEditorSaveButton').onClick();
+    assert.equal(mainWin.findWidget('editStyleButton').isDisabled, false, 'Edit Style Save after Visual Picker must re-enable main window');
+    h.flushDeferredCloses();
+
+    // 5e. Info, Confirm, Undo Picker, Waterfall, Boardwalk under deferred close
+    h.ctx.riverShowInfoDialogV09163('Notice', 'Test', '');
+    assert.equal(mainWin.findWidget('riverWidthSpinner').isDisabled, true);
+    h.ui.getWindow('rwb-style-info-dialog').findWidget('infoOkButton').onClick();
+    assert.equal(mainWin.findWidget('riverWidthSpinner').isDisabled, false, 'Info OK unlocks under deferred close');
+    h.flushDeferredCloses();
+
+    h.ctx.riverShowConfirmDialogV09147('Confirm', 'Test', '', 'Yes', () => {}, () => {});
+    assert.equal(mainWin.findWidget('riverWidthSpinner').isDisabled, true);
+    h.ui.getWindow('rwb-confirm-dialog').findWidget('confirmCancelButton').onClick();
+    assert.equal(mainWin.findWidget('riverWidthSpinner').isDisabled, false, 'Confirm Cancel unlocks under deferred close');
+    h.flushDeferredCloses();
 }
 
 console.log('PASS: Modal popup locking and Teal popup colour checks verified across all windows');

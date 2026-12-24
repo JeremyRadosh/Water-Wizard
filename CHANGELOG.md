@@ -4,6 +4,14 @@ Only verified development and release milestones are listed. A version being pre
 
 ## main branch
 
+### v0.9171 — December 24, 2026 (Beta Hotfix Release on `main`)
+- Hotfix promotion to `main` for `v0.9171`, explicitly approved by the project owner after in-game OpenRCT2 verification (`Plugin API v127`).
+- Updated [README.md](README.md) for `v0.9171`.
+- **Modal Pop-Up Unlock Fix Under Deferred `window.close()` (`v0.9171`):**
+  - Tracked closing secondary pop-ups explicitly across `riverClosingPopupSetV09169` and added tick-level cleanup (`riverPruneClosingPopupsV09169`), fixing a bug where clicking **Save** (or **Cancel** / **Save As** / **OK**) kept main or parent window controls disabled when OpenRCT2 deferred removing the closing window handle until after the synchronous click handler.
+- **Verification:**
+  - Owner-verified in-game in OpenRCT2 (`Plugin API v127`) for **Edit Style** Save/unlock flow; all `51` offline regression harnesses (including expanded OpenRCT2 deferred-close checks in `tests/harness/popup_modal_colour_tests.js`), ESLint static analysis (`0` new errors), historical park lab replays, `TC04` baseline verification, `main-release-docs` guard, and dynamic `v0.9171` version check pass cleanly.
+
 ### v0.9170 — December 24, 2026 (Beta Release on `main`)
 - Fifth beta promotion to `main` covering `v0.9168` through `v0.9170`, explicitly approved by the project owner after in-game OpenRCT2 testing (`Plugin API v127`).
 - Updated [README.md](README.md) for `v0.9170`.
@@ -83,7 +91,7 @@ Only verified development and release milestones are listed. A version being pre
 
 ## [Unreleased] — develop
 
-- *(No unreleased changes yet beyond `v0.9170`.)*
+- *(No unreleased changes yet beyond `v0.9171`.)*
 
 ## Earlier development milestones (promoted into `main`)
 
