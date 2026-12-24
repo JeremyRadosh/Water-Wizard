@@ -53,10 +53,14 @@ jobs:
         run: node tests/harness/native_ui_redesign_tests.js src/water-wizard.js
       - name: Modal Edit Style popup, Save As custom styles, legacy migration, and cross-park notice regression
         run: node tests/harness/style_editor_modal_tests.js src/water-wizard.js
+      - name: Modal popup locking and Teal colour palette regression (v0.9170)
+        run: node tests/harness/popup_modal_colour_tests.js src/water-wizard.js
       - name: Hybrid deep-river lake-entry join regression
         run: node tests/harness/hybrid_mouth_join_regression_tests.js src/water-wizard.js
       - name: Same-level river intersection JOINT TERRAIN smoothing regression
         run: node tests/harness/joint_terrain_intersection_tests.js src/water-wizard.js
+      - name: TC18 lake-mouth sloped anchors, upward-berm cap, Option A scenery, and fallback styling regression
+        run: node tests/harness/tc18_lake_shore_scenery_tests.js src/water-wizard.js
       - name: Fidwell waterfall wall colour and object resolution regression
         run: node tests/harness/waterfall_wall_colour_tests.js src/water-wizard.js
       - name: Obsolete Waterfall tab regression
