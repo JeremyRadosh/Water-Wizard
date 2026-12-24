@@ -2,7 +2,7 @@
 
 > Build realistic rivers, stepped waterfalls, canal-style Riverwalks, and themed shorelines directly inside OpenRCT2—complete with automated terrain sculpting, water placement, scenery scattering, and full build undo.
 
-[![Latest Release](https://img.shields.io/badge/release-v0.9173%20(Beta)-0ea5e9)](https://github.com/JeremyRadosh/Water-Wizard/releases/latest)
+[![Latest Release](https://img.shields.io/badge/release-v0.9174%20(Beta)-0ea5e9)](https://github.com/JeremyRadosh/Water-Wizard/releases/latest)
 [![Download Plugin](https://img.shields.io/badge/download-water--wizard.js-22c55e)](https://github.com/JeremyRadosh/Water-Wizard/releases/latest)
 [![OpenRCT2 Plugin API](https://img.shields.io/badge/OpenRCT2%20API-v127-blue)](https://openrct2.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)](https://github.com/JeremyRadosh/Water-Wizard/blob/main/LICENSE)
@@ -27,7 +27,7 @@
 
 ## Installation
 
-1. Download **`water-wizard.js`** from the [**Latest GitHub Release (`v0.9173`)**](https://github.com/JeremyRadosh/Water-Wizard/releases/latest).
+1. Download **`water-wizard.js`** from the [**Latest GitHub Release (`v0.9174`)**](https://github.com/JeremyRadosh/Water-Wizard/releases/latest).
 2. Copy **`water-wizard.js`** into your OpenRCT2 `plugin/` directory:
    - **Windows:** `%USERPROFILE%\Documents\OpenRCT2\plugin\water-wizard.js`
    - **macOS:** `~/Library/Application Support/OpenRCT2/plugin/water-wizard.js`
@@ -129,7 +129,7 @@ Water Wizard is in active **public beta**. If you run into a layout edge case or
 
 ## Repository, Development & Testing
 
-- **Branch versions:** `v0.9173` across `main`, `develop`, and `experimental`.
+- **Branch versions:** `v0.9174` across `main`, `develop`, and `experimental`.
 - **Historical rollback:** `backups/river-waterfall-builder-v0.867.js` is preserved unchanged.
 - **Standalone companion tools:**
   - [tools/poip/poip.js](https://github.com/JeremyRadosh/Water-Wizard/blob/main/tools/poip/poip.js) — `POIP` park object & map inspector.
@@ -142,7 +142,7 @@ Water Wizard is in active **public beta**. If you run into a layout edge case or
   - [Test harness and fixtures](https://github.com/JeremyRadosh/Water-Wizard/blob/main/tests/README.md)
   - [Release history](https://github.com/JeremyRadosh/Water-Wizard/blob/main/CHANGELOG.md)
 
-`src/` contains plugin code; `tools/` contains developer utilities; `tests/` contains 52 offline regression harnesses, ESLint static analysis, `.park` fixtures, and accepted `TC04` baselines. Offline CI checks do not replace in-game OpenRCT2 acceptance.
+`src/` contains plugin code; `tools/` contains developer utilities; `tests/` contains 53 offline regression harnesses, ESLint static analysis, `.park` fixtures, and accepted `TC04` baselines. Offline CI checks do not replace in-game OpenRCT2 acceptance.
 
 ### Release Promotion Policy
 
