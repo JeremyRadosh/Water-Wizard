@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9171 (Fix modal main-window unlock under OpenRCT2 deferred window.close() when closing Edit Style and all secondary popups).
+// Water Wizard — experimental v0.9172 (Add built-in "-none-" style for bare waterways with Edge=0 and Edit/Delete disabled).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9171";
+var PLUGIN_VERSION = "0.9172";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // OpenRCT2 palette colours for secondary popups (distinct from Light Blue [7, 7, 7] main window):
 // All secondary popups use Teal = [9, 9, 9] / [9, 9] (palette index 9: Dark Water / Teal).
@@ -130,7 +130,19 @@ var PICKER_CELL_WIDTH = 66;
 var PICKER_CELL_HEIGHT = 78;
 var PICKER_CANVAS_W = 62;
 var PICKER_CANVAS_H = 74;
+function riverIsNoStyleActiveV09172() {
+    if (typeof riverStyleDraftActiveV09163 !== "undefined" && riverStyleDraftActiveV09163 && riverStyleDraftV09163) {
+        return riverStyleDraftV09163.baseKey === "none";
+    }
+    if (typeof activeStyleIdV09163 !== "undefined" && activeStyleIdV09163 === "none") return true;
+    if (typeof riverGetActiveStyleV09163 === "function") {
+        var cur = riverGetActiveStyleV09163();
+        return !!(cur && cur.baseKey === "none");
+    }
+    return false;
+}
 function getActiveDualSceneryStyleV09150() {
+    if (riverIsNoStyleActiveV09172()) return null;
     if (selectedBankType === "riverwalk" || !!(landscapingOptions && landscapingOptions.pathwaysWalls)) {
         return null;
     }
@@ -198,8 +210,16 @@ function getRiverTabWindowHeight() {
 var STYLE_EDITOR_WINDOW_CLASS_V09163 = "rwb-style-editor";
 var STYLE_SAVE_AS_WINDOW_CLASS_V09163 = "rwb-style-save-as";
 var STYLE_INFO_DIALOG_CLASS_V09163 = "rwb-style-info-dialog";
-var RIVER_STYLE_BASE_KEYS_V09163 = ["grassy", "forest", "rocky", "riverwalk", "tropical"];
+var RIVER_STYLE_BASE_KEYS_V09163 = ["none", "grassy", "forest", "rocky", "riverwalk", "tropical"];
 var RIVER_BUILTIN_STYLE_DEFAULTS_V09163 = {
+    none: {
+        id: "none", name: "-none-", isBuiltIn: true, baseKey: "none", copiedFromId: null,
+        edgeWidth: 0, treeDensity: "low", shrubDensity: "low",
+        trees: [], shrubs: [],
+        straightenMode: "medium", canalWallEdgeId: "", pathSurfaceId: "", fenceId: "",
+        fencePrimaryColour: 24, fenceSecondaryColour: 2, fenceTertiaryColour: 0,
+        binId: "", lightId: "", benchId: "", binFrequency: 5, lightFrequency: 4, benchFrequency: 5
+    },
     grassy: {
         id: "grassy", name: "Grassy", isBuiltIn: true, baseKey: "grassy", copiedFromId: null,
         edgeWidth: 2, treeDensity: "low", shrubDensity: "low",
@@ -520,7 +540,7 @@ function riverSanitizeStyleEntryV09163(raw, fallbackBaseKey){
     var name=isBuiltIn?RIVER_BUILTIN_STYLE_DEFAULTS_V09163[id].name:riverTrimNameV09163(raw&&raw.name);
     if(!name)name=def.name+" Copy";
     var copiedFromId=(!isBuiltIn&&raw&&typeof raw.copiedFromId==="string"&&raw.copiedFromId)?raw.copiedFromId:null;
-    var edgeW=LANDSCAPING_WIDTHS.indexOf(raw&&raw.edgeWidth)>=0?raw.edgeWidth:def.edgeWidth;
+    var edgeW=bKey==="none"?0:(LANDSCAPING_WIDTHS.indexOf(raw&&raw.edgeWidth)>=0?raw.edgeWidth:def.edgeWidth);
     var tDen=SCENERY_GROUP_DENSITIES_V09152.indexOf(raw&&raw.treeDensity)>=0?raw.treeDensity:def.treeDensity;
     var sDen=SCENERY_GROUP_DENSITIES_V09152.indexOf(raw&&raw.shrubDensity)>=0?raw.shrubDensity:def.shrubDensity;
     return {
@@ -583,13 +603,14 @@ function riverGetActiveStyleV09163(){
 function riverApplyStyleToGlobalsV09163(style){
     if(!style)return;
     var bKey=RIVER_STYLE_BASE_KEYS_V09163.indexOf(style.baseKey)>=0?style.baseKey:"grassy";
-    landscapingWidth=LANDSCAPING_WIDTHS.indexOf(style.edgeWidth)>=0?style.edgeWidth:2;
+    landscapingWidth=bKey==="none"?0:(LANDSCAPING_WIDTHS.indexOf(style.edgeWidth)>=0?style.edgeWidth:2);
     selectedBankType=(bKey==="riverwalk")?"riverwalk":"gentle_slope";
     landscapingOptions.lushVegetation=(bKey==="forest");
     landscapingOptions.rockyShore=(bKey==="rocky");
     landscapingOptions.pathwaysWalls=(bKey==="riverwalk");
     landscapingOptions.sandyShore=(bKey==="tropical");
     landscapingOptions.cliffs=false;
+    if(bKey==="none")return;
     if(bKey==="riverwalk"){
         riverwalkStraightenMode=style.straightenMode;
         selectedCanalWallEdgeId=style.canalWallEdgeId;
@@ -625,6 +646,12 @@ function riverApplyStyleToGlobalsV09163(style){
 function riverWriteGlobalsIntoStyleV09163(style){
     if(!style)return;
     var bKey=style.baseKey;
+    if(bKey==="none"){
+        style.edgeWidth=0;
+        style.trees=[];
+        style.shrubs=[];
+        return;
+    }
     style.edgeWidth=LANDSCAPING_WIDTHS.indexOf(landscapingWidth)>=0?landscapingWidth:2;
     if(bKey==="riverwalk"){
         style.straightenMode=riverwalkStraightenMode;
@@ -13391,6 +13418,7 @@ function riverCheckMissingStyleObjectsV09163(styleObj){
         return missing;
     }
     var bKey=styleObj.baseKey||"grassy";
+    if(bKey==="none")return missing;
     if(bKey==="riverwalk"){
         var edges=[];try{edges=objectManager.getAllObjects("terrain_edge")||[];}catch(e0){edges=[];}
         if(edges.length>0&&styleObj.canalWallEdgeId){
@@ -13791,6 +13819,7 @@ function riverOpenStyleEditorV09163(){
     if(existing&&!(typeof riverClosingPopupSetV09169!=="undefined"&&riverClosingPopupSetV09169[STYLE_EDITOR_WINDOW_CLASS_V09163])){existing.bringToFront();return;}
     cancelDrawingTool();
     var active=riverGetActiveStyleV09163();
+    if(active&&active.baseKey==="none")return;
     var backup=riverCloneStyleEntryV09163(active);
     riverWriteGlobalsIntoStyleV09163(backup);
     riverStyleDraftBackupV09163={activeStyleId:active.id,snapshot:backup};
@@ -13942,6 +13971,7 @@ function riverSelectStyleByIdV09163(styleId){
 function riverDeleteActiveStyleWithConfirmV09163(){
     if(riverStyleEditorOpenV09163||generationInProgress||waterfallBuildBusy||waterfallWizardBusy||boardwalkWizardBusyV09138||riverUndoBusyV09146)return;
     var active=riverGetActiveStyleV09163();
+    if(active&&active.baseKey==="none")return;
     if(!active||active.isBuiltIn)return;
     riverShowConfirmDialogV09147(
         "Delete Style",
@@ -13997,9 +14027,13 @@ function refreshWindow() {
             landscapingPicker.selectedIndex=selectedIdx;
             landscapingPicker.isDisabled=modalLocked||generationInProgress||waterfallBuildBusy||waterfallWizardBusy||boardwalkWizardBusyV09138;
         }
+        var isNoStyle=!!(activeStyle&&activeStyle.baseKey==="none");
         var editStyleBtn=win.findWidget("editStyleButton");
         if(editStyleBtn){
-            editStyleBtn.isDisabled=modalLocked||generationInProgress||waterfallBuildBusy||waterfallWizardBusy||boardwalkWizardBusyV09138||riverUndoBusyV09146;
+            editStyleBtn.isDisabled=modalLocked||isNoStyle||generationInProgress||waterfallBuildBusy||waterfallWizardBusy||boardwalkWizardBusyV09138||riverUndoBusyV09146;
+            editStyleBtn.tooltip=isNoStyle
+                ? "-none- builds bare waterways with no terrain paint, Edge, or scenery"
+                : "Open Edit Style window to customize trees, shrubs, edge width, or Save As...";
         }
         var deleteStyleBtn=win.findWidget("deleteStyleButton");
         if(deleteStyleBtn){
@@ -22891,9 +22925,12 @@ function buildRockyShoreRowWidgetsV09149(dualStyle, yShift) {
 
 function buildRiverTabWidgets() {
     var colorable = isWaterfallColorable();
-    var modalLocked = !!riverStyleEditorOpenV09163 || !!riverSceneryConfirmBusyV09166;
+    var modalLocked = typeof riverIsAnyPopupOpenV09169 === "function"
+        ? !!riverIsAnyPopupOpenV09169()
+        : (!!riverStyleEditorOpenV09163 || !!riverSceneryConfirmBusyV09166);
     var sortedStyles = riverGetSortedStylesV09163();
     var activeStyle = riverGetActiveStyleV09163();
+    var isNoStyle = !!(activeStyle && activeStyle.baseKey === "none");
     var styleNames = [];
     var selectedStyleIdx = 0;
     for (var si = 0; si < sortedStyles.length; si++) {
@@ -22940,8 +22977,10 @@ function buildRiverTabWidgets() {
             } },
         { type:"button", name:"editStyleButton", x:234, y:150, width:62, height:22,
             text:"Edit...",
-            isDisabled:modalLocked||generationInProgress||waterfallBuildBusy||waterfallWizardBusy||boardwalkWizardBusyV09138||riverUndoBusyV09146,
-            tooltip:"Open Edit Style window to customize trees, shrubs, edge width, or Save As...",
+            isDisabled:modalLocked||isNoStyle||generationInProgress||waterfallBuildBusy||waterfallWizardBusy||boardwalkWizardBusyV09138||riverUndoBusyV09146,
+            tooltip:isNoStyle
+                ? "-none- builds bare waterways with no terrain paint, Edge, or scenery"
+                : "Open Edit Style window to customize trees, shrubs, edge width, or Save As...",
             onClick:function(){ riverOpenStyleEditorV09163(); } },
         { type:"button", name:"deleteStyleButton", x:300, y:150, width:24, height:22,
             image:"demolish",
