@@ -4,6 +4,17 @@ Only verified development and release milestones are listed. A version being pre
 
 ## main branch
 
+### v0.9173 — December 24, 2026 (Beta Release on `main`)
+- Sixth beta promotion to `main` covering `v0.9172` through `v0.9173`, explicitly approved by the project owner after in-game OpenRCT2 testing (`Plugin API v127`).
+- Updated [README.md](README.md) for `v0.9173`.
+- **Built-In `-none-` Bare Waterway Style (`v0.9172`, PR #158 / PR #159):**
+  - Added `-none-` to the **Style** dropdown for building bare sloped grass waterways with no shore terrain painting, no decorative edge (`Edge = 0` / `No edge halo`), and no shore vegetation or rock scenery (**Edit...** and **Delete** disabled while `-none-` is selected).
+- **Targeted Diagonal Corner Relief (`v0.9173`, PR #160 / PR #161):**
+  - Added `riverCollectDiagonalCornerReliefV09173` to unlock only the missing opposite diagonal outer bank corners inside `riverDepth` when a narrow diagonal bend or `45°` run gets pinched from both banks, preventing OpenRCT2 diagonal-saddle "dam" blocks while keeping straight and wider sections narrow.
+  - Included those exact relief corners in the full footprint highlight preview and pre-build scenery overwrite scan, leaving **Riverwalk** and **Highlight riverbed only** mode unchanged.
+- **Verification:**
+  - Owner-verified in-game in OpenRCT2 (`Plugin API v127`, Test Case 19 in `Fun_Park.park`); all `52` offline regression harnesses (including `tests/harness/diagonal_corner_relief_tests.js`), ESLint static analysis (`0` new errors), historical park lab replays, `TC04` baseline verification, `main-release-docs` guard, and dynamic `v0.9173` version check pass cleanly.
+
 ### v0.9171 — December 24, 2026 (Beta Hotfix Release on `main`)
 - Hotfix promotion to `main` for `v0.9171`, explicitly approved by the project owner after in-game OpenRCT2 verification (`Plugin API v127`).
 - Updated [README.md](README.md) for `v0.9171`.
@@ -91,7 +102,7 @@ Only verified development and release milestones are listed. A version being pre
 
 ## [Unreleased] — develop
 
-- *(No unreleased changes yet beyond `v0.9171`.)*
+- *(No unreleased changes yet beyond `v0.9173`.)*
 
 ## Earlier development milestones (promoted into `main`)
 

@@ -1,7 +1,7 @@
-// Water Wizard — experimental v0.9171 (Fix modal main-window unlock under OpenRCT2 deferred window.close() when closing Edit Style and all secondary popups).
+// Water Wizard — experimental v0.9173 (Add targeted diagonal corner relief for narrow pinched riverbeds and highlight preview).
 
 var PLUGIN_NAME = "Water Wizard";
-var PLUGIN_VERSION = "0.9171";
+var PLUGIN_VERSION = "0.9173";
 var WATERFALL_SCENERY_HEIGHT = 32;
 // OpenRCT2 palette colours for secondary popups (distinct from Light Blue [7, 7, 7] main window):
 // All secondary popups use Teal = [9, 9, 9] / [9, 9] (palette index 9: Dark Water / Teal).
@@ -130,7 +130,19 @@ var PICKER_CELL_WIDTH = 66;
 var PICKER_CELL_HEIGHT = 78;
 var PICKER_CANVAS_W = 62;
 var PICKER_CANVAS_H = 74;
+function riverIsNoStyleActiveV09172() {
+    if (typeof riverStyleDraftActiveV09163 !== "undefined" && riverStyleDraftActiveV09163 && riverStyleDraftV09163) {
+        return riverStyleDraftV09163.baseKey === "none";
+    }
+    if (typeof activeStyleIdV09163 !== "undefined" && activeStyleIdV09163 === "none") return true;
+    if (typeof riverGetActiveStyleV09163 === "function") {
+        var cur = riverGetActiveStyleV09163();
+        return !!(cur && cur.baseKey === "none");
+    }
+    return false;
+}
 function getActiveDualSceneryStyleV09150() {
+    if (riverIsNoStyleActiveV09172()) return null;
     if (selectedBankType === "riverwalk" || !!(landscapingOptions && landscapingOptions.pathwaysWalls)) {
         return null;
     }
@@ -198,8 +210,16 @@ function getRiverTabWindowHeight() {
 var STYLE_EDITOR_WINDOW_CLASS_V09163 = "rwb-style-editor";
 var STYLE_SAVE_AS_WINDOW_CLASS_V09163 = "rwb-style-save-as";
 var STYLE_INFO_DIALOG_CLASS_V09163 = "rwb-style-info-dialog";
-var RIVER_STYLE_BASE_KEYS_V09163 = ["grassy", "forest", "rocky", "riverwalk", "tropical"];
+var RIVER_STYLE_BASE_KEYS_V09163 = ["none", "grassy", "forest", "rocky", "riverwalk", "tropical"];
 var RIVER_BUILTIN_STYLE_DEFAULTS_V09163 = {
+    none: {
+        id: "none", name: "-none-", isBuiltIn: true, baseKey: "none", copiedFromId: null,
+        edgeWidth: 0, treeDensity: "low", shrubDensity: "low",
+        trees: [], shrubs: [],
+        straightenMode: "medium", canalWallEdgeId: "", pathSurfaceId: "", fenceId: "",
+        fencePrimaryColour: 24, fenceSecondaryColour: 2, fenceTertiaryColour: 0,
+        binId: "", lightId: "", benchId: "", binFrequency: 5, lightFrequency: 4, benchFrequency: 5
+    },
     grassy: {
         id: "grassy", name: "Grassy", isBuiltIn: true, baseKey: "grassy", copiedFromId: null,
         edgeWidth: 2, treeDensity: "low", shrubDensity: "low",
@@ -520,7 +540,7 @@ function riverSanitizeStyleEntryV09163(raw, fallbackBaseKey){
     var name=isBuiltIn?RIVER_BUILTIN_STYLE_DEFAULTS_V09163[id].name:riverTrimNameV09163(raw&&raw.name);
     if(!name)name=def.name+" Copy";
     var copiedFromId=(!isBuiltIn&&raw&&typeof raw.copiedFromId==="string"&&raw.copiedFromId)?raw.copiedFromId:null;
-    var edgeW=LANDSCAPING_WIDTHS.indexOf(raw&&raw.edgeWidth)>=0?raw.edgeWidth:def.edgeWidth;
+    var edgeW=bKey==="none"?0:(LANDSCAPING_WIDTHS.indexOf(raw&&raw.edgeWidth)>=0?raw.edgeWidth:def.edgeWidth);
     var tDen=SCENERY_GROUP_DENSITIES_V09152.indexOf(raw&&raw.treeDensity)>=0?raw.treeDensity:def.treeDensity;
     var sDen=SCENERY_GROUP_DENSITIES_V09152.indexOf(raw&&raw.shrubDensity)>=0?raw.shrubDensity:def.shrubDensity;
     return {
@@ -583,13 +603,14 @@ function riverGetActiveStyleV09163(){
 function riverApplyStyleToGlobalsV09163(style){
     if(!style)return;
     var bKey=RIVER_STYLE_BASE_KEYS_V09163.indexOf(style.baseKey)>=0?style.baseKey:"grassy";
-    landscapingWidth=LANDSCAPING_WIDTHS.indexOf(style.edgeWidth)>=0?style.edgeWidth:2;
+    landscapingWidth=bKey==="none"?0:(LANDSCAPING_WIDTHS.indexOf(style.edgeWidth)>=0?style.edgeWidth:2);
     selectedBankType=(bKey==="riverwalk")?"riverwalk":"gentle_slope";
     landscapingOptions.lushVegetation=(bKey==="forest");
     landscapingOptions.rockyShore=(bKey==="rocky");
     landscapingOptions.pathwaysWalls=(bKey==="riverwalk");
     landscapingOptions.sandyShore=(bKey==="tropical");
     landscapingOptions.cliffs=false;
+    if(bKey==="none")return;
     if(bKey==="riverwalk"){
         riverwalkStraightenMode=style.straightenMode;
         selectedCanalWallEdgeId=style.canalWallEdgeId;
@@ -625,6 +646,12 @@ function riverApplyStyleToGlobalsV09163(style){
 function riverWriteGlobalsIntoStyleV09163(style){
     if(!style)return;
     var bKey=style.baseKey;
+    if(bKey==="none"){
+        style.edgeWidth=0;
+        style.trees=[];
+        style.shrubs=[];
+        return;
+    }
     style.edgeWidth=LANDSCAPING_WIDTHS.indexOf(landscapingWidth)>=0?landscapingWidth:2;
     if(bKey==="riverwalk"){
         style.straightenMode=riverwalkStraightenMode;
@@ -3958,6 +3985,59 @@ function waterfallProposedFootprint(upperSection,lowerSection,upperContact,lower
         offset:bottom.center-top.center,span:maxSpan};
 }
 var waterfallAuthorizedFootprint = null;
+function riverCollectDiagonalCornerReliefV09173(bedTiles, allowedKeySet) {
+    var result = [];
+    if (!bedTiles || !bedTiles.length || !allowedKeySet) return result;
+    if (typeof selectedBankType !== "undefined" && selectedBankType === "riverwalk") return result;
+    var r = Math.max(1, Math.round(Number(riverDepth) || 0));
+    var added = {};
+    var diagPairs = [
+        [[-1, 1], [1, -1]],
+        [[-1, -1], [1, 1]]
+    ];
+    function canAddRelief(tx, ty) {
+        var tk = tx + "," + ty;
+        if (allowedKeySet[tk] || added[tk]) return false;
+        if (typeof isInsideMap === "function" && !isInsideMap(tx, ty)) return false;
+        if (typeof rwbThreeWayEndMask !== "undefined" && rwbThreeWayEndMask && rwbThreeWayEndMask[tk]) return false;
+        if (typeof getSurface === "function") {
+            var sf = getSurface(tx, ty);
+            if (!sf || !riverIsOwnedSurface(sf) || sf.waterHeight > 0) return false;
+        } else if (typeof riverIsOwnedTile === "function" && !riverIsOwnedTile(tx, ty)) {
+            return false;
+        }
+        return true;
+    }
+    for (var i = 0; i < bedTiles.length; i++) {
+        var p = bedTiles[i];
+        if (!p || !Number.isInteger(p.x) || !Number.isInteger(p.y)) continue;
+        if (typeof getSurface === "function") {
+            var bedSf = getSurface(p.x, p.y);
+            if (bedSf && bedSf.waterHeight > 0) continue;
+        }
+        for (var dp = 0; dp < diagPairs.length; dp++) {
+            var dA = diagPairs[dp][0], dB = diagPairs[dp][1];
+            var missA = [], missB = [];
+            for (var k = 1; k <= r; k++) {
+                var ax = p.x + dA[0] * k, ay = p.y + dA[1] * k, ak = ax + "," + ay;
+                if (!allowedKeySet[ak]) missA.push({ x: ax, y: ay, k: ak });
+                var bx = p.x + dB[0] * k, by = p.y + dB[1] * k, bk = bx + "," + by;
+                if (!allowedKeySet[bk]) missB.push({ x: bx, y: by, k: bk });
+            }
+            if (missA.length && missB.length) {
+                var combined = missA.concat(missB);
+                for (var ci = 0; ci < combined.length; ci++) {
+                    var c = combined[ci];
+                    if (canAddRelief(c.x, c.y)) {
+                        added[c.k] = true;
+                        result.push({ x: c.x, y: c.y });
+                    }
+                }
+            }
+        }
+    }
+    return result;
+}
 function waterfallGetAuthorizedFootprint(){
     if(waterfallAuthorizedFootprint)return waterfallAuthorizedFootprint;
     if(typeof riverErasedTileCountV09155!=="undefined"&&riverErasedTileCountV09155>0&&
@@ -3983,6 +4063,11 @@ function waterfallGetAuthorizedFootprint(){
             }
         }
     }finally{riverPoints=original;}
+    var diagRelief=riverCollectDiagonalCornerReliefV09173(getPaintedRiverbedTiles(),allowed);
+    for(var dr=0;dr<diagRelief.length;dr++){
+        var drt=diagRelief[dr],drk=drt.x+','+drt.y;
+        if(!allowed[drk]){allowed[drk]=true;count++;}
+    }
     waterfallAuthorizedFootprint=allowed;
     log('WATERFALL AUTHORIZED FOOTPRINT: '+count+
         ' highlighted riverbed/bank tiles; all new waterfall geometry MUST stay inside this mask.');
@@ -13391,6 +13476,7 @@ function riverCheckMissingStyleObjectsV09163(styleObj){
         return missing;
     }
     var bKey=styleObj.baseKey||"grassy";
+    if(bKey==="none")return missing;
     if(bKey==="riverwalk"){
         var edges=[];try{edges=objectManager.getAllObjects("terrain_edge")||[];}catch(e0){edges=[];}
         if(edges.length>0&&styleObj.canalWallEdgeId){
@@ -13791,6 +13877,7 @@ function riverOpenStyleEditorV09163(){
     if(existing&&!(typeof riverClosingPopupSetV09169!=="undefined"&&riverClosingPopupSetV09169[STYLE_EDITOR_WINDOW_CLASS_V09163])){existing.bringToFront();return;}
     cancelDrawingTool();
     var active=riverGetActiveStyleV09163();
+    if(active&&active.baseKey==="none")return;
     var backup=riverCloneStyleEntryV09163(active);
     riverWriteGlobalsIntoStyleV09163(backup);
     riverStyleDraftBackupV09163={activeStyleId:active.id,snapshot:backup};
@@ -13942,6 +14029,7 @@ function riverSelectStyleByIdV09163(styleId){
 function riverDeleteActiveStyleWithConfirmV09163(){
     if(riverStyleEditorOpenV09163||generationInProgress||waterfallBuildBusy||waterfallWizardBusy||boardwalkWizardBusyV09138||riverUndoBusyV09146)return;
     var active=riverGetActiveStyleV09163();
+    if(active&&active.baseKey==="none")return;
     if(!active||active.isBuiltIn)return;
     riverShowConfirmDialogV09147(
         "Delete Style",
@@ -13997,9 +14085,13 @@ function refreshWindow() {
             landscapingPicker.selectedIndex=selectedIdx;
             landscapingPicker.isDisabled=modalLocked||generationInProgress||waterfallBuildBusy||waterfallWizardBusy||boardwalkWizardBusyV09138;
         }
+        var isNoStyle=!!(activeStyle&&activeStyle.baseKey==="none");
         var editStyleBtn=win.findWidget("editStyleButton");
         if(editStyleBtn){
-            editStyleBtn.isDisabled=modalLocked||generationInProgress||waterfallBuildBusy||waterfallWizardBusy||boardwalkWizardBusyV09138||riverUndoBusyV09146;
+            editStyleBtn.isDisabled=modalLocked||isNoStyle||generationInProgress||waterfallBuildBusy||waterfallWizardBusy||boardwalkWizardBusyV09138||riverUndoBusyV09146;
+            editStyleBtn.tooltip=isNoStyle
+                ? "-none- builds bare waterways with no terrain paint, Edge, or scenery"
+                : "Open Edit Style window to customize trees, shrubs, edge width, or Save As...";
         }
         var deleteStyleBtn=win.findWidget("deleteStyleButton");
         if(deleteStyleBtn){
@@ -14165,12 +14257,13 @@ function ensureRiverHighlightCache() {
         return;
     }
     var original=riverPoints;
-    var started=Date.now(),newTiles=0,added=0;
+    var started=Date.now(),newTiles=0,added=0,processedStroke=false;
     var highlightW=riverGetPreviewHighlightWidthV09162();
     for(var stroke=riverHighlightCachedStrokes;stroke<riverStrokeStarts.length;stroke++){
         var from=riverStrokeStarts[stroke];
         var to=stroke+1<riverStrokeStarts.length?riverStrokeStarts[stroke+1]:riverPoints.length;
         if(to<=from)continue;
+        processedStroke=true;
         try{
             riverPoints=original.slice(from,to);
             var tiles=buildRiverTileList(highlightW,true);
@@ -14184,6 +14277,16 @@ function ensureRiverHighlightCache() {
             }
         }finally{riverPoints=original;}
         riverHighlightCachedStrokes=stroke+1;
+    }
+    if(processedStroke && !riverPreviewBedOnlyV09162){
+        var cacheRelief=riverCollectDiagonalCornerReliefV09173(getPaintedRiverbedTiles(),riverHighlightKeySet);
+        for(var cri=0;cri<cacheRelief.length;cri++){
+            var crt=cacheRelief[cri],crk=crt.x+","+crt.y;
+            if(!riverHighlightKeySet[crk]){
+                riverHighlightKeySet[crk]=true;
+                riverHighlightCache.push(crt);added++;
+            }
+        }
     }
     if(newTiles || added)log("HIGHLIGHT PERF: incremental "+added+" added tiles ("+newTiles+" stroke footprint tiles), "+riverHighlightCache.length+" total cached; "+(Date.now()-started)+"ms; "+(riverHighlightCachedStrokes-1)+" previous strokes reused.");
 }
@@ -14228,6 +14331,7 @@ function applyPathHighlight() {
                 for(var ps=0;ps<previewTiles.length;ps++)ptSeen[previewTiles[ps].x+","+previewTiles[ps].y]=true;
                 var activeLen=riverPointChainStartIdxV09160>=0?(riverPoints.length-riverPointChainStartIdxV09160):0;
                 var addedHoverTiles=false;
+                var hoverBedTiles=null;
                 if(riverPointHoverCoordsV09160&&
                    (riverPointHoverCoordsV09160.x!==riverPointChainAnchorV09160.x||
                     riverPointHoverCoordsV09160.y!==riverPointChainAnchorV09160.y)){
@@ -14243,6 +14347,9 @@ function applyPathHighlight() {
                                 var ht=hoverTiles[hi],hk=ht.x+","+ht.y;
                                 if(!ptSeen[hk]){ptSeen[hk]=true;previewTiles.push(ht);}
                             }
+                            if(!riverPreviewBedOnlyV09162){
+                                hoverBedTiles=buildRiverTileList(riverWidth,true);
+                            }
                             addedHoverTiles=hoverTiles.length>0;
                         }finally{
                             riverPoints=origPts;
@@ -14252,6 +14359,22 @@ function applyPathHighlight() {
                 }
                 if(activeLen<2&&!addedHoverTiles){
                     riverAddHighlightPadV09160(previewTiles,riverPointChainAnchorV09160,ptSeen);
+                }
+                if(!riverPreviewBedOnlyV09162&&hoverBedTiles&&hoverBedTiles.length){
+                    var hoverRelief=riverCollectDiagonalCornerReliefV09173(hoverBedTiles,ptSeen);
+                    for(var hri=0;hri<hoverRelief.length;hri++){
+                        var hrt=hoverRelief[hri],hrk=hrt.x+","+hrt.y;
+                        if(!ptSeen[hrk]){ptSeen[hrk]=true;previewTiles.push(hrt);}
+                    }
+                }
+            }
+            if(dragActive&&!riverPreviewBedOnlyV09162){
+                var dragPreviewSet={};
+                for(var pki=0;pki<previewTiles.length;pki++)dragPreviewSet[previewTiles[pki].x+","+previewTiles[pki].y]=true;
+                var dragRelief=riverCollectDiagonalCornerReliefV09173(getPaintedRiverbedTiles(),dragPreviewSet);
+                for(var dri=0;dri<dragRelief.length;dri++){
+                    var dpt=dragRelief[dri],dpk=dpt.x+","+dpt.y;
+                    if(!dragPreviewSet[dpk]){dragPreviewSet[dpk]=true;previewTiles.push(dpt);}
                 }
             }
         }
@@ -14655,6 +14778,15 @@ function riverGetOverwriteScanTilesV09166() {
         }
     } finally {
         riverPoints = original;
+    }
+    var scanRelief = riverCollectDiagonalCornerReliefV09173(bed, bankSeen);
+    for (var sri = 0; sri < scanRelief.length; sri++) {
+        var srt = scanRelief[sri], srk = srt.x + ',' + srt.y;
+        if (!bankSeen[srk]) {
+            bankSeen[srk] = true;
+            bankTiles.push({ x: srt.x, y: srt.y });
+            fullListAll.push({ x: srt.x, y: srt.y });
+        }
     }
     if (!filterToDryFootprint) {
         for (var bi2 = 0; bi2 < bankTiles.length; bi2++) addTile(bankTiles[bi2].x, bankTiles[bi2].y);
@@ -22891,9 +23023,12 @@ function buildRockyShoreRowWidgetsV09149(dualStyle, yShift) {
 
 function buildRiverTabWidgets() {
     var colorable = isWaterfallColorable();
-    var modalLocked = !!riverStyleEditorOpenV09163 || !!riverSceneryConfirmBusyV09166;
+    var modalLocked = typeof riverIsAnyPopupOpenV09169 === "function"
+        ? !!riverIsAnyPopupOpenV09169()
+        : (!!riverStyleEditorOpenV09163 || !!riverSceneryConfirmBusyV09166);
     var sortedStyles = riverGetSortedStylesV09163();
     var activeStyle = riverGetActiveStyleV09163();
+    var isNoStyle = !!(activeStyle && activeStyle.baseKey === "none");
     var styleNames = [];
     var selectedStyleIdx = 0;
     for (var si = 0; si < sortedStyles.length; si++) {
@@ -22940,8 +23075,10 @@ function buildRiverTabWidgets() {
             } },
         { type:"button", name:"editStyleButton", x:234, y:150, width:62, height:22,
             text:"Edit...",
-            isDisabled:modalLocked||generationInProgress||waterfallBuildBusy||waterfallWizardBusy||boardwalkWizardBusyV09138||riverUndoBusyV09146,
-            tooltip:"Open Edit Style window to customize trees, shrubs, edge width, or Save As...",
+            isDisabled:modalLocked||isNoStyle||generationInProgress||waterfallBuildBusy||waterfallWizardBusy||boardwalkWizardBusyV09138||riverUndoBusyV09146,
+            tooltip:isNoStyle
+                ? "-none- builds bare waterways with no terrain paint, Edge, or scenery"
+                : "Open Edit Style window to customize trees, shrubs, edge width, or Save As...",
             onClick:function(){ riverOpenStyleEditorV09163(); } },
         { type:"button", name:"deleteStyleButton", x:300, y:150, width:24, height:22,
             image:"demolish",
