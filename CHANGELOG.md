@@ -4,6 +4,18 @@ Only verified development and release milestones are listed. A version being pre
 
 ## main branch
 
+### v0.9170 — December 24, 2026 (Beta Release on `main`)
+- Fifth beta promotion to `main` covering `v0.9168` through `v0.9170`, explicitly approved by the project owner after in-game OpenRCT2 testing (`Plugin API v127`).
+- Updated [README.md](README.md) for `v0.9170`.
+- **Modal Secondary Pop-Ups & Teal Window Palette (`v0.9169`–`v0.9170`):**
+  - Made all `16` secondary pop-up window types modal by locking main window controls and canceling active draw/erase tools while open (except the brief `Processing River Selection...` progress popup so multi-stroke drawing and erasing stay uninterrupted), and locking parent pop-ups (`Edit Style`, `Undo Picker`, `Visual Picker`, `Waterfall Construction`) underneath nested child dialogs (`Save Style As`, `Visual Picker`, `Confirm`).
+  - Ensured both action buttons and `[X]` title-bar closes unlock parent controls cleanly, and prevented competing missing-object notices during `Build River`.
+  - Standardized all secondary pop-ups on OpenRCT2 **Teal** (`[9, 9, 9]` / `[9, 9]`, index `9`) while keeping the main **Water Wizard** window **Light Blue** (`[7, 7, 7]`).
+- **TC18 Lake-Mouth Shoreline Cliffs & Full-Footprint Option A Scenery (`v0.9168`, PR #150 / PR #151):**
+  - Fixed lake-mouth shoreline cliffs via sloped underwater anchors (`rwbExpandLakeMouthUnderwaterAnchorsV09168`) and shoreline berm guards, matched pre-build Option A scenery clearing to the full drawn perimeter (`getPaintedRiverbedWithMarginTiles`), and aligned fallback lake-join styling.
+- **Verification:**
+  - Owner-verified in-game in OpenRCT2 (`Plugin API v127`); all `51` offline regression harnesses (including `popup_modal_colour_tests.js` and `tc18_lake_shore_scenery_tests.js`), ESLint static analysis (`0` new errors), historical park lab replays, `TC04` baseline verification, `main-release-docs` guard, and dynamic `v0.9170` version check pass cleanly.
+
 ### v0.9167 — December 24, 2026 (Beta Release on `main`)
 - Fourth beta promotion to `main` covering `v0.9166` through `v0.9167`, explicitly approved by the project owner after in-game OpenRCT2 testing (`Plugin API v127`).
 - Updated [README.md](README.md) for `v0.9167`.
@@ -71,7 +83,7 @@ Only verified development and release milestones are listed. A version being pre
 
 ## [Unreleased] — develop
 
-- *(No unreleased changes yet beyond `v0.9167`.)*
+- *(No unreleased changes yet beyond `v0.9170`.)*
 
 ## Earlier development milestones (promoted into `main`)
 

@@ -16,7 +16,7 @@ assert(source.includes('The highlighted area is too small to contain the river.'
 assert(source.includes('Should the Water Wizard allow water spillover?'));
 assert(!source.includes("text:'Preserve land / Skip'"));
 assert(!source.includes("text:'Cancel river build'"));
-assert(source.includes("width:428,height:145,colours:[7,7,7]"));
+assert(source.includes("width:428,height:145,colours:[9,9,9]"));
 assert((source.match(/width:120,height:26,text:/g)||[]).length===3);
 assert(source.includes("width:120,height:26,text:'Yes'"));
 assert(source.includes("width:120,height:26,text:'No'"));
@@ -72,7 +72,7 @@ assert(!uiSource.includes("text:'Skip'"));
 assert(!uiSource.includes("Save waterfall settings to test case"));
 assert(!source.includes("waterfallWizardSetSkipped"));
 assert(!uiSource.includes('colour:actionButtonColour'));
-assert(uiSource.includes('colours:[7,7,7]'));
+assert(uiSource.includes('colours:[9,9,9]'));
 assert(!uiSource.includes('colour:3'),'native waterfall buttons have no unsupported color override');
 assert(!uiSource.includes('waterfallFewerArrow'));
 assert(!uiSource.includes('waterfallMoreArrow'));
